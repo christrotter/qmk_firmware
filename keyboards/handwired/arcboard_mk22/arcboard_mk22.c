@@ -5,6 +5,10 @@
 #include "transactions.h"
 #endif  // SPLIT_KEYBOARD
 
+#ifdef HAPTIC_ENABLE
+#include "drv2605l.h"
+#endif  // HAPTIC_ENABLE
+
 typedef union {
     uint8_t raw;
     struct {
@@ -162,7 +166,27 @@ void kb_config_sync_handler(uint8_t initiator2target_buffer_size, const void* in
 }
 #endif  // SPLIT_KEYBOARD
 
+void keyboard_pre_init_kb(void) {
+#ifdef HAPTIC_ENABLE
+    // haptic_init() talks to the drv2605l over i2c, so its supply has to come up first.
+    // the load switch's CT cap gives a ~12ms ramp, well inside protocol_pre_init()'s 50ms wait.
+    gpio_set_pin_output_push_pull(HAPTIC_TRIG_PIN);
+    gpio_write_pin_low(HAPTIC_TRIG_PIN);
+    gpio_set_pin_output_push_pull(HAPTIC_POWER_PIN);
+    gpio_write_pin_high(HAPTIC_POWER_PIN);
+#endif  // HAPTIC_ENABLE
+    keyboard_pre_init_user();
+}
+
 void keyboard_post_init_kb(void) {
+#ifdef HAPTIC_ENABLE
+    // drv2605l_init() kicks off auto-calibration and switches modes without waiting for it. left to run, it fails
+    // (DIAG_RESULT set) and that drv won't play; the slave only worked because split sync traffic happened to cut it short.
+    // standby aborts it immediately on both halves, keeping the rest of the init's settings.
+    drv2605l_write(DRV2605L_REG_MODE, 0x40);
+    drv2605l_write(DRV2605L_REG_MODE, 0x00);
+#endif  // HAPTIC_ENABLE
+
     // Turn on the RGB
     gpio_set_pin_output(RGB_POWER_ENABLE_PIN);
     gpio_write_pin_high(RGB_POWER_ENABLE_PIN);

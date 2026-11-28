@@ -28,3 +28,9 @@
 #define STM32_GPT_USE_TIM7 TRUE
 #undef STM32_GPT_USE_TIM8
 #define STM32_GPT_USE_TIM8 TRUE
+
+// haptic (drv2605l): I2C2 on B10/B11; its rx dma defaults to DMA1 stream 2, which the ws2812 pwm driver already owns
+#undef STM32_I2C_USE_I2C2
+#define STM32_I2C_USE_I2C2 TRUE
+#undef STM32_I2C_I2C2_RX_DMA_STREAM
+#define STM32_I2C_I2C2_RX_DMA_STREAM STM32_DMA_STREAM_ID(1, 3)

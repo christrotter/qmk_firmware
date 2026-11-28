@@ -4,6 +4,10 @@
 #include QMK_KEYBOARD_H
 #include "arcboard_mk22.h"
 
+#if defined(HAPTIC_ENABLE)
+#include "drv2605l.h"
+#endif
+
 extern bool heartbeat_state; // reference global variable
 extern uint32_t heartbeat_timer; // add this line
 
@@ -97,6 +101,9 @@ void keyboard_post_init_user(void) {
     debug_matrix=true;
     // debug_keyboard=true;
     // debug_mouse=true;
+    #if defined(HAPTIC_ENABLE)
+        haptic_set_mode(HAPTIC_DEFAULT_MODE); // the default only applies on an eeprom reset, so the saved mode would win otherwise
+    #endif
     #if defined(QUANTUM_PAINTER_ENABLE)
         display = qp_st7789_make_spi_device(LCD_WIDTH, LCD_HEIGHT, DISPLAY_CS_PIN, DISPLAY_DC_PIN, DISPLAY_RST_PIN, DISPLAY_SPI_DIVISOR, DISPLAY_SPI_MODE);
         qp_set_viewport_offsets(display, 0, 20); // for qp_rotation_0

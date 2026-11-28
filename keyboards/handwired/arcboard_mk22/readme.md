@@ -165,6 +165,28 @@ Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio drive
 - volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`)
 
 
+# haptic
+Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), using QMK's `drv2605l` haptic driver (`HAPTIC_ENABLE` is set in the keymap's `rules.mk`).
+
+| MCU pin | Net          | Goes to                                                 |
+|---------|--------------|---------------------------------------------------------|
+| B10     | `I2C_SCL`    | DRV2605L SCL (I2C2)                                     |
+| B11     | `I2C_SDA`    | DRV2605L SDA (I2C2)                                     |
+| C8      | `HAPTIC_ON`  | TPS22918 load switch, feeds the DRV2605L's VDD and EN   |
+| D14     | `HAPTIC_PWM` | DRV2605L IN/TRIG                                        |
+
+- pins and the LRA tuning are in `config.h`; I2C2 is enabled in `halconf.h` / `mcuconf.h`, with its rx dma moved to DMA1 stream 3 (stream 2 is the ws2812's)
+- C8 is switched on in `keyboard_pre_init_kb` (`arcboard_mk22.c`), so the DRV2605L has power before `haptic_init()` sets it up over i2c
+  - not `HAPTIC_ENABLE_PIN`: the core only drives that pin after initialising the driver, and toggling it would wipe the DRV2605L's config
+- D14 is held low; the driver runs the DRV2605L in internal trigger mode, so IN/TRIG isn't used
+- `keyboard_post_init_kb` aborts the auto-calibration `drv2605l_init()` starts (standby, then back to internal trigger)
+  - QMK doesn't wait for it to finish; left to run it fails (`DIAG_RESULT` set) and that half won't play, but split sync traffic happened to cut it short on the slave, so only the master was silent
+- `SPLIT_HAPTIC_ENABLE` is on, so `haptic_play()` on the master also fires the slave
+- per-key feedback is QMK's default (on key press, on both halves); the effect is `DRV2605L_DEFAULT_MODE` (sharp tick) in the keymap's `config.h`, re-applied every boot in `keyboard_post_init_user`
+- the DRV2605L's power-on alert is skipped (`DRV2605L_GREETING` in the keymap's `config.h`)
+- strength is `DRV2605L_V_RMS` / `DRV2605L_V_PEAK` in the keymap's `config.h` (overriding the motor's max from the keyboard `config.h`); lower = softer
+
+
 # mapping out the layout
 this is always trouble, so let's try to capture the method
 

@@ -80,6 +80,25 @@
     #define AMP_POWER_PIN C7            // AMP_ON, the TPS22918 load switch feeding the amp's VDD
 #endif
 
+#define I2C_DRIVER I2CD2
+#define I2C1_SCL_PIN B10
+#define I2C1_SDA_PIN B11
+#define I2C1_SCL_PAL_MODE 4
+#define I2C1_SDA_PAL_MODE 4
+
+#if defined(HAPTIC_ENABLE)
+    // DRV2605L, one per half; its VDD and EN both sit behind the HAPTIC_ON load switch
+    #define HAPTIC_POWER_PIN C8         // HAPTIC_ON, the TPS22918 load switch feeding the DRV2605L
+    #define HAPTIC_TRIG_PIN D14         // HAPTIC_PWM, the DRV2605L's IN/TRIG; unused in internal trigger mode, so held low
+    #define SPLIT_HAPTIC_ENABLE
+    // Vybronics VG0832012 LRA: 1.8 Vrms rated, 1.85 Vrms max, 235 Hz resonant
+    #define DRV2605L_FB_ERM_LRA 1
+    #define DRV2605L_V_RMS 1.8
+    #define DRV2605L_V_PEAK 1.85
+    #define DRV2605L_F_LRA 235
+    #define DRV2605L_DRIVE_TIME 16      // half the resonant period: 16 * 0.1ms + 0.5ms = 2.1ms
+#endif
+
 // ws2812 chain, per half; the right half's leds follow the left's, so add RGB_LEDS_PER_HALF on the right
 #define RGB_KEYS_START      0
 #define RGB_KEYS_COUNT      24 // 4 rows x 6 cols

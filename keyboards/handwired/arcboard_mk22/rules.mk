@@ -11,5 +11,6 @@ RGB_MATRIX_LEDMAPS_ENABLED = yes 	# turn on per-key colours
 
 SERIAL_DRIVER = usart
 AUDIO_DRIVER = dac_basic
+HAPTIC_DRIVER = drv2605l
 
 # FLASH_DRIVER = spi

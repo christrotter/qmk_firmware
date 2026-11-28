@@ -9,6 +9,7 @@ endif
 
 ENCODER_MAP_ENABLE = yes
 AUDIO_ENABLE = yes
+HAPTIC_ENABLE = yes
 
 # LVGL_ENABLE_LARGE_FONTS = yes
 SRC += graphics/vscode-icon.qgf.c

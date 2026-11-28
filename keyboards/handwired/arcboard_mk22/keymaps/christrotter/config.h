@@ -45,6 +45,17 @@
     #define STARTUP_SONG SONG(S__NOTE(_REST), E__NOTE(_G5), E__NOTE(_B5), E__NOTE(_D6), E__NOTE(_FS6), E__NOTE(_A6), H__NOTE(_D7))
 #endif
 
+#if defined(HAPTIC_ENABLE)
+    #define DRV2605L_GREETING DRV2605L_EFFECT_CLEAR_SEQUENCE // skip the default 750ms power-on alert, it would buzz over the startup song
+    // strength: the keyboard config.h has the lra's max (1.8 Vrms / 1.85 V clamp); lower = softer, keep V_PEAK >= V_RMS
+    // 
+    // #undef DRV2605L_V_RMS
+    // #define DRV2605L_V_RMS 1.0
+    // #undef DRV2605L_V_PEAK
+    // #define DRV2605L_V_PEAK 1.05            // overdrive clamp; clicks are mostly overdrive, so this sets how hard they hit
+    #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_TICK_1_100 // key press effect; applied every boot in keyboard_post_init_user
+#endif
+
 #if defined(QUANTUM_PAINTER_ENABLE)
     #define QUANTUM_PAINTER_SUPPORTS_256_PALETTE TRUE
     #define QUANTUM_PAINTER_SUPPORTS_NATIVE_COLORS TRUE
