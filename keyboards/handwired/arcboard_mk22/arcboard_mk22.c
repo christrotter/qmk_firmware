@@ -15,6 +15,7 @@ typedef union {
         bool    is_dragscroll_enabled : 1;
         bool    is_super_alt_tab_active : 1;
         bool    is_alt_tab_active     : 1;
+        bool    is_auto_mouse_active  : 1; // master only knows this; synced so the slave's leds can follow
     } __attribute__((packed));
 } kb_config_t;
 
@@ -36,6 +37,9 @@ bool kb_get_pointer_dragscroll_enabled(void) {
 void kb_set_pointer_dragscroll_enabled(bool enable) {
     kb_config.is_dragscroll_enabled = enable;
     maybe_update_pointing_device_cpi(&kb_config);
+}
+bool kb_get_auto_mouse_active(void) {
+    return kb_config.is_auto_mouse_active;
 }
 #endif  // POINTING_DEVICE_ENABLE
 
@@ -166,6 +170,45 @@ void kb_config_sync_handler(uint8_t initiator2target_buffer_size, const void* in
 }
 #endif  // SPLIT_KEYBOARD
 
+#ifdef ENCODER_ENABLE
+// the encoder pcbs pull A/B up themselves and feed them out through 10k into 10nF. the mcu's own ~40k pull-up would
+// divide a closed contact's low up to ~0.7V, which loom ground offset (led current) and crosstalk then push past VIL.
+void encoder_quadrature_init_pin(uint8_t index, bool pad_b) {
+    const pin_t pads_a[] = ENCODER_A_PINS;
+    const pin_t pads_b[] = ENCODER_B_PINS;
+    gpio_set_pin_input(pad_b ? pads_b[index] : pads_a[index]);
+}
+
+// the encoder lines are ~40cm long (mainboard + ffc loom) and run alongside ws2812 data; only hand a reading to the
+// quadrature decoder once it's been seen on consecutive scans spanning ENCODER_FILTER_MS, so sub-scan glitches never count.
+#    ifndef ENCODER_FILTER_MS
+#        define ENCODER_FILTER_MS 1
+#    endif
+
+extern uint8_t encoder_quadrature_read_pin(uint8_t index, bool pad_b);
+extern void    encoder_quadrature_handle_read(uint8_t index, uint8_t pin_a_state, uint8_t pin_b_state);
+
+void encoder_driver_task(void) {
+    static uint8_t  pending[NUM_ENCODERS_MAX_PER_SIDE];
+    static uint16_t pending_since[NUM_ENCODERS_MAX_PER_SIDE];
+#    ifdef SPLIT_KEYBOARD
+    const uint8_t count = is_keyboard_left() ? NUM_ENCODERS_LEFT : NUM_ENCODERS_RIGHT;
+#    else
+    const uint8_t count = NUM_ENCODERS;
+#    endif
+
+    for (uint8_t i = 0; i < count; i++) {
+        uint8_t state = encoder_quadrature_read_pin(i, false) | (encoder_quadrature_read_pin(i, true) << 1);
+        if (state != pending[i]) {
+            pending[i]       = state;
+            pending_since[i] = timer_read();
+        } else if (timer_elapsed(pending_since[i]) >= ENCODER_FILTER_MS) {
+            encoder_quadrature_handle_read(i, state & 1, state >> 1);
+        }
+    }
+}
+#endif // ENCODER_ENABLE
+
 void keyboard_pre_init_kb(void) {
 #ifdef HAPTIC_ENABLE
     // haptic_init() talks to the drv2605l over i2c, so its supply has to come up first.
@@ -205,6 +248,12 @@ void keyboard_post_init_kb(void) {
 }
 
 void housekeeping_task_kb(void) {
+    #if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+    if (is_keyboard_master()) {
+        kb_config.is_auto_mouse_active = is_auto_mouse_active();
+    }
+    #endif  // POINTING_DEVICE_AUTO_MOUSE_ENABLE
+
     #ifdef SPLIT_KEYBOARD
     if (is_keyboard_master()) {
         // Keep track of the last state, so that we can tell if we need to propagate to slave.

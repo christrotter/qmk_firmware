@@ -113,9 +113,9 @@ For each side:
 3. TODO: `set_rgb_range` based on layer case
 4. `set_indicator_fins` - the 16 indicator leds are four fins of four, each lit as one unit (and explicitly black when off):
    1. layer colour (`LAYER_n_COLOUR` for the highest active layer)
-   2. shift (green) - held, weak or oneshot
-   3. cmd (purple) - held, weak or oneshot
-   4. mouse layer on (blue) - held, toggled or via automouse
+   2. shift (green) - solid while held or weak, fades out over `ONESHOT_TIMEOUT` while only a oneshot is pending
+   3. cmd (purple) - same as shift
+   4. mouse layer on (blue) - solid while the automouse is active (moving, mouse key held, toggled), then fades out over the automouse timeout. The master's automouse state is synced to the slave in `kb_config` so both halves fade together
 
 Both helpers take `(start, count)`, not an inclusive end - that's what used to need the mystery `-1`s.
 
@@ -185,6 +185,17 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 - per-key feedback is QMK's default (on key press, on both halves); the effect is `DRV2605L_DEFAULT_MODE` (sharp tick) in the keymap's `config.h`, re-applied every boot in `keyboard_post_init_user`
 - the DRV2605L's power-on alert is skipped (`DRV2605L_GREETING` in the keymap's `config.h`)
 - strength is `DRV2605L_V_RMS` / `DRV2605L_V_PEAK` in the keymap's `config.h` (overriding the motor's max from the keyboard `config.h`); lower = softer
+
+
+# encoders
+Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb`) and the ring encoder (`mouse-encoder-pcb`).
+
+- each encoder pcb has its own filter: 330R pull-up to 3V3 at the contact, then 10k series into 10nF to GND, and that node goes down the loom
+- so the MCU's internal pull-ups are off (`encoder_quadrature_init_pin` in `arcboard_mk22.c`); left on, the ~40k pull-up and the 10k series resistor divided a closed contact's low up to ~0.7V (VIL is ~1V), and loom ground offset from led current plus crosstalk pushed it over - phantom steps
+  - side effect: an unplugged encoder's pins float
+- each line is ~35-40cm (mainboard + ffc loom) and runs alongside ws2812 data (`LED_KEYS_DI`/`LED_EXT_DI` on the mainboard, `Main_LED_OUT`/`DPAD_DO`/`ENC1_DI` on the loom, which has no ground pour)
+- `encoder_driver_task` in `arcboard_mk22.c` replaces QMK's: a pin state only reaches the quadrature decoder once it's held for `ENCODER_FILTER_MS` (default 1) across consecutive scans
+- the encoder net names swap between the mainboard and the loom (FFC pins 42-47), and the top encoders' 12-pin FFC reverses pin order while the ring's (VIK) doesn't: the top encoders end up D8/D10 = A, the ring D12 = B, so the ring counts the opposite way
 
 
 # mapping out the layout

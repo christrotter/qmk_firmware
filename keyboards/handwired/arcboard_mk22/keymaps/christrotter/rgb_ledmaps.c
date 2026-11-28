@@ -92,17 +92,18 @@ static uint8_t indicator_fin(uint8_t i) {
     return 3 - i / 4;
 }
 
-// brightness of a fin showing a oneshot mod: full at the start, fading linearly to 0 as the oneshot timeout runs out
-static uint8_t fin_fade_val(uint32_t armed_at, uint8_t brightness) {
+// brightness of a fin counting down a timeout: full at the start, fading linearly to 0 as the timeout runs out
+static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightness) {
     const uint32_t elapsed = timer_elapsed32(armed_at);
-    if (elapsed >= ONESHOT_TIMEOUT) {
+    if (elapsed >= timeout) {
         return 0;
     }
-    return (uint32_t)brightness * (ONESHOT_TIMEOUT - elapsed) / ONESHOT_TIMEOUT;
+    return (uint32_t)brightness * (timeout - elapsed) / timeout;
 }
 
-// four fins of four leds: layer colour, shift, cmd, mouse layer held; an unlit fin is explicitly black
+// four fins of four leds: layer colour, shift, cmd, mouse layer; an unlit fin is explicitly black
 // shift and cmd are solid while held (or locked) and fade out over ONESHOT_TIMEOUT while only a oneshot is pending
+// mouse is solid while the automouse is active (moving, mouse key held, toggled) and fades out over the automouse timeout once it stops
 static void set_indicator_fins(uint16_t base) {
     static const hsv_t layer_colors[] = {
         {LAYER_0_COLOUR}, {LAYER_1_COLOUR}, {LAYER_2_COLOUR}, {LAYER_3_COLOUR}, {LAYER_4_COLOUR},
@@ -118,7 +119,12 @@ static void set_indicator_fins(uint16_t base) {
 
     static const uint8_t fin_brightness[4] = {FIN_BRIGHTNESS_LAYER, FIN_BRIGHTNESS_ONESHOT, FIN_BRIGHTNESS_ONESHOT, FIN_BRIGHTNESS_MOUSE};
 
-    const bool  fin_solid[4]  = {true, held_mods & MOD_MASK_SHIFT, held_mods & MOD_MASK_GUI, layer_state_is(_MOUSE)};
+    const uint16_t fin_timeout[4] = {0, ONESHOT_TIMEOUT, ONESHOT_TIMEOUT, get_auto_mouse_timeout()};
+
+    const bool mouse_layer  = layer_state_is(_MOUSE);
+    const bool mouse_active = mouse_layer && kb_get_auto_mouse_active();
+
+    const bool  fin_solid[4]  = {true, held_mods & MOD_MASK_SHIFT, held_mods & MOD_MASK_GUI, mouse_active};
     const hsv_t fin_color[4]  = {
         layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE},
         {HSV_GREEN},
@@ -135,11 +141,20 @@ static void set_indicator_fins(uint16_t base) {
         }
         fin_oneshot_seen[fin] = pending;
 
+        bool fading = pending;
+        if (fin == 3) {
+            // the automouse timeout counts down from the last activity
+            if (mouse_active) {
+                fin_armed_at[fin] = timer_read32();
+            }
+            fading = mouse_layer && !mouse_active;
+        }
+
         hsv_t hsv = fin_color[fin];
         if (fin_solid[fin]) {
             hsv.v = fin_brightness[fin];
-        } else if (pending) {
-            hsv.v = fin_fade_val(fin_armed_at[fin], fin_brightness[fin]);
+        } else if (fading) {
+            hsv.v = fin_fade_val(fin_armed_at[fin], fin_timeout[fin], fin_brightness[fin]);
         } else {
             hsv.v = 0;
         }

@@ -74,6 +74,7 @@ enum userspace_layers {
 
     bool kb_get_pointer_dragscroll_enabled(void);
     void kb_set_pointer_dragscroll_enabled(bool enable);
+    bool kb_get_auto_mouse_active(void);
 #endif // POINTING_DEVICE_ENABLE
 
 bool kb_get_super_alt_tab_state(void);
