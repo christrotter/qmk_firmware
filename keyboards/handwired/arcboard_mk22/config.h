@@ -71,6 +71,15 @@
     #define LEFT_SCROLL_DIVISOR 8 // sensor counts per scroll step on the left trackball; higher = slower
 #endif
 
+#if defined(AUDIO_ENABLE)
+    // PAM8302 amp, fed differentially from both DAC pins
+    #define AUDIO_PIN A4                // AMP_IN+
+    #define AUDIO_PIN_ALT A5            // AMP_IN-
+    #define AUDIO_PIN_ALT_AS_NEGATIVE
+    #define AUDIO_POWER_CONTROL_PIN A6  // AMP_SD, the amp's active-low SD#; the audio core only wakes the amp while a sound plays
+    #define AMP_POWER_PIN C7            // AMP_ON, the TPS22918 load switch feeding the amp's VDD
+#endif
+
 // ws2812 chain, per half; the right half's leds follow the left's, so add RGB_LEDS_PER_HALF on the right
 #define RGB_KEYS_START      0
 #define RGB_KEYS_COUNT      24 // 4 rows x 6 cols

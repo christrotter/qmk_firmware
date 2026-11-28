@@ -40,6 +40,11 @@
     #define MOUSEKEY_WHEEL_TIME_TO_MAX 0    // Time until maximum scroll speed is reached
 #endif
 
+#if defined(AUDIO_ENABLE)
+    // a rising gmaj9 arpeggio that lands on a high d; the leading rest lets the amp come out of shutdown first
+    #define STARTUP_SONG SONG(S__NOTE(_REST), E__NOTE(_G5), E__NOTE(_B5), E__NOTE(_D6), E__NOTE(_FS6), E__NOTE(_A6), H__NOTE(_D7))
+#endif
+
 #if defined(QUANTUM_PAINTER_ENABLE)
     #define QUANTUM_PAINTER_SUPPORTS_256_PALETTE TRUE
     #define QUANTUM_PAINTER_SUPPORTS_NATIVE_COLORS TRUE

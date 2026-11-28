@@ -148,6 +148,23 @@ Best order of operations:
 6. if crazy led colours, check the per-segment counts and the `LEDMAP` ordering
 
 
+# audio
+Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio driver (`AUDIO_ENABLE` is set in the keymap's `rules.mk`).
+
+| MCU pin | Net       | Goes to                                     |
+|---------|-----------|---------------------------------------------|
+| A4      | `AMP_IN+` | amp IN+ (DAC1 ch1)                          |
+| A5      | `AMP_IN-` | amp IN- (DAC1 ch2, inverted)                |
+| A6      | `AMP_SD`  | amp SD#, active low                         |
+| C7      | `AMP_ON`  | TPS22918 load switch, feeds the amp's VDD   |
+
+- pins are in `config.h`; the DAC + TIM6/TIM7/TIM8 GPT setup is in `halconf.h` / `mcuconf.h`
+- the audio core holds SD# (A6) low and only wakes the amp while a sound is playing
+- C7 is switched on in the keymap's `piezo.c` (`keyboard_pre_init_user`), so the amp has power before `audio_init()` plays the startup song
+- the startup song is `STARTUP_SONG` in the keymap's `config.h`
+- volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`)
+
+
 # mapping out the layout
 this is always trouble, so let's try to capture the method
 

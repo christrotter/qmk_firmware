@@ -21,6 +21,10 @@
     #include "encoders.c"
 #endif
 
+#if defined(AUDIO_ENABLE)
+    #include "piezo.c"
+#endif
+
 uint16_t alt_tab_timer = 0;
 uint16_t sup_alt_tab_timer = 0;
 

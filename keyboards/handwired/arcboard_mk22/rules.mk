@@ -10,5 +10,6 @@ KEYBOARD_SHARED_EP = yes
 RGB_MATRIX_LEDMAPS_ENABLED = yes 	# turn on per-key colours
 
 SERIAL_DRIVER = usart
+AUDIO_DRIVER = dac_basic
 
 # FLASH_DRIVER = spi

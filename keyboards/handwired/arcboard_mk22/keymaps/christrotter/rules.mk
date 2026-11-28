@@ -8,6 +8,7 @@ ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 endif
 
 ENCODER_MAP_ENABLE = yes
+AUDIO_ENABLE = yes
 
 # LVGL_ENABLE_LARGE_FONTS = yes
 SRC += graphics/vscode-icon.qgf.c
