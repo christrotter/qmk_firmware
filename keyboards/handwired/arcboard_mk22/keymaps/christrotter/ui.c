@@ -29,10 +29,8 @@
 #include "graphics/bongo-right-down.qgf.h"
 
 enum ui_panel_mode {
-    UI_PANEL_WPM,
-    UI_PANEL_BONGOCAT,
-    UI_PANEL_BLANK,
     UI_PANEL_SPARKLE,
+    UI_PANEL_BONGOCAT,
     UI_PANEL_COUNT,
 };
 
@@ -49,7 +47,7 @@ enum ui_panel_mode {
 #    define UI_BG_COLOUR HSV_BLACK
 #endif
 #ifndef UI_PANEL_DEFAULT
-#    define UI_PANEL_DEFAULT UI_PANEL_WPM
+#    define UI_PANEL_DEFAULT UI_PANEL_SPARKLE
 #endif
 
 #if UI_INVERT_COLOURS
@@ -66,9 +64,6 @@ enum ui_panel_mode {
 #define UI_HEARTBEAT_TIMEOUT 10000  // appsense counts as off after this long without a heartbeat
 #define UI_FLASH_SCREEN_MS 1000     // the usb half goes dark once it resets into the bootloader, so it holds the flashing screen this long first
 
-#define WPM_SAMPLE_MS 500  // one graph column per sample
-#define WPM_GRAPH_MAX 150  // wpm at the top of the graph
-#define WPM_SWEEP_GAP 3    // blank columns kept ahead of the sweep, so you can see where it is
 #define SPARKLE_CELL 8         // the panel is a grid of cells this size
 #define SPARKLE_MIN 2          // cells repainted per frame while idle
 #define SPARKLE_WPM_DIV 6      // plus one more per this many wpm
@@ -321,41 +316,6 @@ static void labels_task(void) {
     }
 }
 
-// a sweeping bar graph, like an oscilloscope: each sample only redraws its own column, rather than scrolling the lot
-static void panel_wpm(bool enter) {
-    static uint16_t x;
-    static uint8_t  shown_wpm;
-    static uint32_t last_sample;
-    const uint16_t  top    = PANEL_Y + font->line_height + 2;
-    const uint16_t  height = PANEL_Y + PANEL_H - top;
-    const uint8_t   wpm    = get_current_wpm();
-
-    if (enter) {
-        x           = 0;
-        last_sample = timer_read32();
-    }
-    if (enter || wpm != shown_wpm) {
-        char buf[8];
-        shown_wpm = wpm;
-        snprintf(buf, sizeof(buf), "WPM %3u", wpm);
-        text_centred(0, PANEL_Y, LCD_WIDTH, font->line_height, buf, 0, UI_FG, UI_BG);
-    }
-    if (timer_elapsed32(last_sample) < WPM_SAMPLE_MS) {
-        return;
-    }
-    last_sample = timer_read32();
-
-    const uint16_t bar = MIN(wpm, WPM_GRAPH_MAX) * height / WPM_GRAPH_MAX;
-    if (bar < height) {
-        fill(x, top, 1, height - bar, UI_BG);
-    }
-    if (bar > 0) {
-        fill(x, top + height - bar, 1, bar, UI_FG);
-    }
-    fill((x + WPM_SWEEP_GAP) % LCD_WIDTH, top, 1, height, UI_BG);
-    x = (x + 1) % LCD_WIDTH;
-}
-
 // each keystroke brings the other paw down; BONGO_REST_MS after the last one, both go back up.
 // the base is only drawn on entering the mode, after that just the paw sprites that changed
 static void panel_bongocat(bool enter) {
@@ -438,9 +398,6 @@ static void panel_task(void) {
         fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, UI_BG);
     }
     switch (ui_state.panel_mode) {
-        case UI_PANEL_WPM:
-            panel_wpm(enter);
-            break;
         case UI_PANEL_BONGOCAT:
             panel_bongocat(enter);
             break;
