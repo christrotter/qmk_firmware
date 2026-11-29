@@ -45,6 +45,11 @@ enum ui_sparkle_palette {
     UI_SPARKLE_COUNT,
 };
 
+static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
+    [UI_SPARKLE_RAINBOW] = "rainbow", [UI_SPARKLE_BLUE_PURPLE_RED] = "blue/purp/red", [UI_SPARKLE_RED_GREEN_BLUE] = "red/grn/blu", [UI_SPARKLE_RED_WHITE_BLUE] = "red/wht/blu",
+    [UI_SPARKLE_REDS] = "reds", [UI_SPARKLE_BLUES] = "blues", [UI_SPARKLE_GREENS] = "greens",
+};
+
 #ifndef UI_FW_VERSION
 #    define UI_FW_VERSION "v0.0"
 #endif
@@ -130,6 +135,16 @@ typedef struct {
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
+
+// the user block of eeprom; only ui.c uses it so far
+typedef union {
+    uint32_t raw;
+    struct {
+        uint8_t sparkle_palette;
+    };
+} user_config_t;
+
+static user_config_t user_config; // what this half's eeprom holds
 
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
@@ -324,10 +339,10 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-#define CONFIG_LINES 9 // fits the middle at 20px per line
+#define CONFIG_LINES 7 // fits the middle at 20px per line
 #define CONFIG_X 5     // 23 characters wide
 
-static uint16_t config_y;
+static uint16_t config_y, config_scans_y, config_appsense_y;
 
 static void config_line(const char *text) {
     qp_drawtext_recolor(display, CONFIG_X, config_y, font, text, UI_FG, UI_BG);
@@ -338,52 +353,60 @@ static const char *on_off(bool on) {
     return on ? "on" : "off";
 }
 
-// this half's eeprom, decoded. drawn once on entering the screen; any key press leaves it
+// this half's eeprom, decoded, plus the live scan rate and appsense state. the eeprom lines are drawn once on entering
+// the screen, the live ones by config_live_task; any key press leaves it
 static void draw_config(void) {
-    const uint16_t  mid_y = ROW_A_H + BORDER;
-    const uint16_t  mid_h = ROW_C_Y - BORDER - mid_y;
-    char            buf[24];
-    debug_config_t  debug;
-    keymap_config_t keymap;
+    const uint16_t mid_y = ROW_A_H + BORDER;
+    const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
+    char           buf[24];
 
     draw_static_frame();
     text_centred(0, 0, LCD_WIDTH, ROW_A_H, is_keyboard_left() ? "EEPROM LEFT" : "EEPROM RIGHT", 0, UI_FG, UI_BG);
     draw_version(ROW_C_Y, ROW_C_H);
+    memset(&drawn, 0xFF, sizeof(drawn)); // so the live lines get drawn next
 
     config_y = mid_y + (mid_h - CONFIG_LINES * font->line_height) / 2;
-    snprintf(buf, sizeof(buf), "EECONFIG %s", eeconfig_is_enabled() ? "valid" : "INVALID");
+    snprintf(buf, sizeof(buf), "R BALL  %u", PMW33XX_CPI);
     config_line(buf);
-    snprintf(buf, sizeof(buf), "LAYER    %u", get_highest_layer(eeconfig_read_default_layer()));
+    snprintf(buf, sizeof(buf), "L BALL  %u", LEFT_SCROLL_CPI);
     config_line(buf);
-    eeconfig_read_debug(&debug);
-    snprintf(buf, sizeof(buf), "DEBUG    %s", on_off(debug.enable));
+    snprintf(buf, sizeof(buf), "DRAGSCRL %u", DRAGSCROLL_CPI);
     config_line(buf);
-    eeconfig_read_keymap(&keymap);
-    snprintf(buf, sizeof(buf), "KEYMAP   0x%04X", keymap.raw);
-    config_line(buf);
-    snprintf(buf, sizeof(buf), "NKRO     %s 1SHOT %s", on_off(keymap.nkro), on_off(keymap.oneshot_enable));
+    const user_config_t eeprom = {.raw = eeconfig_read_user()};
+    snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
     config_line(buf);
 #if defined(HAPTIC_ENABLE)
     haptic_config_t haptic;
     eeconfig_read_haptic(&haptic);
-    snprintf(buf, sizeof(buf), "HAPTIC   %s MODE %u", on_off(haptic.enable), haptic.mode);
+    snprintf(buf, sizeof(buf), "HAPTIC   %s mode %u", on_off(haptic.enable), haptic.mode);
     config_line(buf);
 #endif
-#if defined(AUDIO_ENABLE)
-    audio_config_t audio;
-    eeconfig_read_audio(&audio);
-    snprintf(buf, sizeof(buf), "AUDIO    %s CLICK %s", on_off(audio.enable), on_off(audio.clicky_enable));
-    config_line(buf);
-#endif
-#if defined(RGB_MATRIX_ENABLE)
-    rgb_config_t rgb;
-    eeconfig_read_rgb_matrix(&rgb);
-    snprintf(buf, sizeof(buf), "RGB      %s MODE %u", on_off(rgb.enable), rgb.mode);
-    config_line(buf);
-    snprintf(buf, sizeof(buf), "HSV %u,%u,%u SPD %u", rgb.hsv.h, rgb.hsv.s, rgb.hsv.v, rgb.speed);
-    config_line(buf);
-#endif
+    config_scans_y = config_y;
+    config_y += font->line_height;
+    config_appsense_y = config_y;
 }
+
+static void config_live_task(void) {
+    char           buf[24];
+    const uint32_t scans = get_matrix_scan_rate();
+
+    if (drawn.scans != scans) {
+        drawn.scans = scans;
+        snprintf(buf, sizeof(buf), "SCANS    %-14lu", scans);
+        qp_drawtext_recolor(display, CONFIG_X, config_scans_y, font, buf, UI_FG, UI_BG);
+    }
+    if (drawn.app != ui_state.app || drawn.heartbeat != ui_state.heartbeat) {
+        drawn.app       = ui_state.app;
+        drawn.heartbeat = ui_state.heartbeat;
+        if (ui_state.heartbeat) {
+            snprintf(buf, sizeof(buf), "APPSENSE on %-9s", app_name(ui_state.app));
+        } else {
+            snprintf(buf, sizeof(buf), "APPSENSE %-14s", "off");
+        }
+        qp_drawtext_recolor(display, CONFIG_X, config_appsense_y, font, buf, UI_FG, UI_BG);
+    }
+}
+
 
 static void draw_normal_frame(void) {
     fill(0, 0, LCD_WIDTH, LCD_HEIGHT, UI_BG);
@@ -632,16 +655,6 @@ void ui_cycle_sparkle_palette(void) {
     ui_state.sparkle_palette = (ui_state.sparkle_palette + 1) % UI_SPARKLE_COUNT;
 }
 
-// the user block of eeprom; only ui.c uses it so far
-typedef union {
-    uint32_t raw;
-    struct {
-        uint8_t sparkle_palette;
-    };
-} user_config_t;
-
-static user_config_t user_config; // what this half's eeprom holds
-
 // an eeprom reset (EE_CLR, or eeprom that was never initialised) starts from the config.h defaults
 void eeconfig_init_user(void) {
     user_config.raw             = 0;
@@ -720,6 +733,8 @@ void housekeeping_task_user(void) {
             screen = SCREEN_CONFIG;
             draw_config();
         }
+        config_live_task();
+        qp_flush(display);
         return;
     }
     if (screen != SCREEN_NORMAL) {
