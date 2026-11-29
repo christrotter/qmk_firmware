@@ -126,7 +126,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     ),
     [_MGMT] = LAYOUT(
         EE_CLR,  QK_BOOT, _______, _______, _______, _______,           _______, _______, _______, _______, QK_BOOT, EE_CLR,
-        _______, _______, _______, _______, _______, _______,           _______, _______, _______, _______, _______, _______,
+        _______, _______, _______, _______, UI_PALETTE, _______,        _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, UI_MODE, _______,           _______, _______, _______, _______, _______, _______,
         _______, _______, _______, UI_CONFIG, _______, _______,         _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______, 
@@ -318,6 +318,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case UI_CONFIG:
             if (record->event.pressed) {
                 ui_toggle_config();
+            }
+            return false;
+        case UI_PALETTE:
+            if (record->event.pressed) {
+                ui_cycle_sparkle_palette();
             }
             return false;
 #endif

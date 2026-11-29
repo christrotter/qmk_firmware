@@ -101,6 +101,7 @@ enum custom_keycodes {
     AM_Toggle,
     UI_MODE, // cycles the display's middle panel
     UI_CONFIG, // shows the eeprom on the displays, until the next key press
+    UI_PALETTE, // cycles the sparkle panel's colour palette; saved to eeprom
 };
 
 // Left-hand home row mods

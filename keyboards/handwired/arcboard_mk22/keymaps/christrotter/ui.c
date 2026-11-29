@@ -34,6 +34,17 @@ enum ui_panel_mode {
     UI_PANEL_COUNT,
 };
 
+enum ui_sparkle_palette {
+    UI_SPARKLE_RAINBOW, // the whole hue wheel, drifting
+    UI_SPARKLE_BLUE_PURPLE_RED,
+    UI_SPARKLE_RED_GREEN_BLUE,
+    UI_SPARKLE_RED_WHITE_BLUE,
+    UI_SPARKLE_REDS,
+    UI_SPARKLE_BLUES,
+    UI_SPARKLE_GREENS,
+    UI_SPARKLE_COUNT,
+};
+
 #ifndef UI_FW_VERSION
 #    define UI_FW_VERSION "v0.0"
 #endif
@@ -48,6 +59,9 @@ enum ui_panel_mode {
 #endif
 #ifndef UI_PANEL_DEFAULT
 #    define UI_PANEL_DEFAULT UI_PANEL_SPARKLE
+#endif
+#ifndef UI_SPARKLE_PALETTE
+#    define UI_SPARKLE_PALETTE UI_SPARKLE_RAINBOW
 #endif
 
 #if UI_INVERT_COLOURS
@@ -76,9 +90,11 @@ enum ui_panel_mode {
 #define SPARKLE_WPM_DIV 6      // plus one more per this many wpm
 #define SPARKLE_MAX 24         // up to this many
 #define SPARKLE_HUE_CELLS 40   // the base hue moves one step per this many cells painted, so typing speeds the drift up too
-#define SPARKLE_HUE_SPREAD 24  // cells vary this much either side of the base hue
+#define SPARKLE_HUE_SPREAD 24  // rainbow: cells vary this much either side of the base hue
+#define SPARKLE_LEAD_CHANCE 2  // palettes: 1 in this many cells takes the lead colour, which the drift rotates through the palette; the rest pick at random
 #define SPARKLE_GLINT_CHANCE 6 // 1 in this many cells flashes white first
 #define SPARKLE_GLINT_FRAMES 4 // for this many frames, before settling into a colour
+#define SPARKLE_SWITCH_MS 1500 // after a palette change, SPARKLE_MAX cells a frame for this long, so the new one sparkles in quickly
 #define BONGO_REST_MS 300  // paws go back up this long after the last keystroke
 #define BONGO_LEFT_X 38    // paw sprite positions within the base image
 #define BONGO_LEFT_Y 16
@@ -103,6 +119,7 @@ enum ui_panel_mode {
 typedef struct {
     uint8_t app;
     uint8_t panel_mode;
+    uint8_t sparkle_palette;
     uint8_t taps; // keypresses, counted while bongocat is showing
     bool    heartbeat;
     bool    mouse_lock;
@@ -110,7 +127,7 @@ typedef struct {
     bool    config;     // showing the config screen
 } ui_state_t;
 
-static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT};
+static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
@@ -448,29 +465,78 @@ static void panel_bongocat(bool enter) {
 
 #define SPARKLE_COLS (LCD_WIDTH / SPARKLE_CELL)
 
+typedef struct {
+    uint8_t hue, sat; // the brightness is random per cell
+} sparkle_colour_t;
+
+typedef struct {
+    const sparkle_colour_t *colours; // NULL: the drifting base hue instead
+    uint8_t                 count;
+    uint8_t                 spread; // cells vary this much either side of their colour's hue
+} sparkle_palette_t;
+
+static const sparkle_colour_t sparkle_blue_purple_red[] = {{170, 255}, {191, 255}, {213, 255}, {234, 255}, {0, 255}};
+static const sparkle_colour_t sparkle_red_green_blue[]  = {{0, 255}, {85, 255}, {170, 255}};
+static const sparkle_colour_t sparkle_red_white_blue[]  = {{0, 255}, {0, 0}, {170, 255}};
+static const sparkle_colour_t sparkle_reds[]            = {{0, 255}};
+static const sparkle_colour_t sparkle_blues[]           = {{160, 255}};
+static const sparkle_colour_t sparkle_greens[]          = {{85, 255}};
+
+#define SPARKLE_PALETTE(colours, spread) {colours, ARRAY_SIZE(colours), spread}
+static const sparkle_palette_t sparkle_palettes[UI_SPARKLE_COUNT] = {
+    [UI_SPARKLE_RAINBOW]         = {NULL, 0, SPARKLE_HUE_SPREAD},
+    [UI_SPARKLE_BLUE_PURPLE_RED] = SPARKLE_PALETTE(sparkle_blue_purple_red, 10),
+    [UI_SPARKLE_RED_GREEN_BLUE]  = SPARKLE_PALETTE(sparkle_red_green_blue, 6),
+    [UI_SPARKLE_RED_WHITE_BLUE]  = SPARKLE_PALETTE(sparkle_red_white_blue, 6),
+    [UI_SPARKLE_REDS]            = SPARKLE_PALETTE(sparkle_reds, 8),
+    [UI_SPARKLE_BLUES]           = SPARKLE_PALETTE(sparkle_blues, 14),
+    [UI_SPARKLE_GREENS]          = SPARKLE_PALETTE(sparkle_greens, 12),
+};
+_Static_assert(UI_SPARKLE_PALETTE < UI_SPARKLE_COUNT, "UI_SPARKLE_PALETTE must be one of the UI_SPARKLE_* palettes");
+
 static void sparkle_paint(uint16_t cell, bool glint) {
-    static uint8_t hue, painted;
-    const uint16_t x = (cell % SPARKLE_COLS) * SPARKLE_CELL;
-    const uint16_t y = PANEL_Y + (cell / SPARKLE_COLS) * SPARKLE_CELL;
+    static uint8_t           hue, painted;
+    const sparkle_palette_t *palette = &sparkle_palettes[ui_state.sparkle_palette];
+    const uint16_t           x       = (cell % SPARKLE_COLS) * SPARKLE_CELL;
+    const uint16_t           y       = PANEL_Y + (cell / SPARKLE_COLS) * SPARKLE_CELL;
 
     if (glint) {
         fill(x, y, SPARKLE_CELL, SPARKLE_CELL, HSV_WHITE);
         return;
     }
-    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, hue + random8_max(2 * SPARKLE_HUE_SPREAD + 1) - SPARKLE_HUE_SPREAD, 255, random8_min_max(40, 220));
+    sparkle_colour_t colour = {hue, 255};
+    if (palette->colours) {
+        // the lead colour steps through the palette as the base hue goes round once
+        const uint8_t lead = random8_max(SPARKLE_LEAD_CHANCE) == 0 ? (uint16_t)hue * palette->count / 256 : random8_max(palette->count);
+        colour             = palette->colours[lead];
+    }
+    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, colour.hue + random8_max(2 * palette->spread + 1) - palette->spread, colour.sat, random8_min_max(40, 220));
     if (++painted >= SPARKLE_HUE_CELLS) {
         painted = 0;
         hue++;
     }
 }
 
-// repaints a few random cells per frame in shades around a slowly drifting hue, so the colour changes by sparkling over
-// rather than wiping. some flash white for a few frames first. faster typing repaints more cells per frame
+// repaints a few random cells per frame in shades of the palette (by default, around a slowly drifting hue), so the
+// colour changes by sparkling over rather than wiping. some flash white for a few frames first. faster typing repaints
+// more cells per frame, and so does switching palettes for a moment
 static void panel_sparkle(void) {
     static uint16_t glints[SPARKLE_GLINT_FRAMES][SPARKLE_MAX];
     static uint8_t  glint_count[SPARKLE_GLINT_FRAMES];
     static uint8_t  slot;
-    const uint8_t   count = MIN(SPARKLE_MIN + get_current_wpm() / SPARKLE_WPM_DIV, SPARKLE_MAX);
+    static uint8_t  palette = UI_SPARKLE_COUNT; // none yet
+    static uint32_t switched;
+    static bool     switching;
+
+    if (palette != ui_state.sparkle_palette) {
+        switching = palette != UI_SPARKLE_COUNT; // the first palette fills in at the normal rate
+        switched  = timer_read32();
+        palette   = ui_state.sparkle_palette;
+    }
+    if (switching && timer_elapsed32(switched) >= SPARKLE_SWITCH_MS) {
+        switching = false;
+    }
+    const uint8_t count = switching ? SPARKLE_MAX : MIN(SPARKLE_MIN + get_current_wpm() / SPARKLE_WPM_DIV, SPARKLE_MAX);
 
     // the glints from SPARKLE_GLINT_FRAMES frames ago settle into a colour, and this frame's reuse their slot
     slot = (slot + 1) % SPARKLE_GLINT_FRAMES;
@@ -561,10 +627,49 @@ void ui_toggle_config(void) {
     ui_state.config = !ui_state.config;
 }
 
+// bound to UI_PALETTE; runs on the master, and the sync carries the new palette over to the slave
+void ui_cycle_sparkle_palette(void) {
+    ui_state.sparkle_palette = (ui_state.sparkle_palette + 1) % UI_SPARKLE_COUNT;
+}
+
+// the user block of eeprom; only ui.c uses it so far
+typedef union {
+    uint32_t raw;
+    struct {
+        uint8_t sparkle_palette;
+    };
+} user_config_t;
+
+static user_config_t user_config; // what this half's eeprom holds
+
+// an eeprom reset (EE_CLR, or eeprom that was never initialised) starts from the config.h defaults
+void eeconfig_init_user(void) {
+    user_config.raw             = 0;
+    user_config.sparkle_palette = UI_SPARKLE_PALETTE;
+    eeconfig_update_user(user_config.raw);
+}
+
+static void user_config_load(void) {
+    user_config.raw = eeconfig_read_user();
+    if (user_config.sparkle_palette < UI_SPARKLE_COUNT) {
+        ui_state.sparkle_palette = user_config.sparkle_palette;
+    }
+}
+
+// both halves keep the palette in their own eeprom, so it's the same whichever half is plugged in next; the slave saves
+// what the master's sync brings. done here, not in the sync handler: that runs on the split serial thread, mid-transaction
+static void user_config_save_task(void) {
+    if (user_config.sparkle_palette != ui_state.sparkle_palette) {
+        user_config.sparkle_palette = ui_state.sparkle_palette;
+        eeconfig_update_user(user_config.raw);
+    }
+}
+
 void keyboard_post_init_user(void) {
 #if defined(HAPTIC_ENABLE)
     haptic_set_mode(HAPTIC_DEFAULT_MODE); // the default only applies on an eeprom reset, so the saved mode would win otherwise
 #endif
+    user_config_load();
     transaction_register_rpc(RPC_ID_USER_UI_SYNC, ui_sync_handler);
     gpio_set_pin_output(DISPLAY_BL_PIN);
 
@@ -594,6 +699,7 @@ void housekeeping_task_user(void) {
     if (is_keyboard_master()) {
         ui_sync_task();
     }
+    user_config_save_task();
 
     gpio_write_pin(DISPLAY_BL_PIN, screen_on);
     if (!screen_on || !link_up || timer_elapsed32(last_draw) < UI_FRAME_MS) {

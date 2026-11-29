@@ -72,6 +72,10 @@
     #define UI_NO_LINK_FLASH_MS 750             // slave no-connection panel: question mark blink period
     #define UI_NO_LINK_TIMEOUT_MS 2000          // silence from the other half this long shows that panel
     #define UI_PANEL_DEFAULT UI_PANEL_SPARKLE   // middle panel at boot: UI_PANEL_SPARKLE or _BONGOCAT; UI_MODE cycles it
+    // sparkle colours: UI_SPARKLE_RAINBOW (drifts round the hue wheel), _BLUE_PURPLE_RED, _RED_GREEN_BLUE,
+    // _RED_WHITE_BLUE, _REDS, _BLUES or _GREENS. UI_PALETTE cycles them and saves the choice to eeprom, so this
+    // only applies after an eeprom reset (EE_CLR)
+    #define UI_SPARKLE_PALETTE UI_SPARKLE_RAINBOW
 #endif
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
