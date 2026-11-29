@@ -126,8 +126,9 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 #define ROW_B_Y (ROW_A_H + BORDER)
 #define ROW_B_H 36 // mouse lock | dragscroll
 #define PANEL_Y (ROW_B_Y + ROW_B_H + BORDER)
-#define ROW_C_H 44 // scans | appsense
-#define ROW_C_Y (LCD_HEIGHT - ROW_C_H)
+#define ROW_C_H 36 // scans | appsense
+#define BOTTOM_MARGIN 10 // the cover panel hides the bottom ~1.5mm of the screen, so nothing is drawn there
+#define ROW_C_Y (LCD_HEIGHT - BOTTOM_MARGIN - ROW_C_H)
 #define PANEL_H (ROW_C_Y - BORDER - PANEL_Y)
 #define COL_W ((LCD_WIDTH - BORDER) / 2)
 #define COL2_X (COL_W + BORDER)
@@ -251,8 +252,9 @@ static void draw_static_screen(painter_image_handle_t image, const char *line1, 
     draw_version(0, ROW_A_H);
     qp_drawimage_recolor(display, (LCD_WIDTH - image->width) / 2, mid_y + (mid_h - image->height) / 2, image, UI_FG, UI_BG);
     if (line2) {
-        text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H / 2, line1, 0, UI_FG, UI_BG);
-        text_centred(0, ROW_C_Y + ROW_C_H / 2, LCD_WIDTH, ROW_C_H / 2, line2, 0, UI_FG, UI_BG);
+        // two lines of the 24px font don't fit in the row, so the second sits partly in the margin
+        text_centred(0, ROW_C_Y, LCD_WIDTH, font->line_height, line1, 0, UI_FG, UI_BG);
+        text_centred(0, ROW_C_Y + font->line_height - 4, LCD_WIDTH, font->line_height, line2, 0, UI_FG, UI_BG);
     } else {
         text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, line1, 0, UI_FG, UI_BG);
     }
