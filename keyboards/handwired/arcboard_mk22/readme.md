@@ -2,6 +2,9 @@
 After the failure of mk20, and mk21, we're finally at mk22 - success! \o/
 
 
+<a href="https://i.imgur.com/hlrUcTA.jpeg"><img src="https://i.imgur.com/hlrUcTA.jpeg" width="1200"></a>
+
+See Imgur gallery for more pics: [mk22 Imgur gallery](https://imgur.com/a/RaC9AYa)
 
 # Learnings
 There are so many improvements it's hard to know where to start.  Things I learned?
