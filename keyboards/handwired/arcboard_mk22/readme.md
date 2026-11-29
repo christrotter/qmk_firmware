@@ -166,9 +166,8 @@ Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio drive
   instead both halves chime together whenever the slave connects or reconnects: the master polls the slave every
   `PIEZO_LINK_POLL_MS` (250ms) with a `RPC_ID_USER_PIEZO_SYNC` split transaction, and they chime if either half has
   booted (or the master saw the link drop) since they last chimed. a lone half doesn't chime.
-  the chime is two-part: the master plays the melody (`startup_melody`) and the slave the harmony (`startup_harmony`).
-  each half times its own voice, so keep both rhythms identical and never repeat a pitch back-to-back within a voice
-  (the audio core inserts a short rest between repeats, which knocks the halves out of step).
+  the chime is a duet: the master plays the melody and the slave the harmony.
+  songs live in the keymap's `piezo_songs.h`; `songs.md` covers writing them, and `song_tool.py` checks/previews them.
   both halves need the same firmware for this to work, so flash both after changing it
 - volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`)
 

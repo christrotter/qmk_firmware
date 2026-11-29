@@ -4,18 +4,16 @@
 #include "quantum.h"
 #include "split_util.h"
 #include "transactions.h"
+#include "piezo_songs.h"
 
 #ifndef PIEZO_LINK_POLL_MS
 #    define PIEZO_LINK_POLL_MS 250 // how often the master checks in with the slave; bounds the chime's delay after a (re)connect
 #endif
 
-// the startup chime is a two-part harmony: the master plays the melody and the slave the harmony a third below.
-// a rising a-major line in parallel thirds (I, IV, V, I), with the harmony's g# leading tone resolving up to the tonic.
-// each half times its own voice, so both need identical rhythms, and neither may repeat a pitch back-to-back: the audio
-// core slips a short rest between repeated notes, which would knock the halves out of step.
-// the leading rest lets the amp come out of shutdown first.
-static float startup_melody[][2]  = SONG(S__NOTE(_REST), E__NOTE(_CS6), E__NOTE(_E6), E__NOTE(_FS6), E__NOTE(_A6), Q__NOTE(_GS6), Q__NOTE(_B6),  W__NOTE(_CS7));
-static float startup_harmony[][2] = SONG(S__NOTE(_REST), E__NOTE(_A5),  E__NOTE(_CS6), E__NOTE(_D6), E__NOTE(_FS6), Q__NOTE(_E6),  Q__NOTE(_GS6), W__NOTE(_A6));
+// the startup chime is a two-part harmony: the master plays the melody and the slave the harmony, both started by the
+// same sync. the songs live in piezo_songs.h (pick one with PIEZO_STARTUP_CHIME); see songs.md
+static float startup_melody[][2]  = SONG(PIEZO_VOICE(PIEZO_STARTUP_CHIME, MELODY));
+static float startup_harmony[][2] = SONG(PIEZO_VOICE(PIEZO_STARTUP_CHIME, HARMONY));
 
 // slave: still owes a chime since it booted. a cable re-plug power-cycles it, so this catches reconnects of any length
 static bool slave_fresh = true;
