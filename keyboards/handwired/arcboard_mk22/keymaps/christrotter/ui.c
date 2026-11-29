@@ -18,6 +18,7 @@
 #endif
 
 #include "graphics/vt323-24.qff.h"
+#include "graphics/vt323-54.qff.h"
 #include "graphics/qmk-logo-mono.qgf.h"
 #include "graphics/flash-logo.qgf.h"
 // bongocat: keyboards/kbdfans/odin75/lib/bongocat.c (HorrorTroll, GPL-2.0-or-later), scaled up 2x. its prep frame
@@ -121,7 +122,7 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 // 240x280 portrait. the bezel rounds the corners off with a 5mm (~43px) radius, so the top and bottom rows are tall
 // enough to keep their text clear of it
 #define BORDER 4
-#define ROW_A_H 44 // layer
+#define ROW_A_H 55 // layer, drawn in the big font (its 45px line is ~80% of this)
 #define ROW_B_Y (ROW_A_H + BORDER)
 #define ROW_B_H 36 // mouse lock | dragscroll
 #define PANEL_Y (ROW_B_Y + ROW_B_H + BORDER)
@@ -166,6 +167,7 @@ static struct {
 
 static painter_device_t       display;
 static painter_font_handle_t  font;
+static painter_font_handle_t  layer_font;
 static painter_image_handle_t logo;
 static painter_image_handle_t flash_logo;
 static painter_image_handle_t bongo_base;
@@ -200,14 +202,18 @@ static void fill(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t hue, ui
 
 // glyphs are drawn opaque, so text padded out to a fixed number of characters overwrites the previous value
 // without having to clear the cell first
-static void text_centred(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t pad_to, uint8_t fh, uint8_t fs, uint8_t fv, uint8_t bh, uint8_t bs, uint8_t bv) {
+static void text_centred_font(painter_font_handle_t f, uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t pad_to, uint8_t fh, uint8_t fs, uint8_t fv, uint8_t bh, uint8_t bs, uint8_t bv) {
     char    buf[24];
     uint8_t len    = MIN(strlen(text), sizeof(buf) - 1);
     uint8_t padded = MAX(len, MIN(pad_to, sizeof(buf) - 1));
     memset(buf, ' ', padded);
     memcpy(buf + (padded - len) / 2, text, len);
     buf[padded] = '\0';
-    qp_drawtext_recolor(display, x + (w - qp_textwidth(font, buf)) / 2, y + (h - font->line_height) / 2, font, buf, fh, fs, fv, bh, bs, bv);
+    qp_drawtext_recolor(display, x + (w - qp_textwidth(f, buf)) / 2, y + (h - f->line_height) / 2, f, buf, fh, fs, fv, bh, bs, bv);
+}
+
+static void text_centred(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t pad_to, uint8_t fh, uint8_t fs, uint8_t fv, uint8_t bh, uint8_t bs, uint8_t bv) {
+    text_centred_font(font, x, y, w, h, text, pad_to, fh, fs, fv, bh, bs, bv);
 }
 
 static void filled_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t fh, uint8_t fs, uint8_t fv, uint8_t bh, uint8_t bs, uint8_t bv) {
@@ -437,7 +443,7 @@ static void labels_task(void) {
 
     if (drawn.layer != layer) {
         drawn.layer = layer;
-        text_centred(0, 0, LCD_WIDTH, ROW_A_H, layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?", 8, UI_FG, UI_BG);
+        text_centred_font(layer_font, 0, 0, LCD_WIDTH, ROW_A_H, layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?", 8, UI_FG, UI_BG);
     }
     if (drawn.mouse_lock != ui_state.mouse_lock) {
         drawn.mouse_lock = ui_state.mouse_lock;
@@ -706,6 +712,7 @@ void keyboard_post_init_user(void) {
     qp_set_viewport_offsets(display, 0, 20); // the 280-row panel sits 20 rows into the st7789's 320-row ram
 
     font           = qp_load_font_mem(font_vt323_24);
+    layer_font     = qp_load_font_mem(font_vt323_54);
     logo           = qp_load_image_mem(gfx_qmk_logo_mono);
     flash_logo     = qp_load_image_mem(gfx_flash_logo);
     bongo_base     = qp_load_image_mem(gfx_bongo_base);

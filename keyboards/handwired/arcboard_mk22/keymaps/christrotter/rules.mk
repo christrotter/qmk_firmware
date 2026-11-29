@@ -14,6 +14,7 @@ WPM_ENABLE = yes
 
 # display assets, see ui.c
 SRC += graphics/vt323-24.qff.c
+SRC += graphics/vt323-54.qff.c
 SRC += graphics/qmk-logo-mono.qgf.c
 SRC += graphics/flash-logo.qgf.c
 SRC += graphics/bongo-base.qgf.c
