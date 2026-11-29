@@ -69,6 +69,8 @@
     #define UI_FG_COLOUR HSV_WHITE              // borders + text
     #define UI_BG_COLOUR HSV_BLACK
     #define UI_INVERT_COLOURS 0                 // 1 swaps the two
+    #define UI_NO_LINK_FLASH_MS 750             // slave no-connection panel: question mark blink period
+    #define UI_NO_LINK_TIMEOUT_MS 2000          // silence from the other half this long shows that panel
     #define UI_PANEL_DEFAULT UI_PANEL_SPARKLE   // middle panel at boot: UI_PANEL_SPARKLE or _BONGOCAT; UI_MODE cycles it
 #endif
 

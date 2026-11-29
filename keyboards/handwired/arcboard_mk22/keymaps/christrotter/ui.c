@@ -59,6 +59,13 @@ enum ui_panel_mode {
 #endif
 #define UI_ALERT HSV_RED
 
+#ifndef UI_NO_LINK_FLASH_MS
+#    define UI_NO_LINK_FLASH_MS 750 // the question mark on the no-connection screen toggles this often
+#endif
+#ifndef UI_NO_LINK_TIMEOUT_MS
+#    define UI_NO_LINK_TIMEOUT_MS 2000 // slave: no state from the master for this long shows the no-connection screen
+#endif
+
 #define UI_FRAME_MS 33              // ~30fps; nothing is drawn unless it changed
 #define UI_SYNC_MS 250              // master resends its state this often, even if unchanged
 #define UI_HEARTBEAT_TIMEOUT 10000  // appsense counts as off after this long without a heartbeat
@@ -105,6 +112,7 @@ typedef struct {
 
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT};
 static bool       link_up  = false; // the startup screen stays up until the split link is
+static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
@@ -206,6 +214,97 @@ static void draw_startup(void) {
 
 static void draw_flashing(void) {
     draw_static_screen(flash_logo, "Run flash from", "terminal now");
+}
+
+// no-connection panel: a 48x24 pixel-art usb-c plug pulled out of its socket, with a flashing red question mark
+#define PLUG_W 48
+#define PLUG_H 24
+#define PLUG_PX 3
+#define PLUG_X ((LCD_WIDTH - PLUG_W * PLUG_PX) / 2)
+#define PLUG_Y (PANEL_Y + (PANEL_H - PLUG_H * PLUG_PX) / 2)
+#define QMARK_PX 16
+
+enum { PX_BLACK, PX_BODY, PX_RING, PX_PRONG, PX_SHELL };
+
+static const uint8_t plug_hsv[][3] = {[PX_BLACK] = {0, 0, 0}, [PX_BODY] = {140, 45, 174}, [PX_RING] = {138, 89, 122}, [PX_PRONG] = {30, 209, 255}, [PX_SHELL] = {140, 20, 220}};
+
+static const char *const qmark_glyph[7] = {".###.", "#...#", "....#", "...#.", "..#..", ".....", "..#.."};
+
+// dy is the distance from the centre line, in half pixels (1..23), so the shapes stay symmetric
+static uint8_t plug_base(int x, int y) {
+    if (y < 0 || y >= PLUG_H) return PX_BLACK;
+    const int dy = y * 2 - (PLUG_H - 1) < 0 ? (PLUG_H - 1) - y * 2 : y * 2 - (PLUG_H - 1);
+    if (x <= 7) return dy <= 5 ? PX_BODY : PX_BLACK;                                           // cable
+    if (x <= 15) return dy <= 11 ? PX_BODY : PX_BLACK;                                         // strain relief
+    if (x <= 23) return dy <= 15 ? PX_RING : PX_BLACK;                                         // overmould
+    if (x <= 33) {                                                                             // metal shell, rounded at the tip
+        if (dy > (x == 33 ? 7 : 9)) return PX_BLACK;
+        if (x >= 27 && dy <= 5) return (x >= 28 && dy <= 1) ? PX_PRONG : PX_RING;              // hollow with the contact tongue
+        return PX_SHELL;
+    }
+    if (x <= 37) return PX_BLACK;                                                              // gap
+    if (dy > 13) return PX_BLACK;                                                              // socket, seen side-on
+    if (x <= 39) return dy <= 3 ? PX_BLACK : PX_RING;                                          // rim with a slot in it
+    if (x <= 45 && dy <= 3) return dy <= 1 ? PX_PRONG : PX_BLACK;                              // the slot, with its tongue
+    return PX_SHELL;
+}
+
+// light from the top: a pixel with empty space above it is a highlight, empty space within two below it a shadow
+enum { SHADE_FLAT, SHADE_HI, SHADE_LO };
+static uint8_t plug_pixel(uint8_t x, uint8_t y) {
+    const uint8_t c = plug_base(x, y);
+    if (c == PX_BLACK) return 0;
+    uint8_t shade = SHADE_FLAT;
+    if (plug_base(x, y - 1) == PX_BLACK) shade = SHADE_HI;
+    else if (plug_base(x, y + 1) == PX_BLACK || plug_base(x, y + 2) == PX_BLACK) shade = SHADE_LO;
+    return c * 3 + shade;
+}
+
+static void plug_colour(uint8_t code, uint8_t *h, uint8_t *sat, uint8_t *v) {
+    const uint8_t *c = plug_hsv[code / 3];
+    int            val = c[2], s = c[1];
+    if (code % 3 == SHADE_HI) {
+        val += 40;
+        s -= 15;
+    } else if (code % 3 == SHADE_LO) {
+        val -= 45;
+    }
+    *h   = c[0];
+    *sat = s < 0 ? 0 : s;
+    *v   = val > 255 ? 255 : (val < 0 ? 0 : val);
+}
+
+static void draw_no_link(bool mark, bool full) {
+    const uint16_t mx = (LCD_WIDTH - 5 * QMARK_PX) / 2, my = PANEL_Y + (PANEL_H - 7 * QMARK_PX) / 2;
+    if (full) {
+        fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, 0, 0, 0);
+    } else {
+        fill(mx - 4, my - 4, 5 * QMARK_PX + 8, 7 * QMARK_PX + 8, 0, 0, 0); // the mark reaches past the plug, so wipe all of it
+    }
+    for (uint8_t y = 0; y < PLUG_H; y++) {
+        for (uint8_t x = 0; x < PLUG_W;) {
+            const uint8_t c = plug_pixel(x, y);
+            uint8_t       e = x + 1;
+            while (e < PLUG_W && plug_pixel(e, y) == c) e++;
+            uint8_t h, sat, v;
+            plug_colour(c, &h, &sat, &v);
+            fill(PLUG_X + x * PLUG_PX, PLUG_Y + y * PLUG_PX, (e - x) * PLUG_PX, PLUG_PX, h, sat, v);
+            x = e;
+        }
+    }
+    if (!mark) {
+        return;
+    }
+    for (uint8_t pass = 0; pass < 2; pass++) { // black outline first, then the red
+        const uint8_t o = pass ? 0 : 4;
+        for (uint8_t r = 0; r < 7; r++) {
+            for (uint8_t c = 0; c < 5; c++) {
+                if (qmark_glyph[r][c] == '#') {
+                    qp_rect(display, mx + c * QMARK_PX - o, my + r * QMARK_PX - o, mx + (c + 1) * QMARK_PX - 1 + o, my + (r + 1) * QMARK_PX - 1 + o, 0, pass ? 255 : 0, pass ? 255 : 0, true);
+                }
+            }
+        }
+    }
 }
 
 #define CONFIG_LINES 9 // fits the middle at 20px per line
@@ -414,6 +513,7 @@ static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     if (in_len == sizeof(ui_state)) {
         memcpy(&ui_state, in_data, sizeof(ui_state));
         link_up = true;
+        last_rx = timer_read32();
     }
 }
 
@@ -436,6 +536,7 @@ static void ui_sync_task(void) {
     last_sync = timer_read32();
     if (is_transport_connected() && transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(ui_state), &ui_state)) {
         link_up = true;
+        last_rx = timer_read32();
     }
 }
 
@@ -486,7 +587,8 @@ void keyboard_post_init_user(void) {
 
 void housekeeping_task_user(void) {
     static enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen = SCREEN_STARTUP;
-    static uint32_t last_draw;
+    static uint32_t last_draw, last_flash;
+    static bool     mark_on, no_link;
     const bool      screen_on = ui_state.bootloader || last_input_activity_elapsed() < SCREEN_TIMEOUT;
 
     if (is_keyboard_master()) {
@@ -519,7 +621,20 @@ void housekeeping_task_user(void) {
         draw_normal_frame();
     }
     labels_task();
-    panel_task();
+    if (timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS) {
+        // the other half has gone quiet, so the panel shows the no-connection icon
+        const bool enter = !no_link;
+        if (enter || timer_elapsed32(last_flash) >= UI_NO_LINK_FLASH_MS) {
+            mark_on    = enter ? true : !mark_on;
+            last_flash = timer_read32();
+            draw_no_link(mark_on, enter);
+        }
+        no_link          = true;
+        drawn.panel_mode = 0xFF; // the normal panel starts fresh when the link comes back
+    } else {
+        no_link = false;
+        panel_task();
+    }
     qp_flush(display);
 }
 
