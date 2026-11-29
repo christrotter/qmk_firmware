@@ -100,6 +100,7 @@ enum custom_keycodes {
     KC_FINDER,
     AM_Toggle,
     UI_MODE, // cycles the display's middle panel
+    UI_CONFIG, // shows the eeprom on the displays, until the next key press
 };
 
 // Left-hand home row mods

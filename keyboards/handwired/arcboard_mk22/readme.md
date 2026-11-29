@@ -202,10 +202,15 @@ Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its 
   - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
   - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
   - scan rate | `APPSENSE`, red while qmk-hid-host's heartbeat is arriving
-- the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, a key press count for bongocat) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
+- config screen on `UI_CONFIG` (on `_MGMT`, C position): this half's eeprom decoded (eeconfig valid, default layer, debug, keymap flags, haptic, audio, rgb matrix) between `EEPROM LEFT`/`RIGHT` and the version. any other key press goes back to the normal layout, and still does what it normally does
+- flashing screen (firmware version + build date, a download-arrow chip, "Run flash from terminal now") on `QK_BOOT`, from `shutdown_user()`:
+  - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
+  - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
+  - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen
+- the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, a key press count for bongocat, the config screen, entering the bootloader) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
 - spi writes block the matrix scan (a full-screen fill is ~50ms), so only the one-off screens are drawn whole. after that, only the labels whose value changed are redrawn, text is padded so it overwrites the old value without clearing first, and the panel modes only draw small pieces per frame (a graph column, the paws, a few sparkle cells)
 - build-time settings (version string, colours + invert, default panel) are the `UI_*` defines in the keymap's `config.h`
-- assets in the keymap's `graphics/` are generated, with no sources committed: VT323 (OFL) at 24px via `qmk painter-make-font-image --no-aa` + `qmk painter-convert-font-image -f mono2`; the logo (`mono4`) and bongocat (`mono2`, from `keyboards/kbdfans/odin75/lib/bongocat.c` at 2x: its prep frame as the base, plus each paw's up/down cut out of the prep and tap frames, so a key press redraws two small sprites instead of the whole cat) via `qmk painter-convert-graphics`. mono formats get their colours at draw time, so they follow the fg/bg settings
+- assets in the keymap's `graphics/` are generated, with no sources committed: VT323 (OFL) at 24px via `qmk painter-make-font-image --no-aa` + `qmk painter-convert-font-image -f mono2`; the logos (`mono4`; the flashing one is the QMK chip with its Ψ swapped for a download arrow) and bongocat (`mono2`, from `keyboards/kbdfans/odin75/lib/bongocat.c` at 2x: its prep frame as the base, plus each paw's up/down cut out of the prep and tap frames, so a key press redraws two small sprites instead of the whole cat) via `qmk painter-convert-graphics`. mono formats get their colours at draw time, so they follow the fg/bg settings
 
 
 # encoders

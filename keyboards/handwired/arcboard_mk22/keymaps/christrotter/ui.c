@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // included from keymap.c. both halves draw the same screens; the state only the master knows (appsense, mouse lock,
-// panel mode) is sent to the slave over split rpc. spi writes block the matrix scan, so apart from the one-off
-// full-screen draws, only what has changed gets redrawn.
+// panel mode, config screen, entering the bootloader) is sent to the slave over split rpc. spi writes block the matrix
+// scan, so apart from the one-off full-screen draws, only what has changed gets redrawn.
 
 #include <string.h>
 #include <qp.h>
@@ -19,6 +19,7 @@
 
 #include "graphics/vt323-24.qff.h"
 #include "graphics/qmk-logo-mono.qgf.h"
+#include "graphics/flash-logo.qgf.h"
 // bongocat: keyboards/kbdfans/odin75/lib/bongocat.c (HorrorTroll, GPL-2.0-or-later), scaled up 2x. its prep frame
 // (both paws up) is the base; its two tap frames only differ from it in one paw each, so those are cut out as sprites
 #include "graphics/bongo-base.qgf.h"
@@ -63,6 +64,7 @@ enum ui_panel_mode {
 #define UI_FRAME_MS 33              // ~30fps; nothing is drawn unless it changed
 #define UI_SYNC_MS 250              // master resends its state this often, even if unchanged
 #define UI_HEARTBEAT_TIMEOUT 10000  // appsense counts as off after this long without a heartbeat
+#define UI_FLASH_SCREEN_MS 1000     // the usb half goes dark once it resets into the bootloader, so it holds the flashing screen this long first
 
 #define WPM_SAMPLE_MS 500  // one graph column per sample
 #define WPM_GRAPH_MAX 150  // wpm at the top of the graph
@@ -102,6 +104,8 @@ typedef struct {
     uint8_t taps; // keypresses, counted while bongocat is showing
     bool    heartbeat;
     bool    mouse_lock;
+    bool    bootloader; // the master is about to jump to its bootloader
+    bool    config;     // showing the config screen
 } ui_state_t;
 
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT};
@@ -116,6 +120,7 @@ static struct {
 static painter_device_t       display;
 static painter_font_handle_t  font;
 static painter_image_handle_t logo;
+static painter_image_handle_t flash_logo;
 static painter_image_handle_t bongo_base;
 static painter_image_handle_t bongo_left[2]; // [0] up, [1] down
 static painter_image_handle_t bongo_right[2];
@@ -171,19 +176,102 @@ static void toggle_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const ch
     }
 }
 
-static void draw_startup(void) {
-    const uint16_t mid_y = ROW_A_H + BORDER;
-    const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
-    char           version[24];
-
+// the startup, flashing and config screens: a top row, the middle, and a bottom row
+static void draw_static_frame(void) {
     fill(0, 0, LCD_WIDTH, LCD_HEIGHT, UI_BG);
     fill(0, ROW_A_H, LCD_WIDTH, BORDER, UI_FG);
     fill(0, ROW_C_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
+}
 
+static void draw_version(uint16_t y, uint16_t h) {
+    char version[24];
     snprintf(version, sizeof(version), "%s %.10s", UI_FW_VERSION, QMK_BUILDDATE); // build date is yyyy-mm-dd-hh:mm:ss
-    text_centred(0, 0, LCD_WIDTH, ROW_A_H, version, 0, UI_FG, UI_BG);
-    qp_drawimage_recolor(display, (LCD_WIDTH - logo->width) / 2, mid_y + (mid_h - logo->height) / 2, logo, UI_FG, UI_BG);
-    text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, UI_KEYBOARD_NAME, 0, UI_FG, UI_BG);
+    text_centred(0, y, LCD_WIDTH, h, version, 0, UI_FG, UI_BG);
+}
+
+// the startup and flashing screens: version + build date | logo | one or two lines of text
+static void draw_static_screen(painter_image_handle_t image, const char *line1, const char *line2) {
+    const uint16_t mid_y = ROW_A_H + BORDER;
+    const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
+
+    draw_static_frame();
+    draw_version(0, ROW_A_H);
+    qp_drawimage_recolor(display, (LCD_WIDTH - image->width) / 2, mid_y + (mid_h - image->height) / 2, image, UI_FG, UI_BG);
+    if (line2) {
+        text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H / 2, line1, 0, UI_FG, UI_BG);
+        text_centred(0, ROW_C_Y + ROW_C_H / 2, LCD_WIDTH, ROW_C_H / 2, line2, 0, UI_FG, UI_BG);
+    } else {
+        text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, line1, 0, UI_FG, UI_BG);
+    }
+}
+
+static void draw_startup(void) {
+    draw_static_screen(logo, UI_KEYBOARD_NAME, NULL);
+}
+
+static void draw_flashing(void) {
+    draw_static_screen(flash_logo, "Run flash from", "terminal now");
+}
+
+#define CONFIG_LINES 9 // fits the middle at 20px per line
+#define CONFIG_X 5     // 23 characters wide
+
+static uint16_t config_y;
+
+static void config_line(const char *text) {
+    qp_drawtext_recolor(display, CONFIG_X, config_y, font, text, UI_FG, UI_BG);
+    config_y += font->line_height;
+}
+
+static const char *on_off(bool on) {
+    return on ? "on" : "off";
+}
+
+// this half's eeprom, decoded. drawn once on entering the screen; any key press leaves it
+static void draw_config(void) {
+    const uint16_t  mid_y = ROW_A_H + BORDER;
+    const uint16_t  mid_h = ROW_C_Y - BORDER - mid_y;
+    char            buf[24];
+    debug_config_t  debug;
+    keymap_config_t keymap;
+
+    draw_static_frame();
+    text_centred(0, 0, LCD_WIDTH, ROW_A_H, is_keyboard_left() ? "EEPROM LEFT" : "EEPROM RIGHT", 0, UI_FG, UI_BG);
+    draw_version(ROW_C_Y, ROW_C_H);
+
+    config_y = mid_y + (mid_h - CONFIG_LINES * font->line_height) / 2;
+    snprintf(buf, sizeof(buf), "EECONFIG %s", eeconfig_is_enabled() ? "valid" : "INVALID");
+    config_line(buf);
+    snprintf(buf, sizeof(buf), "LAYER    %u", get_highest_layer(eeconfig_read_default_layer()));
+    config_line(buf);
+    eeconfig_read_debug(&debug);
+    snprintf(buf, sizeof(buf), "DEBUG    %s", on_off(debug.enable));
+    config_line(buf);
+    eeconfig_read_keymap(&keymap);
+    snprintf(buf, sizeof(buf), "KEYMAP   0x%04X", keymap.raw);
+    config_line(buf);
+    snprintf(buf, sizeof(buf), "NKRO     %s 1SHOT %s", on_off(keymap.nkro), on_off(keymap.oneshot_enable));
+    config_line(buf);
+#if defined(HAPTIC_ENABLE)
+    haptic_config_t haptic;
+    eeconfig_read_haptic(&haptic);
+    snprintf(buf, sizeof(buf), "HAPTIC   %s MODE %u", on_off(haptic.enable), haptic.mode);
+    config_line(buf);
+#endif
+#if defined(AUDIO_ENABLE)
+    audio_config_t audio;
+    eeconfig_read_audio(&audio);
+    snprintf(buf, sizeof(buf), "AUDIO    %s CLICK %s", on_off(audio.enable), on_off(audio.clicky_enable));
+    config_line(buf);
+#endif
+#if defined(RGB_MATRIX_ENABLE)
+    rgb_config_t rgb;
+    eeconfig_read_rgb_matrix(&rgb);
+    snprintf(buf, sizeof(buf), "RGB      %s MODE %u", on_off(rgb.enable), rgb.mode);
+    config_line(buf);
+    snprintf(buf, sizeof(buf), "HSV %u,%u,%u SPD %u", rgb.hsv.h, rgb.hsv.s, rgb.hsv.v, rgb.speed);
+    config_line(buf);
+#endif
 }
 
 static void draw_normal_frame(void) {
@@ -399,11 +487,20 @@ void ui_cycle_panel_mode(void) {
     ui_state.panel_mode = (ui_state.panel_mode + 1) % UI_PANEL_COUNT;
 }
 
-// called on every key press (master). only counted while bongocat is up, so other modes don't sync on every key
-void ui_keypress(void) {
+// called on every key press (master). any key leaves the config screen; only counted while bongocat is up, so other
+// modes don't sync on every key
+void ui_keypress(uint16_t keycode) {
+    if (keycode != UI_CONFIG) {
+        ui_state.config = false;
+    }
     if (ui_state.panel_mode == UI_PANEL_BONGOCAT) {
         ui_state.taps++;
     }
+}
+
+// bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom
+void ui_toggle_config(void) {
+    ui_state.config = !ui_state.config;
 }
 
 void keyboard_post_init_user(void) {
@@ -418,6 +515,7 @@ void keyboard_post_init_user(void) {
 
     font           = qp_load_font_mem(font_vt323_24);
     logo           = qp_load_image_mem(gfx_qmk_logo_mono);
+    flash_logo     = qp_load_image_mem(gfx_flash_logo);
     bongo_base     = qp_load_image_mem(gfx_bongo_base);
     bongo_left[0]  = qp_load_image_mem(gfx_bongo_left_up);
     bongo_left[1]  = qp_load_image_mem(gfx_bongo_left_down);
@@ -430,9 +528,9 @@ void keyboard_post_init_user(void) {
 }
 
 void housekeeping_task_user(void) {
+    static enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen = SCREEN_STARTUP;
     static uint32_t last_draw;
-    static bool     frame_drawn = false;
-    const bool      screen_on   = last_input_activity_elapsed() < SCREEN_TIMEOUT;
+    const bool      screen_on = ui_state.bootloader || last_input_activity_elapsed() < SCREEN_TIMEOUT;
 
     if (is_keyboard_master()) {
         ui_sync_task();
@@ -444,11 +542,42 @@ void housekeeping_task_user(void) {
     }
     last_draw = timer_read32();
 
-    if (!frame_drawn) {
-        frame_drawn = true;
+    // slave only: the master's in its bootloader, so this half shows the flashing screen until the master's back
+    if (ui_state.bootloader) {
+        if (screen != SCREEN_FLASHING) {
+            screen = SCREEN_FLASHING;
+            draw_flashing();
+        }
+        return;
+    }
+    if (ui_state.config) {
+        if (screen != SCREEN_CONFIG) {
+            screen = SCREEN_CONFIG;
+            draw_config();
+        }
+        return;
+    }
+    if (screen != SCREEN_NORMAL) {
+        screen = SCREEN_NORMAL;
         draw_normal_frame();
     }
     labels_task();
     panel_task();
     qp_flush(display);
+}
+
+// QK_BOOT, on the master. the other half keeps running, so tell it first; it shows the flashing screen for as long as
+// the master's away. this half's display goes dark once it resets, so it only shows the screen for a moment
+bool shutdown_user(bool jump_to_bootloader) {
+    if (jump_to_bootloader) {
+        ui_state.bootloader = true;
+        if (is_transport_connected()) {
+            transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(ui_state), &ui_state);
+        }
+        gpio_write_pin_high(DISPLAY_BL_PIN);
+        draw_flashing();
+        qp_flush(display);
+        wait_ms(UI_FLASH_SCREEN_MS);
+    }
+    return true;
 }
