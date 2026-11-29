@@ -4,7 +4,13 @@ After the failure of mk20, and mk21, we're finally at mk22 - success! \o/
 
 <a href="https://i.imgur.com/hlrUcTA.jpeg"><img src="https://i.imgur.com/hlrUcTA.jpeg" width="1200"></a>
 
+<a href="https://i.imgur.com/rIiOkai.jpeg"><img src="https://i.imgur.com/rIiOkai.jpeg" width="1200"></a>
+
+<a href="https://i.imgur.com/lX7V2LG.jpeg"><img src="https://i.imgur.com/lX7V2LG.jpeg" width="1200"></a>
+
 See Imgur gallery for more pics: [mk22 Imgur gallery](https://imgur.com/a/RaC9AYa)
+
+Yes, I know the left LCD is broken.  It's important to show real life.  I maybe dropped it a few months ago - replacement on the way.
 
 # Learnings
 There are so many improvements it's hard to know where to start.  Things I learned?
@@ -61,6 +67,7 @@ Each side has...
 - [Paddle pcb](https://github.com/christrotter/multi-paddle-pcb)
 - [PMW pcb - fork from Charybdis](https://github.com/christrotter/charybdis-pmw-3360-sensor-pcb/tree/arcboarding)
 - [Dpad pcb](https://github.com/christrotter/led-pad)
+- [Cyboard column pcbs](https://cyboard.digital/products/dactyl-flex-pcbs)
 
 ## Other reading
 - [mk20 github](https://github.com/christrotter/qmk_firmware/tree/arcboard-series/keyboards/handwired/arcboard_mk20)
