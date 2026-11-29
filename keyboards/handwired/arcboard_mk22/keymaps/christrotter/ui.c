@@ -121,7 +121,7 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 // 240x280 portrait. the bezel rounds the corners off with a 5mm (~43px) radius, so the top and bottom rows are tall
 // enough to keep their text clear of it
 #define BORDER 4
-#define ROW_A_H 44 // app | layer
+#define ROW_A_H 44 // layer
 #define ROW_B_Y (ROW_A_H + BORDER)
 #define ROW_B_H 36 // mouse lock | dragscroll
 #define PANEL_Y (ROW_B_Y + ROW_B_H + BORDER)
@@ -425,7 +425,7 @@ static void draw_normal_frame(void) {
     fill(0, ROW_A_H, LCD_WIDTH, BORDER, UI_FG);
     fill(0, PANEL_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
     fill(0, ROW_C_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
-    fill(COL_W, 0, BORDER, PANEL_Y - BORDER, UI_FG);
+    fill(COL_W, ROW_B_Y, BORDER, ROW_B_H, UI_FG);
     fill(SCANS_W, ROW_C_Y, BORDER, ROW_C_H, UI_FG);
     memset(&drawn, 0xFF, sizeof(drawn)); // nothing drawn yet, so every label and the panel get drawn next
 }
@@ -435,13 +435,9 @@ static void labels_task(void) {
     const bool     dragscroll = kb_get_pointer_dragscroll_enabled();
     const uint32_t scans      = get_matrix_scan_rate();
 
-    if (drawn.app != ui_state.app) {
-        drawn.app = ui_state.app;
-        text_centred(0, 0, COL_W, ROW_A_H, app_name(ui_state.app), 8, UI_FG, UI_BG);
-    }
     if (drawn.layer != layer) {
         drawn.layer = layer;
-        text_centred(COL2_X, 0, COL_W, ROW_A_H, layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?", 8, UI_FG, UI_BG);
+        text_centred(0, 0, LCD_WIDTH, ROW_A_H, layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?", 8, UI_FG, UI_BG);
     }
     if (drawn.mouse_lock != ui_state.mouse_lock) {
         drawn.mouse_lock = ui_state.mouse_lock;
