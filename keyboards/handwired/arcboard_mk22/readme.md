@@ -160,8 +160,16 @@ Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio drive
 
 - pins are in `config.h`; the DAC + TIM6/TIM7/TIM8 GPT setup is in `halconf.h` / `mcuconf.h`
 - the audio core holds SD# (A6) low and only wakes the amp while a sound is playing
-- C7 is switched on in the keymap's `piezo.c` (`keyboard_pre_init_user`), so the amp has power before `audio_init()` plays the startup song
-- the startup song is `STARTUP_SONG` in the keymap's `config.h`
+- C7 is switched on in the keymap's `piezo.c` (`keyboard_pre_init_user`), so the amp has power before `audio_init()` runs
+- the startup chime lives in the keymap's `piezo.c`, not QMK's `STARTUP_SONG` (that's set to `NO_SOUND` in the keymap's `config.h`).
+  QMK plays `STARTUP_SONG` at boot, so resetting/flashing just the master would leave the still-running slave silent.
+  instead both halves chime together whenever the slave connects or reconnects: the master polls the slave every
+  `PIEZO_LINK_POLL_MS` (250ms) with a `RPC_ID_USER_PIEZO_SYNC` split transaction, and they chime if either half has
+  booted (or the master saw the link drop) since they last chimed. a lone half doesn't chime.
+  the chime is two-part: the master plays the melody (`startup_melody`) and the slave the harmony (`startup_harmony`).
+  each half times its own voice, so keep both rhythms identical and never repeat a pitch back-to-back within a voice
+  (the audio core inserts a short rest between repeats, which knocks the halves out of step).
+  both halves need the same firmware for this to work, so flash both after changing it
 - volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`)
 
 

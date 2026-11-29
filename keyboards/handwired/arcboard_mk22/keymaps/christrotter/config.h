@@ -41,8 +41,8 @@
 #endif
 
 #if defined(AUDIO_ENABLE)
-    // a rising gmaj9 arpeggio that lands on a high d; the leading rest lets the amp come out of shutdown first
-    #define STARTUP_SONG SONG(S__NOTE(_REST), E__NOTE(_G5), E__NOTE(_B5), E__NOTE(_D6), E__NOTE(_FS6), E__NOTE(_A6), H__NOTE(_D7))
+    #define STARTUP_SONG SONG(NO_SOUND) // piezo.c chimes both halves whenever the split link (re)connects
+    #define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC
 #endif
 
 #if defined(HAPTIC_ENABLE)
