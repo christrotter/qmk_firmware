@@ -76,7 +76,19 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
 #    define UI_FG UI_FG_COLOUR
 #    define UI_BG UI_BG_COLOUR
 #endif
-#define UI_ALERT HSV_RED
+
+#ifndef UI_APPSENSE_PULSE_MS
+#    define UI_APPSENSE_PULSE_MS 750 // appsense cell with no connection: one full pulse (there and back) takes this long
+#endif
+#define APPSENSE_PULSE_LEVELS 4 // red, dark red, dark grey, black
+#define APPSENSE_CONNECTED APPSENSE_PULSE_LEVELS
+#ifndef UI_APPSENSE_CONNECTED_COLOUR
+#    define UI_APPSENSE_CONNECTED_COLOUR 92, 255, 200 // between pure HSV_GREEN (looks yellowish on this panel) and 100, 255, 150 (looks grey-green)
+#endif
+
+static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
+    {HSV_RED}, {0, 255, 128}, {0, 0, 64}, {HSV_BLACK},
+};
 
 #ifndef UI_NO_LINK_FLASH_MS
 #    define UI_NO_LINK_FLASH_MS 750 // the question mark on the no-connection screen toggles this often
@@ -148,7 +160,7 @@ static user_config_t user_config; // what this half's eeprom holds
 
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
-    uint8_t  app, layer, mouse_lock, dragscroll, heartbeat, panel_mode;
+    uint8_t  app, layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
     uint32_t scans;
 } drawn;
 
@@ -445,12 +457,20 @@ static void labels_task(void) {
         snprintf(buf, sizeof(buf), "%5lu", scans);
         text_centred(0, ROW_C_Y, SCANS_W, ROW_C_H, buf, 0, UI_FG, UI_BG);
     }
-    if (drawn.heartbeat != ui_state.heartbeat) {
-        drawn.heartbeat = ui_state.heartbeat;
-        if (ui_state.heartbeat) {
-            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", UI_FG, UI_ALERT);
+    // connected: solid green. otherwise pulse red -> dark red -> dark grey -> black and back, redrawing only when
+    // the step changes
+    uint8_t appsense_fill = APPSENSE_CONNECTED;
+    if (!ui_state.heartbeat) {
+        const uint8_t step = (timer_read32() % UI_APPSENSE_PULSE_MS) * (2 * APPSENSE_PULSE_LEVELS - 2) / UI_APPSENSE_PULSE_MS;
+        appsense_fill      = step < APPSENSE_PULSE_LEVELS ? step : (2 * APPSENSE_PULSE_LEVELS - 2) - step;
+    }
+    if (drawn.appsense_fill != appsense_fill) {
+        drawn.appsense_fill = appsense_fill;
+        if (appsense_fill == APPSENSE_CONNECTED) {
+            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, UI_APPSENSE_CONNECTED_COLOUR);
         } else {
-            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", UI_FG, UI_BG);
+            const uint8_t *c = appsense_pulse[appsense_fill];
+            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, c[0], c[1], c[2]);
         }
     }
 }
