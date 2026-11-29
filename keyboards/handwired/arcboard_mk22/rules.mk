@@ -14,3 +14,5 @@ AUDIO_DRIVER = dac_basic
 HAPTIC_DRIVER = drv2605l
 
 # FLASH_DRIVER = spi
+
+OPT = 2

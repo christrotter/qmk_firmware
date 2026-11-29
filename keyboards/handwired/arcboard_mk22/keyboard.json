@@ -22,13 +22,13 @@
         "transport": {
             "watchdog": true,
             "watchdog_timeout": 3000,
-            "sync_matrix_state": true,
+            "sync_matrix_state": false,
             "sync_modifiers": true,
             "sync": {
                 "activity": true,
                 "indicators": true,
                 "layer_state": true,
-                "matrix_state": true,
+                "matrix_state": false,
                 "modifiers": true
             }
         }

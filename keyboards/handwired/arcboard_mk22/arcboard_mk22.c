@@ -280,3 +280,9 @@ void housekeeping_task_kb(void) {
     }
     #endif  // SPLIT_KEYBOARD
 }
+
+void matrix_output_unselect_delay(uint8_t line, bool key_pressed) {
+    if (key_pressed) {
+        wait_us(30);
+    }
+}

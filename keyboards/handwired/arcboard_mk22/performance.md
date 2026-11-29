@@ -1,0 +1,127 @@
+# Scan rate / CPU performance review
+
+Review of the keyboard and `christrotter` keymap code for main-loop (scan rate) cost, with all functionality kept as-is. Done 2026-11-29.
+
+Figures are estimates from reading the code, not measurements. The `SCANS` label on the display (`DEBUG_MATRIX_SCAN_RATE`) is the way to check them.
+
+## Summary
+
+- Most of each scan was two fixed waits in QMK core, not keymap logic:
+  - the matrix settle delay after every column
+  - the master polling the slave over the split link
+- The display and RGB code mostly cause short stalls (scan gaps) rather than lowering the average.
+- Ranked suggestions are below, with status. Items 1-4 and the display SPI divisor have been applied.
+
+## Where a master scan went (before changes)
+
+| Cost | Per scan | Why |
+|---|---|---|
+| Matrix settle delay | ~180 µs | ROW2COL, so 6 output columns × `MATRIX_IO_DELAY` (30 µs default, `quantum/matrix_common.c`). On ChibiOS/Cortex-M4 `wait_us` is a busy-wait (`chSysPolledDelayX`), not a sleep |
+| Split polling | ~80 µs | the master makes 2 serial round-trips every scan: slave matrix checksum + encoder checksum (`quantum/split_common/transactions.c`). Each byte is 12 bits on the wire (8 data + parity + start + 2 stop), so 10 µs/byte at 1.2 Mbaud |
+| Everything else | tens of µs | matrix read, debounce, encoders, housekeeping, RGB chunk, timers |
+
+Roughly 300 µs per scan, about 3,000 scans/s.
+
+Also worth knowing: every `timer_read32()` on ChibiOS does a 64-bit division (`__aeabi_uldivmod`, confirmed in the disassembly), and there are dozens of timer reads per loop between core and keymap. That's a core cost; the keymap can only avoid adding more.
+
+## Measurements
+
+Fill in from the `SCANS` label.
+
+| Build | Master scans/s | Slave scans/s | Notes |
+|---|---|---|---|
+| before (1.2 Mbaud, 30 µs delay on every column, `-Os`) | | | |
+| after items 1-4 + SPI divisor 2 | | | |
+
+## Suggestions and status
+
+| # | Change | Where | Est. gain | Status |
+|---|---|---|---|---|
+| 1 | settle delay only after columns with a key down | `arcboard_mk22.c` | ~180 µs/scan idle (~2× scan rate), both halves | **applied** |
+| 2 | `OPT = 2` (`-O2`) | `rules.mk` (keyboard level) | speeds all compute parts; not the busy-waits | **applied** |
+| 3a | `FORCED_SYNC_THROTTLE_MS 500` | `config.h` | ~1% avg, removes a ~1 ms burst every 100 ms | **applied** |
+| 3b | matrix mirroring off (`sync_matrix_state` / `sync.matrix_state`) | `keyboard.json` | small | **applied** |
+| 3c | `indicators` sync off | `keyboard.json` | small | open |
+| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | **applied** (2,000,000) |
+| 5a | `DISPLAY_SPI_DIVISOR` 4 → 2 (21 → 42 MHz) | `config.h` | halves every draw | **applied** |
+| 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | open |
+| 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | open |
+| 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | open |
+| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | open |
+
+### 1. Settle delay only after columns with a key down (applied)
+
+QMK passes `key_pressed` to `matrix_output_unselect_delay()` (`quantum/matrix.c`). A column with nothing pressed never pulled a row low, so the rows have nothing to recover from. The full 30 µs is kept exactly where it's needed.
+
+```c
+void matrix_output_unselect_delay(uint8_t line, bool key_pressed) {
+    if (key_pressed) {
+        wait_us(30);
+    }
+}
+```
+
+- Saves ~180 µs/scan when idle, ~150 µs while one key is held.
+- Don't lower `MATRIX_IO_DELAY` globally instead: `keyboards/kinesis/kint41` found 5 µs caused ghost presses on long wires, and these looms are long.
+
+### 2. `-O2` (applied)
+
+- Test build: `.text` grew from 100,304 to 113,476 bytes (+13 KB), well within the F407's flash.
+- Speeds Quantum Painter font/pixel conversion, RGB, split transaction bookkeeping and `timer_read32`'s maths.
+- Doesn't help the busy-waits or SPI/serial transfer time.
+
+### 3. Fewer split syncs
+
+- **3a, forced resyncs (applied).** Every `FORCED_SYNC_THROTTLE_MS` (default 100) the master resends about 10 state blocks, even when unchanged: matrix, layers, mods, RGB config, WPM, activity, etc. Real changes are always sent immediately; the resend only repairs a lost packet. At 500 ms, recovery after a dropped packet is a little slower, and nothing else changes.
+- **3b, matrix mirroring (applied).** The master sent its matrix to the slave on every master-side key change. Only reactive RGB effects use it, and only `SOLID_COLOR` is compiled in.
+- **3c, indicators (open).** `split.transport.sync.indicators` syncs host LED state (caps lock etc.), and nothing in the keymap reads it. Set it to `false` in `keyboard.json`.
+
+### 4. Faster split link (applied at 2,000,000)
+
+- USART1 runs off the 84 MHz APB2 clock. 2,000,000 (BRR 42) and 2,625,000 (BRR 32) are both exact divisors; the max with 16× oversampling is 5,250,000.
+- At 2 Mbaud a byte takes 6 µs instead of 10 µs. This also speeds the three periodic RPCs (piezo poll, kb_config, UI sync).
+- If the cable is marginal, it shows up as the no-link panel or watchdog resets. Fall back to 1,200,000 if so.
+
+### 5. Display
+
+Quantum Painter's SPI writes block the main loop, so draw time is scan time lost.
+
+- **5a, SPI divisor 2 (applied).** SPI1 is on APB2 (84 MHz), so the display bus goes from 21 MHz to 42 MHz, the F4's SPI maximum.
+  - An APPSENSE pulse step drops from ~7 ms to ~3.5 ms.
+  - A full-screen fill drops from ~50 ms to ~25 ms. `readme.md` still says ~50 ms.
+  - Watch for corrupted pixels; if they appear, go back to 4.
+- **5b, APPSENSE pulse (open).** While qmk-hid-host isn't sending heartbeats, `labels_task` redraws the 150×44 APPSENSE cell about 8 times/s through `filled_cell`.
+  - `filled_cell` fills the whole cell, then draws "APPSENSE" over it with an opaque background, so the text box (~2.3k px) is sent twice.
+  - Before 5a that was ~5% of loop time and a ~7 ms scan gap per step.
+  - Fix: fill only the bands above, below, left and right of the text box (`qp_textwidth()` + `font->line_height`), then draw the text. Same look, ~25% less data.
+- **5c, sparkle (open).** `panel_sparkle` paints `SPARKLE_MIN + wpm / SPARKLE_WPM_DIV` cells (up to 24), plus the settling glints, in one go every 33 ms frame.
+  - Each 8×8 cell is its own `qp_rect`: SPI start/stop, three viewport commands, then 128 bytes of pixels. That's roughly 60-100 µs per cell at 21 MHz.
+  - Fast typing therefore stalls scanning for 2-3 ms per frame, exactly when latency matters.
+  - Fix: queue the frame's cells and paint at most ~4 per `housekeeping_task_user` pass. The average stays the same, every cell still lands within the frame, and the worst-case stall drops to ~0.4 ms.
+- **5d, pixdata buffer (open).** `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE` defaults to 1024. At 4096 (+3 KB RAM), large fills go out in fewer, bigger DMA transfers. Minor; mostly helps the one-off full-screen draws and the APPSENSE cell.
+
+### 6. RGB indicators (open)
+
+`rgb_matrix_indicators_user` runs once per RGB frame (`RGB_MATRIX_LED_FLUSH_LIMIT`, 16 ms). Each run does about 130 `hsv_to_rgb()` calls:
+
+- 60 of them are for the wing panel, which only has two colours (panel and logo): compute both RGBs once, then loop `rgb_matrix_set_color`.
+- 29 key/thumb + 8 dpad LEDs walk the layer stack (`layer_stack_color`) every frame, but only change when `layer_state` does: cache their `rgb_t`s and rebuild on layer change.
+- The fins must stay per-frame (oneshot / auto-mouse fades).
+
+See the HSV_WHITE note below before changing this: the cached path has to keep, or deliberately fix, the current skip behaviour.
+
+Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work. The only animation is the fin fades, so it would barely be visible, but it is a small visual change.
+
+## Checked, not worth changing
+
+- **Trackball read:** `pmw33xx_read_burst` costs ~60 µs every `POINTING_DEVICE_TASK_THROTTLE_MS` (10 ms), about 0.6%.
+- **Encoder filter:** `encoder_driver_task` reads 6 pins plus a timer per encoder each scan. Cheap.
+- **Periodic split RPCs:** piezo poll (250 ms), kb_config (500 ms) and UI sync (250 ms) add up to ~10 RPCs/s, ~0.25% total. Merging them isn't worth the complexity.
+- **Console / raw HID prints:** these are on layer change only. Console output is buffered, and `usb_endpoint_in_send` short-circuits endpoints that have already timed out (no listener), so there are no repeated stalls.
+- **Audio (`dac_basic`):** the DAC/GPT timers stop when nothing is playing.
+- **Backlight pin:** `housekeeping_task_user` writes it every loop. Trivial.
+
+## Found along the way (not performance)
+
+- **The panel's white LEDs are never set.** `HSV_WHITE` is `0, 0, 255`, and both `set_rgb_range` and `set_rgb_from_layer_stack` treat h = 0, s = 0 as "off" and skip it. So the wing panel's non-logo LEDs, and any white ledmap entries, show the base `SOLID_COLOR` effect and ignore `PANEL_BRIGHTNESS`.
+- **The trackball SPI clock is out of spec.** `PMW33XX_SPI_DIVISOR 16` puts it at 84 MHz / 16 = 5.25 MHz; the PMW3360's datasheet maximum is 2 MHz (QMK's default `PMW33XX_CLOCK_SPEED`). It works today, but it's the first suspect if the shared SPI bus (display + sensor) gets flaky.

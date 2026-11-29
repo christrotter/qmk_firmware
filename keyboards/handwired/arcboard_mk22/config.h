@@ -1,7 +1,7 @@
 #pragma once
 
 #define SPI_DRIVER SPID1
-#define DISPLAY_SPI_DIVISOR 4
+#define DISPLAY_SPI_DIVISOR 2
 #define DISPLAY_SPI_MODE 3
 #define SPI_SCK_PIN  B3
 #define SPI_MISO_PIN B4
@@ -42,8 +42,10 @@
 #define SERIAL_USART_FULL_DUPLEX
 // note that F405's USART1 is not pin swap capable
 #ifndef SERIAL_USART_SPEED
-#    define SERIAL_USART_SPEED 1200000
+#    define SERIAL_USART_SPEED 2000000
 #endif // SERIAL_USART_SPEED
+
+#define FORCED_SYNC_THROTTLE_MS 500
 
 // #define EXTERNAL_FLASH_SPI_SLAVE_SELECT_PIN	B11
 // #define EXTERNAL_FLASH_SIZE	(16 * 1024 * 1024) // this equals 128megabits
