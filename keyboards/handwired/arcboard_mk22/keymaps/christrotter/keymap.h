@@ -99,6 +99,7 @@ enum custom_keycodes {
     KC_PD_LAYER,
     KC_FINDER,
     AM_Toggle,
+    UI_MODE, // cycles the display's middle panel
 };
 
 // Left-hand home row mods

@@ -10,16 +10,13 @@ endif
 ENCODER_MAP_ENABLE = yes
 AUDIO_ENABLE = yes
 HAPTIC_ENABLE = yes
+WPM_ENABLE = yes
 
-# LVGL_ENABLE_LARGE_FONTS = yes
-SRC += graphics/vscode-icon.qgf.c
-SRC += graphics/fusion-icon.qgf.c
-SRC += graphics/chrome-icon.qgf.c
-SRC += graphics/qmk-icon.qgf.c
-SRC += graphics/kicad-icon.qgf.c
-SRC += graphics/default-app.qgf.c
-SRC += graphics/mouse-icon.qgf.c
-SRC += graphics/construction-icon.qgf.c
-SRC += graphics/heart-white.qgf.c
-SRC += graphics/heart-orange.qgf.c
-SRC += graphics/heart-red.qgf.c
+# display assets, see ui.c
+SRC += graphics/vt323-24.qff.c
+SRC += graphics/qmk-logo-mono.qgf.c
+SRC += graphics/bongo-base.qgf.c
+SRC += graphics/bongo-left-up.qgf.c
+SRC += graphics/bongo-left-down.qgf.c
+SRC += graphics/bongo-right-up.qgf.c
+SRC += graphics/bongo-right-down.qgf.c

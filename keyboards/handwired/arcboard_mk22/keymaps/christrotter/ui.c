@@ -1,285 +1,454 @@
 // Copyright 2025 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include QMK_KEYBOARD_H
-#include "arcboard_mk22.h"
+// included from keymap.c. both halves draw the same screens; the state only the master knows (appsense, mouse lock,
+// panel mode) is sent to the slave over split rpc. spi writes block the matrix scan, so apart from the one-off
+// full-screen draws, only what has changed gets redrawn.
+
+#include <string.h>
+#include <qp.h>
+#include "lib/lib8tion/lib8tion.h"
+#include "qp_st7789.h"
+#include "split_util.h"
+#include "transactions.h"
+#include "version.h"
 
 #if defined(HAPTIC_ENABLE)
-#include "drv2605l.h"
+#    include "drv2605l.h"
 #endif
 
-extern bool heartbeat_state; // reference global variable
-extern uint32_t heartbeat_timer; // add this line
+#include "graphics/vt323-24.qff.h"
+#include "graphics/qmk-logo-mono.qgf.h"
+// bongocat: keyboards/kbdfans/odin75/lib/bongocat.c (HorrorTroll, GPL-2.0-or-later), scaled up 2x. its prep frame
+// (both paws up) is the base; its two tap frames only differ from it in one paw each, so those are cut out as sprites
+#include "graphics/bongo-base.qgf.h"
+#include "graphics/bongo-left-up.qgf.h"
+#include "graphics/bongo-left-down.qgf.h"
+#include "graphics/bongo-right-up.qgf.h"
+#include "graphics/bongo-right-down.qgf.h"
 
-#if defined(QUANTUM_PAINTER_ENABLE)
-#include <qp.h>
-#include "qp_internal.h"
-#include "qp_comms.h"
-#include "qp_st77xx_opcodes.h"
-#include "qp_st7789_opcodes.h"
-#include "qp_tft_panel.h"
+enum ui_panel_mode {
+    UI_PANEL_WPM,
+    UI_PANEL_BONGOCAT,
+    UI_PANEL_BLANK,
+    UI_PANEL_SPARKLE,
+    UI_PANEL_COUNT,
+};
 
-// for power control
-bool lcd_power;
-
-// set up the display
-#include "qp_st7789.h"
-static painter_device_t display;
-
-// fonts
-#include "graphics/futura40.qff.c"
-static painter_font_handle_t font;
-
-#include "graphics/font_thintel15.qff.c"
-static painter_font_handle_t font_thintel;
-
-// images
-#include "graphics/vscode-icon.qgf.h"
-static painter_image_handle_t icon_vscode;
-
-#include "graphics/qmk-icon.qgf.h"
-static painter_image_handle_t icon_qmk;
-
-#include "graphics/fusion-icon.qgf.h"
-static painter_image_handle_t icon_fusion;
-
-#include "graphics/chrome-icon.qgf.h"
-static painter_image_handle_t icon_chrome;
-
-#include "graphics/kicad-icon.qgf.h"
-static painter_image_handle_t icon_kicad;
-
-#include "graphics/default-app.qgf.h"
-static painter_image_handle_t icon_default;
-
-#include "graphics/mouse-icon.qgf.h"
-static painter_image_handle_t icon_mouse;
-
-#include "graphics/construction-icon.qgf.h"
-static painter_image_handle_t icon_construction;
-
-#include "graphics/heart-white.qgf.h"
-static painter_image_handle_t icon_heart_white;
-
-#include "graphics/heart-orange.qgf.h"
-static painter_image_handle_t icon_heart_orange;
-
-#include "graphics/heart-red.qgf.h"
-static painter_image_handle_t icon_heart_red;
-
-// this is required to invert the colours on the display
-// bool qp_st7789_init(painter_device_t device, painter_rotation_t rotation) {
-//     // clang-format off
-//     const uint8_t st7789_init_sequence[] = {
-//         // Command,                 Delay, N, Data[N]
-//         ST77XX_CMD_RESET,            120,  0,
-//         ST77XX_CMD_SLEEP_OFF,          5,  0,
-//         ST77XX_SET_PIX_FMT,            0,  1, 0x55,
-//         ST77XX_CMD_INVERT_OFF,          0,  0,
-//         ST77XX_CMD_NORMAL_ON,          0,  0,
-//         ST77XX_CMD_DISPLAY_ON,        20,  0
-//     };
-//     // clang-format on
-//     qp_comms_bulk_command_sequence(device, st7789_init_sequence, sizeof(st7789_init_sequence));
-// 
-//     // Configure the rotation (i.e. the ordering and direction of memory writes in GRAM)
-//     const uint8_t madctl[] = {
-//         [QP_ROTATION_0]   = ST77XX_MADCTL_RGB,
-//         [QP_ROTATION_90]  = ST77XX_MADCTL_RGB | ST77XX_MADCTL_MX | ST77XX_MADCTL_MV,
-//         [QP_ROTATION_180] = ST77XX_MADCTL_RGB | ST77XX_MADCTL_MX | ST77XX_MADCTL_MY,
-//         [QP_ROTATION_270] = ST77XX_MADCTL_RGB | ST77XX_MADCTL_MV | ST77XX_MADCTL_MY,
-//     };
-//     qp_comms_command_databyte(device, ST77XX_SET_MADCTL, madctl[rotation]);
-// 
-//     return true;
-// }
-
+#ifndef UI_FW_VERSION
+#    define UI_FW_VERSION "v0.0"
+#endif
+#ifndef UI_KEYBOARD_NAME
+#    define UI_KEYBOARD_NAME "ARCBOARD MK22"
+#endif
+#ifndef UI_FG_COLOUR
+#    define UI_FG_COLOUR HSV_WHITE
+#endif
+#ifndef UI_BG_COLOUR
+#    define UI_BG_COLOUR HSV_BLACK
+#endif
+#ifndef UI_PANEL_DEFAULT
+#    define UI_PANEL_DEFAULT UI_PANEL_WPM
 #endif
 
-void keyboard_post_init_user(void) {
-    // debug_enable=true;
-    // debug_matrix=true;
-    // debug_keyboard=true;
-    // debug_mouse=true;
-    #if defined(HAPTIC_ENABLE)
-        haptic_set_mode(HAPTIC_DEFAULT_MODE); // the default only applies on an eeprom reset, so the saved mode would win otherwise
-    #endif
-    #if defined(QUANTUM_PAINTER_ENABLE)
-        display = qp_st7789_make_spi_device(LCD_WIDTH, LCD_HEIGHT, DISPLAY_CS_PIN, DISPLAY_DC_PIN, DISPLAY_RST_PIN, DISPLAY_SPI_DIVISOR, DISPLAY_SPI_MODE);
-        qp_set_viewport_offsets(display, 0, 20); // for qp_rotation_0
+#if UI_INVERT_COLOURS
+#    define UI_FG UI_BG_COLOUR
+#    define UI_BG UI_FG_COLOUR
+#else
+#    define UI_FG UI_FG_COLOUR
+#    define UI_BG UI_BG_COLOUR
+#endif
+#define UI_ALERT HSV_RED
 
-        font = qp_load_font_mem(font_futura40);
-        font_thintel = qp_load_font_mem(font_thintel15);
-        icon_vscode = qp_load_image_mem(gfx_vscode_icon);
-        icon_qmk = qp_load_image_mem(gfx_qmk_icon);
-        icon_fusion = qp_load_image_mem(gfx_fusion_icon);
-        icon_chrome = qp_load_image_mem(gfx_chrome_icon);
-        icon_kicad = qp_load_image_mem(gfx_kicad_icon);
-        icon_default = qp_load_image_mem(gfx_default_app);
-        icon_mouse = qp_load_image_mem(gfx_mouse_icon);
-        icon_construction = qp_load_image_mem(gfx_construction_icon);
-        icon_heart_white = qp_load_image_mem(gfx_heart_white);
-        icon_heart_orange = qp_load_image_mem(gfx_heart_orange);
-        icon_heart_red = qp_load_image_mem(gfx_heart_red);
+#define UI_FRAME_MS 33              // ~30fps; nothing is drawn unless it changed
+#define UI_SYNC_MS 250              // master resends its state this often, even if unchanged
+#define UI_HEARTBEAT_TIMEOUT 10000  // appsense counts as off after this long without a heartbeat
 
-        qp_init(display, QP_ROTATION_180);
-        qp_clear(display);
-        // blank out the display to clear static
-        qp_rect(display, 0, 0, LCD_WIDTH, LCD_HEIGHT, HSV_BLACK, true);
-        // set the app logo space to be the qmk logo on boot
-        qp_drawimage(display, (LCD_WIDTH - icon_qmk->width) / 2, (LCD_HEIGHT - icon_qmk->height) / 2, icon_qmk);
-        // set up the UI framework
-        qp_flush(display);
+#define WPM_SAMPLE_MS 500  // one graph column per sample
+#define WPM_GRAPH_MAX 150  // wpm at the top of the graph
+#define WPM_SWEEP_GAP 3    // blank columns kept ahead of the sweep, so you can see where it is
+#define SPARKLE_CELL 8         // the panel is a grid of cells this size
+#define SPARKLE_MIN 2          // cells repainted per frame while idle
+#define SPARKLE_WPM_DIV 6      // plus one more per this many wpm
+#define SPARKLE_MAX 24         // up to this many
+#define SPARKLE_HUE_CELLS 40   // the base hue moves one step per this many cells painted, so typing speeds the drift up too
+#define SPARKLE_HUE_SPREAD 24  // cells vary this much either side of the base hue
+#define SPARKLE_GLINT_CHANCE 6 // 1 in this many cells flashes white first
+#define SPARKLE_GLINT_FRAMES 4 // for this many frames, before settling into a colour
+#define BONGO_REST_MS 300  // paws go back up this long after the last keystroke
+#define BONGO_LEFT_X 38    // paw sprite positions within the base image
+#define BONGO_LEFT_Y 16
+#define BONGO_RIGHT_X 116
+#define BONGO_RIGHT_Y 28
 
-    #endif
+// 240x280 portrait. the bezel rounds the corners off with a 5mm (~43px) radius, so the top and bottom rows are tall
+// enough to keep their text clear of it
+#define BORDER 4
+#define ROW_A_H 44 // app | layer
+#define ROW_B_Y (ROW_A_H + BORDER)
+#define ROW_B_H 36 // mouse lock | dragscroll
+#define PANEL_Y (ROW_B_Y + ROW_B_H + BORDER)
+#define ROW_C_H 44 // scans | appsense
+#define ROW_C_Y (LCD_HEIGHT - ROW_C_H)
+#define PANEL_H (ROW_C_Y - BORDER - PANEL_Y)
+#define COL_W ((LCD_WIDTH - BORDER) / 2)
+#define COL2_X (COL_W + BORDER)
+#define SCANS_W 86
+#define APPSENSE_X (SCANS_W + BORDER)
+
+typedef struct {
+    uint8_t app;
+    uint8_t panel_mode;
+    uint8_t taps; // keypresses, counted while bongocat is showing
+    bool    heartbeat;
+    bool    mouse_lock;
+} ui_state_t;
+
+static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT};
+static bool       link_up  = false; // the startup screen stays up until the split link is
+
+// what's currently on screen, so labels are only redrawn when their value changes
+static struct {
+    uint8_t  app, layer, mouse_lock, dragscroll, heartbeat, panel_mode;
+    uint32_t scans;
+} drawn;
+
+static painter_device_t       display;
+static painter_font_handle_t  font;
+static painter_image_handle_t logo;
+static painter_image_handle_t bongo_base;
+static painter_image_handle_t bongo_left[2]; // [0] up, [1] down
+static painter_image_handle_t bongo_right[2];
+
+static const char *const layer_names[] = {
+    [_QWERTY] = "QWERTY", [_MOUSE] = "MOUSE",   [_SYMBOLS] = "SYMBOLS", [_NAV] = "NAV",     [_RECT] = "RECT",
+    [_VSCODE] = "VSCODE", [_FUSION] = "FUSION", [_CHROME] = "CHROME",   [_KICAD] = "KICAD", [_MGMT] = "MGMT",
+};
+
+static const char *app_name(uint8_t app) {
+    switch (app) {
+        case _APP_VSCODE:
+            return "VSCODE";
+        case _APP_CHROME:
+            return "CHROME";
+        case _APP_FUSION:
+            return "FUSION";
+        case _APP_KICAD:
+            return "KICAD";
+        case _APP_NONE:
+            return "---";
+        default:
+            return "OTHER";
+    }
 }
 
-void render_scan_rate(uint16_t x, uint16_t y) {
-    static uint32_t last_scan_rate = 0;
-    if (last_scan_rate != get_matrix_scan_rate()) {
-        last_scan_rate = get_matrix_scan_rate();
-        char buf[6]    = {0};
-        x += qp_drawtext_recolor(display, x, y, font_thintel, "SCANS: ", HSV_BLACK, HSV_WHITE);
-        snprintf(buf, sizeof(buf), "%5lu", get_matrix_scan_rate());
-        qp_drawtext_recolor(display, x, y, font_thintel, buf, HSV_BLACK, HSV_WHITE);
-    }    
-}
-// void render_dragtog_state() {
-//     static bool last_dragscroll_state = false;
-//     bool current_state = kb_get_pointer_dragscroll_enabled();
-//     if (last_dragscroll_state != current_state) {
-//         last_dragscroll_state = current_state;
-//         char buf[12]    = {0};
-//         if (current_state) {
-//             snprintf(buf, sizeof(buf), "DRAG: ON ");
-//         } else {
-//             snprintf(buf, sizeof(buf), "DRAG: OFF");
-//         }
-//         qp_drawtext_recolor(display, 5, LCD_HEIGHT - 20, font_thintel, buf, HSV_WHITE, HSV_BLACK);
-//     }
-// }
-
-#if defined(QUANTUM_PAINTER_ENABLE)
-void render_mouse_layer(void) {
-    qp_drawimage(display, (LCD_WIDTH - icon_mouse->width) / 2, (LCD_HEIGHT - icon_mouse->height) / 2, icon_mouse);
+static void fill(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t hue, uint8_t sat, uint8_t val) {
+    qp_rect(display, x, y, x + w - 1, y + h - 1, hue, sat, val, true);
 }
 
-void render_heartbeat(void) {
-    static bool last_heartbeat_state;
+// glyphs are drawn opaque, so text padded out to a fixed number of characters overwrites the previous value
+// without having to clear the cell first
+static void text_centred(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t pad_to, uint8_t fh, uint8_t fs, uint8_t fv, uint8_t bh, uint8_t bs, uint8_t bv) {
+    char    buf[24];
+    uint8_t len    = MIN(strlen(text), sizeof(buf) - 1);
+    uint8_t padded = MAX(len, MIN(pad_to, sizeof(buf) - 1));
+    memset(buf, ' ', padded);
+    memcpy(buf + (padded - len) / 2, text, len);
+    buf[padded] = '\0';
+    qp_drawtext_recolor(display, x + (w - qp_textwidth(font, buf)) / 2, y + (h - font->line_height) / 2, font, buf, fh, fs, fv, bh, bs, bv);
+}
 
-    if (heartbeat_state && timer_elapsed32(heartbeat_timer) > 10000) {
-        xprintf("No heartbeat received in 10 seconds, setting heartbeat_state to false.\n");
+static void filled_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t fh, uint8_t fs, uint8_t fv, uint8_t bh, uint8_t bs, uint8_t bv) {
+    fill(x, y, w, h, bh, bs, bv);
+    text_centred(x, y, w, h, text, 0, fh, fs, fv, bh, bs, bv);
+}
+
+static void toggle_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, bool on) {
+    if (on) {
+        filled_cell(x, y, w, h, text, UI_BG, UI_FG);
+    } else {
+        filled_cell(x, y, w, h, text, UI_FG, UI_BG);
+    }
+}
+
+static void draw_startup(void) {
+    const uint16_t mid_y = ROW_A_H + BORDER;
+    const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
+    char           version[24];
+
+    fill(0, 0, LCD_WIDTH, LCD_HEIGHT, UI_BG);
+    fill(0, ROW_A_H, LCD_WIDTH, BORDER, UI_FG);
+    fill(0, ROW_C_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
+
+    snprintf(version, sizeof(version), "%s %.10s", UI_FW_VERSION, QMK_BUILDDATE); // build date is yyyy-mm-dd-hh:mm:ss
+    text_centred(0, 0, LCD_WIDTH, ROW_A_H, version, 0, UI_FG, UI_BG);
+    qp_drawimage_recolor(display, (LCD_WIDTH - logo->width) / 2, mid_y + (mid_h - logo->height) / 2, logo, UI_FG, UI_BG);
+    text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, UI_KEYBOARD_NAME, 0, UI_FG, UI_BG);
+}
+
+static void draw_normal_frame(void) {
+    fill(0, 0, LCD_WIDTH, LCD_HEIGHT, UI_BG);
+    fill(0, ROW_A_H, LCD_WIDTH, BORDER, UI_FG);
+    fill(0, PANEL_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
+    fill(0, ROW_C_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
+    fill(COL_W, 0, BORDER, PANEL_Y - BORDER, UI_FG);
+    fill(SCANS_W, ROW_C_Y, BORDER, ROW_C_H, UI_FG);
+    memset(&drawn, 0xFF, sizeof(drawn)); // nothing drawn yet, so every label and the panel get drawn next
+}
+
+static void labels_task(void) {
+    const uint8_t  layer      = get_highest_layer(layer_state | default_layer_state);
+    const bool     dragscroll = kb_get_pointer_dragscroll_enabled();
+    const uint32_t scans      = get_matrix_scan_rate();
+
+    if (drawn.app != ui_state.app) {
+        drawn.app = ui_state.app;
+        text_centred(0, 0, COL_W, ROW_A_H, app_name(ui_state.app), 8, UI_FG, UI_BG);
+    }
+    if (drawn.layer != layer) {
+        drawn.layer = layer;
+        text_centred(COL2_X, 0, COL_W, ROW_A_H, layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?", 8, UI_FG, UI_BG);
+    }
+    if (drawn.mouse_lock != ui_state.mouse_lock) {
+        drawn.mouse_lock = ui_state.mouse_lock;
+        toggle_cell(0, ROW_B_Y, COL_W, ROW_B_H, "MOUSE LOCK", ui_state.mouse_lock);
+    }
+    if (drawn.dragscroll != dragscroll) {
+        drawn.dragscroll = dragscroll;
+        toggle_cell(COL2_X, ROW_B_Y, COL_W, ROW_B_H, "DRAGSCROLL", dragscroll);
+    }
+    if (drawn.scans != scans) {
+        char buf[8];
+        drawn.scans = scans;
+        snprintf(buf, sizeof(buf), "%5lu", scans);
+        text_centred(0, ROW_C_Y, SCANS_W, ROW_C_H, buf, 0, UI_FG, UI_BG);
+    }
+    if (drawn.heartbeat != ui_state.heartbeat) {
+        drawn.heartbeat = ui_state.heartbeat;
+        if (ui_state.heartbeat) {
+            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", UI_FG, UI_ALERT);
+        } else {
+            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", UI_FG, UI_BG);
+        }
+    }
+}
+
+// a sweeping bar graph, like an oscilloscope: each sample only redraws its own column, rather than scrolling the lot
+static void panel_wpm(bool enter) {
+    static uint16_t x;
+    static uint8_t  shown_wpm;
+    static uint32_t last_sample;
+    const uint16_t  top    = PANEL_Y + font->line_height + 2;
+    const uint16_t  height = PANEL_Y + PANEL_H - top;
+    const uint8_t   wpm    = get_current_wpm();
+
+    if (enter) {
+        x           = 0;
+        last_sample = timer_read32();
+    }
+    if (enter || wpm != shown_wpm) {
+        char buf[8];
+        shown_wpm = wpm;
+        snprintf(buf, sizeof(buf), "WPM %3u", wpm);
+        text_centred(0, PANEL_Y, LCD_WIDTH, font->line_height, buf, 0, UI_FG, UI_BG);
+    }
+    if (timer_elapsed32(last_sample) < WPM_SAMPLE_MS) {
+        return;
+    }
+    last_sample = timer_read32();
+
+    const uint16_t bar = MIN(wpm, WPM_GRAPH_MAX) * height / WPM_GRAPH_MAX;
+    if (bar < height) {
+        fill(x, top, 1, height - bar, UI_BG);
+    }
+    if (bar > 0) {
+        fill(x, top + height - bar, 1, bar, UI_FG);
+    }
+    fill((x + WPM_SWEEP_GAP) % LCD_WIDTH, top, 1, height, UI_BG);
+    x = (x + 1) % LCD_WIDTH;
+}
+
+// each keystroke brings the other paw down; BONGO_REST_MS after the last one, both go back up.
+// the base is only drawn on entering the mode, after that just the paw sprites that changed
+static void panel_bongocat(bool enter) {
+    static uint8_t  taps;
+    static uint32_t last_tap;
+    static bool     left_turn, left_down, right_down;
+    const uint16_t  x = (LCD_WIDTH - bongo_base->width) / 2;
+    const uint16_t  y = PANEL_Y + (PANEL_H - bongo_base->height) / 2;
+
+    if (enter) {
+        taps      = ui_state.taps;
+        left_down = right_down = false;
+        qp_drawimage_recolor(display, x, y, bongo_base, UI_FG, UI_BG);
+    }
+    if (taps != ui_state.taps) {
+        taps      = ui_state.taps;
+        last_tap  = timer_read32();
+        left_turn = !left_turn;
+    }
+
+    const bool tapping = timer_elapsed32(last_tap) < BONGO_REST_MS;
+    if (left_down != (tapping && left_turn)) {
+        left_down = !left_down;
+        qp_drawimage_recolor(display, x + BONGO_LEFT_X, y + BONGO_LEFT_Y, bongo_left[left_down], UI_FG, UI_BG);
+    }
+    if (right_down != (tapping && !left_turn)) {
+        right_down = !right_down;
+        qp_drawimage_recolor(display, x + BONGO_RIGHT_X, y + BONGO_RIGHT_Y, bongo_right[right_down], UI_FG, UI_BG);
+    }
+}
+
+#define SPARKLE_COLS (LCD_WIDTH / SPARKLE_CELL)
+
+static void sparkle_paint(uint16_t cell, bool glint) {
+    static uint8_t hue, painted;
+    const uint16_t x = (cell % SPARKLE_COLS) * SPARKLE_CELL;
+    const uint16_t y = PANEL_Y + (cell / SPARKLE_COLS) * SPARKLE_CELL;
+
+    if (glint) {
+        fill(x, y, SPARKLE_CELL, SPARKLE_CELL, HSV_WHITE);
+        return;
+    }
+    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, hue + random8_max(2 * SPARKLE_HUE_SPREAD + 1) - SPARKLE_HUE_SPREAD, 255, random8_min_max(40, 220));
+    if (++painted >= SPARKLE_HUE_CELLS) {
+        painted = 0;
+        hue++;
+    }
+}
+
+// repaints a few random cells per frame in shades around a slowly drifting hue, so the colour changes by sparkling over
+// rather than wiping. some flash white for a few frames first. faster typing repaints more cells per frame
+static void panel_sparkle(void) {
+    static uint16_t glints[SPARKLE_GLINT_FRAMES][SPARKLE_MAX];
+    static uint8_t  glint_count[SPARKLE_GLINT_FRAMES];
+    static uint8_t  slot;
+    const uint8_t   count = MIN(SPARKLE_MIN + get_current_wpm() / SPARKLE_WPM_DIV, SPARKLE_MAX);
+
+    // the glints from SPARKLE_GLINT_FRAMES frames ago settle into a colour, and this frame's reuse their slot
+    slot = (slot + 1) % SPARKLE_GLINT_FRAMES;
+    for (uint8_t i = 0; i < glint_count[slot]; i++) {
+        sparkle_paint(glints[slot][i], false);
+    }
+    glint_count[slot] = 0;
+
+    for (uint8_t i = 0; i < count; i++) {
+        const uint16_t cell  = random8_max(SPARKLE_COLS) + random8_max(PANEL_H / SPARKLE_CELL) * SPARKLE_COLS;
+        const bool     glint = random8_max(SPARKLE_GLINT_CHANCE) == 0;
+        sparkle_paint(cell, glint);
+        if (glint) {
+            glints[slot][glint_count[slot]++] = cell;
+        }
+    }
+}
+
+static void panel_task(void) {
+    const bool enter = drawn.panel_mode != ui_state.panel_mode;
+
+    if (enter) {
+        drawn.panel_mode = ui_state.panel_mode;
+        fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, UI_BG);
+    }
+    switch (ui_state.panel_mode) {
+        case UI_PANEL_WPM:
+            panel_wpm(enter);
+            break;
+        case UI_PANEL_BONGOCAT:
+            panel_bongocat(enter);
+            break;
+        case UI_PANEL_SPARKLE:
+            panel_sparkle();
+            break;
+        default:
+            break;
+    }
+}
+
+// slave: takes the master's state; the first one to arrive also ends the startup screen
+static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+    if (in_len == sizeof(ui_state)) {
+        memcpy(&ui_state, in_data, sizeof(ui_state));
+        link_up = true;
+    }
+}
+
+// master: gathers the state and keeps the slave's copy current; the first successful send ends the startup screen
+static void ui_sync_task(void) {
+    static ui_state_t last;
+    static uint32_t   last_sync;
+
+    if (heartbeat_state && timer_elapsed32(heartbeat_timer) > UI_HEARTBEAT_TIMEOUT) {
         heartbeat_state = false;
     }
+    ui_state.app        = appsense_app;
+    ui_state.heartbeat  = heartbeat_state;
+    ui_state.mouse_lock = get_auto_mouse_toggle();
 
-    if (last_heartbeat_state != heartbeat_state) {
-        last_heartbeat_state = heartbeat_state;
-        if (heartbeat_state) {
-            qp_drawtext_recolor(display, LCD_WIDTH - 60, 15, font_thintel, "HB: ON ", HSV_BLACK, HSV_WHITE);
-            qp_drawimage(display, (LCD_WIDTH - icon_heart_red->width) / 2, ((LCD_HEIGHT - icon_heart_red->height) / 2) + 76, icon_heart_red);
-        } else {
-            qp_drawtext_recolor(display, LCD_WIDTH - 60, 15, font_thintel, "HB: OFF", HSV_BLACK, HSV_WHITE);
-            qp_drawimage(display, (LCD_WIDTH - icon_heart_white->width) / 2, ((LCD_HEIGHT - icon_heart_white->height) / 2) + 76, icon_heart_white);
-        }
+    if (!memcmp(&ui_state, &last, sizeof(ui_state)) && timer_elapsed32(last_sync) < UI_SYNC_MS) {
+        return;
+    }
+    last      = ui_state;
+    last_sync = timer_read32();
+    if (is_transport_connected() && transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(ui_state), &ui_state)) {
+        link_up = true;
     }
 }
 
-void update_layer_display(void) {
-    // Only update if the layer has changed
-    static uint32_t last_layer_state = 0;
-    static uint32_t last_heartbeat_draw = 0; // timer for heartbeat rendering
-    bool automouse = false;
-    // ummm is this actually even checking against the layer state?
-    if (last_layer_state != layer_state) {
-        if (is_auto_mouse_active()) {
-            automouse = true;
-        }
-        // we want this to draw a 76x76 square that is centered right in the middle of the display
-        // uhhh weird choice mr.AI, but ok
-        qp_rect(display, (LCD_WIDTH - 76) / 2, (LCD_HEIGHT - 76) / 2, 76, 76, HSV_BLACK, true);
-        last_layer_state = layer_state;
-        switch (get_highest_layer(layer_state)) {
-            case _QWERTY:
-                qp_drawimage(display, (LCD_WIDTH - icon_default->width) / 2, (LCD_HEIGHT - icon_default->height) / 2, icon_default);
-                break;
-            case _NAV:
-                break;
-            case _SYMBOLS:
-                break;
-            case _MOUSE:
-                render_mouse_layer();
-                break;
-            case _RECT:
-                break;
-            case _VSCODE:
-                if (automouse) {
-                    render_mouse_layer();
-                    break;
-                }
-                qp_drawimage(display, (LCD_WIDTH - icon_vscode->width) / 2, (LCD_HEIGHT - icon_vscode->height) / 2, icon_vscode);
-                break;
-            case _FUSION:
-                if (automouse) {
-                    render_mouse_layer();
-                    break;
-                }
-                qp_drawimage(display, (LCD_WIDTH - icon_fusion->width) / 2, (LCD_HEIGHT - icon_fusion->height) / 2, icon_fusion);
-                break;
-            case _CHROME:
-                if (automouse) {
-                    render_mouse_layer();
-                    break;
-                }
-                qp_drawimage(display, (LCD_WIDTH - icon_chrome->width) / 2, (LCD_HEIGHT - icon_chrome->height) / 2, icon_chrome);
-                break;
-            case _KICAD:
-                if (automouse) {
-                    render_mouse_layer();
-                    break;
-                }
-                qp_drawimage(display, (LCD_WIDTH - icon_kicad->width) / 2, (LCD_HEIGHT - icon_kicad->height) / 2, icon_kicad);
-                break;
-            case _MGMT:
-                // qp_drawimage(display, (LCD_WIDTH - icon_construction->width) / 2, (LCD_HEIGHT - icon_construction->height) / 2, icon_construction);
-                break;
-            default:
-                break;
-        }
-    }
-    render_scan_rate(5, 5);
+// bound to UI_MODE; runs on the master, and the sync carries the new mode over to the slave
+void ui_cycle_panel_mode(void) {
+    ui_state.panel_mode = (ui_state.panel_mode + 1) % UI_PANEL_COUNT;
+}
 
-    if (timer_elapsed32(last_heartbeat_draw) > 2000) {
-        last_heartbeat_draw = timer_read32();
-        render_heartbeat();
+// called on every key press (master). only counted while bongocat is up, so other modes don't sync on every key
+void ui_keypress(void) {
+    if (ui_state.panel_mode == UI_PANEL_BONGOCAT) {
+        ui_state.taps++;
     }
+}
 
+void keyboard_post_init_user(void) {
+#if defined(HAPTIC_ENABLE)
+    haptic_set_mode(HAPTIC_DEFAULT_MODE); // the default only applies on an eeprom reset, so the saved mode would win otherwise
+#endif
+    transaction_register_rpc(RPC_ID_USER_UI_SYNC, ui_sync_handler);
+    gpio_set_pin_output(DISPLAY_BL_PIN);
+
+    display = qp_st7789_make_spi_device(LCD_WIDTH, LCD_HEIGHT, DISPLAY_CS_PIN, DISPLAY_DC_PIN, DISPLAY_RST_PIN, DISPLAY_SPI_DIVISOR, DISPLAY_SPI_MODE);
+    qp_set_viewport_offsets(display, 0, 20); // the 280-row panel sits 20 rows into the st7789's 320-row ram
+
+    font           = qp_load_font_mem(font_vt323_24);
+    logo           = qp_load_image_mem(gfx_qmk_logo_mono);
+    bongo_base     = qp_load_image_mem(gfx_bongo_base);
+    bongo_left[0]  = qp_load_image_mem(gfx_bongo_left_up);
+    bongo_left[1]  = qp_load_image_mem(gfx_bongo_left_down);
+    bongo_right[0] = qp_load_image_mem(gfx_bongo_right_up);
+    bongo_right[1] = qp_load_image_mem(gfx_bongo_right_down);
+
+    qp_init(display, QP_ROTATION_180);
+    draw_startup();
     qp_flush(display);
 }
 
-void oneshot_layer_changed_user(uint8_t layer) {
-  if (!layer) {
-    qp_rect(display, 0, 0, LCD_WIDTH, LCD_HEIGHT, HSV_BLACK, true);
-  }
-}
-#endif
-
 void housekeeping_task_user(void) {
-    #if defined(QUANTUM_PAINTER_ENABLE)
-        lcd_power = (last_input_activity_elapsed() < SCREEN_TIMEOUT) ? 1 : 0;
-        static uint32_t last_draw = 0;
+    static uint32_t last_draw;
+    static bool     frame_drawn = false;
+    const bool      screen_on   = last_input_activity_elapsed() < SCREEN_TIMEOUT;
 
-        gpio_set_pin_output(DISPLAY_BL_PIN);
-        
-        if (lcd_power) {
-            // low = on
-            gpio_write_pin_high(DISPLAY_BL_PIN);
-        } else {
-            gpio_write_pin_low(DISPLAY_BL_PIN);
-        }
+    if (is_keyboard_master()) {
+        ui_sync_task();
+    }
 
-        if (timer_elapsed32(last_draw) > 33) { // Throttle to 30fps
-            last_draw = timer_read32();
-            update_layer_display();
-        }
-    #endif
+    gpio_write_pin(DISPLAY_BL_PIN, screen_on);
+    if (!screen_on || !link_up || timer_elapsed32(last_draw) < UI_FRAME_MS) {
+        return;
+    }
+    last_draw = timer_read32();
+
+    if (!frame_drawn) {
+        frame_drawn = true;
+        draw_normal_frame();
+    }
+    labels_task();
+    panel_task();
+    qp_flush(display);
 }

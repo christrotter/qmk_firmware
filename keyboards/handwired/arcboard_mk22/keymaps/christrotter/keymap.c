@@ -127,7 +127,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [_MGMT] = LAYOUT(
         EE_CLR,  QK_BOOT, _______, _______, _______, _______,           _______, _______, _______, _______, QK_BOOT, EE_CLR,
         _______, _______, _______, _______, _______, _______,           _______, _______, _______, _______, _______, _______,
-        _______, _______, _______, _______, _______, _______,           _______, _______, _______, _______, _______, _______,
+        _______, _______, _______, _______, UI_MODE, _______,           _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______, _______,           _______, _______, _______, _______, _______, _______,
         _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______, 
         _______, _______, _______,                                      _______, _______, _______,
@@ -219,13 +219,18 @@ const ledmap ledmaps[] = {
     [_MGMT] = LEDMAP(
         RED, ORANGE, ___t___, ___t___, ___t___, ___t___,                ___t___, ___t___, ___t___, ___t___, ORANGE, RED,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,
-        ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,
+        ___t___, ___t___, ___t___, ___t___, CYAN, ___t___,              ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___,                    ___t___, ___t___, ___t___, ___t___, ___t___
     ),
 };
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+#if defined(QUANTUM_PAINTER_ENABLE)
+    if (record->event.pressed && IS_KEYEVENT(record->event)) {
+        ui_keypress();
+    }
+#endif
     switch (keycode) {
         case ALT_TAB:
             if (record->event.pressed) {
@@ -304,6 +309,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 return false;
             } // do nothing on key up
             return true; // prevent further processing of keycode
+#if defined(QUANTUM_PAINTER_ENABLE)
+        case UI_MODE:
+            if (record->event.pressed) {
+                ui_cycle_panel_mode();
+            }
+            return false;
+#endif
     }
     return true;
 }

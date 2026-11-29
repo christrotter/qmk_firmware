@@ -18,6 +18,10 @@
 
 #define DEBUG_MATRIX_SCAN_RATE // need this to show scan rate on display
 
+// split rpcs: piezo.c's chime sync, and ui.c's display state
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC
+#define SPLIT_WPM_ENABLE // the slave's display shows wpm too
+
 #if defined(POINTING_DEVICE_ENABLE)
     #define ROTATIONAL_TRANSFORM_ANGLE 90
     #define POINTING_DEVICE_INVERT_Y
@@ -42,7 +46,6 @@
 
 #if defined(AUDIO_ENABLE)
     #define STARTUP_SONG SONG(NO_SOUND) // piezo.c chimes both halves whenever the split link (re)connects
-    #define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC
 #endif
 
 #if defined(HAPTIC_ENABLE)
@@ -61,6 +64,12 @@
     #define QUANTUM_PAINTER_SUPPORTS_NATIVE_COLORS TRUE
     #define QUANTUM_PAINTER_NUM_IMAGES 32
     #define SCREEN_TIMEOUT (900 * 1000) // shut off the displays after 15 minutes
+    // ui.c
+    #define UI_FW_VERSION "v1.0"                // shown on the startup screen with the build date; bump it per release
+    #define UI_FG_COLOUR HSV_WHITE              // borders + text
+    #define UI_BG_COLOUR HSV_BLACK
+    #define UI_INVERT_COLOURS 0                 // 1 swaps the two
+    #define UI_PANEL_DEFAULT UI_PANEL_WPM       // middle panel at boot: UI_PANEL_WPM, _BONGOCAT, _BLANK or _SPARKLE; UI_MODE cycles it
 #endif
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)

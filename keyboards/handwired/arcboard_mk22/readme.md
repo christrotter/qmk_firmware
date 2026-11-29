@@ -194,6 +194,20 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 - strength is `DRV2605L_V_RMS` / `DRV2605L_V_PEAK` in the keymap's `config.h` (overriding the motor's max from the keyboard `config.h`); lower = softer
 
 
+# display
+Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its corners off with a 5mm (~43px) radius, so nothing important goes in them. The UI is the keymap's `ui.c`; both halves show the same thing.
+
+- startup screen (firmware version + build date, QMK logo, keyboard name) until the split link is up, then the normal layout:
+  - app (from appsense) | layer
+  - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
+  - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
+  - scan rate | `APPSENSE`, red while qmk-hid-host's heartbeat is arriving
+- the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, a key press count for bongocat) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
+- spi writes block the matrix scan (a full-screen fill is ~50ms), so only the one-off screens are drawn whole. after that, only the labels whose value changed are redrawn, text is padded so it overwrites the old value without clearing first, and the panel modes only draw small pieces per frame (a graph column, the paws, a few sparkle cells)
+- build-time settings (version string, colours + invert, default panel) are the `UI_*` defines in the keymap's `config.h`
+- assets in the keymap's `graphics/` are generated, with no sources committed: VT323 (OFL) at 24px via `qmk painter-make-font-image --no-aa` + `qmk painter-convert-font-image -f mono2`; the logo (`mono4`) and bongocat (`mono2`, from `keyboards/kbdfans/odin75/lib/bongocat.c` at 2x: its prep frame as the base, plus each paw's up/down cut out of the prep and tap frames, so a key press redraws two small sprites instead of the whole cat) via `qmk painter-convert-graphics`. mono formats get their colours at draw time, so they follow the fg/bg settings
+
+
 # encoders
 Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb`) and the ring encoder (`mouse-encoder-pcb`).
 

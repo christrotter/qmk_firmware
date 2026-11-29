@@ -29,6 +29,7 @@
         _APP_CHROME = 0x02,
         _APP_FUSION = 0x03,
         _APP_KICAD = 0x04,
+        _APP_NONE   = 0xFF, // nothing received from appsense yet
     } hid_appsense_apps;
     
     typedef enum {
@@ -46,3 +47,4 @@ void send_wled_layer(layer_state_t layer);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;
+extern uint8_t appsense_app; // last hid_appsense_apps id received, for the display

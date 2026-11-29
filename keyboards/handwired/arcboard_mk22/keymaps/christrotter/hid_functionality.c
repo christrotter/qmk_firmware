@@ -5,6 +5,7 @@
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
+uint8_t appsense_app = _APP_NONE;
 
 
 #if defined(RAW_ENABLE)
@@ -62,6 +63,7 @@ void turn_appsense_layer_off(void) {
                 heartbeat_timer = timer_read32(); // reset timer on heartbeat
                 break;
             case _APPSENSE:
+                appsense_app = msg->type_id;
                 switch (msg->type_id) {
                     case _APP_VSCODE:
                         turn_appsense_layer_off();
