@@ -35,19 +35,21 @@ Fill in from the `SCANS` label.
 
 ## Suggestions and status
 
-| # | Change | Where | Est. gain | Status |
-|---|---|---|---|---|
-| 1 | settle delay only after columns with a key down | `arcboard_mk22.c` | ~180 µs/scan idle (~2× scan rate), both halves | **applied** |
-| 2 | `OPT = 2` (`-O2`) | `rules.mk` (keyboard level) | speeds all compute parts; not the busy-waits | **applied** |
-| 3a | `FORCED_SYNC_THROTTLE_MS 500` | `config.h` | ~1% avg, removes a ~1 ms burst every 100 ms | **applied** |
-| 3b | matrix mirroring off (`sync_matrix_state` / `sync.matrix_state`) | `keyboard.json` | small | **applied** |
-| 3c | `indicators` sync off | `keyboard.json` | small | open |
-| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | **applied** (2,000,000) |
-| 5a | `DISPLAY_SPI_DIVISOR` 4 → 2 (21 → 42 MHz) | `config.h` | halves every draw | **applied** |
-| 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | open |
-| 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | open |
-| 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | open |
-| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | open |
+| # | Change | Where | Est. gain | Actual gain | Status |
+|---|---|---|---|---|---|
+| 1 | settle delay only after columns with a key down | `arcboard_mk22.c` | ~180 µs/scan idle (~2× scan rate), both halves | +1200 |**applied** |
+| 2 | `OPT = 2` (`-O2`) | `rules.mk` (keyboard level) | speeds all compute parts; not the busy-waits | +100 | **applied** |
+| 3a | `FORCED_SYNC_THROTTLE_MS 500` | `config.h` | ~1% avg, removes a ~1 ms burst every 100 ms | +50 | **applied** |
+| 3b | matrix mirroring off (`sync_matrix_state` / `sync.matrix_state`) | `keyboard.json` | small | +30| **applied** |
+| 3c | `indicators` sync off | `keyboard.json` | small | n/a | open |
+| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | +500 | **applied** (2,000,000) |
+| 5a | `DISPLAY_SPI_DIVISOR` 4 → 2 (21 → 42 MHz) | `config.h` | halves every draw | +25 | **applied** |
+| 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | n/a | open |
+| 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | n/a | open |
+| 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | n/a | open |
+| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | n/a | open |
+
+
 
 ### 1. Settle delay only after columns with a key down (applied)
 

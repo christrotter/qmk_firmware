@@ -1,7 +1,220 @@
 # handwired/arcboard_mk22
+After the failure of mk20, and mk21, we're finally at mk22 - success! \o/
 
-Note: using F405 instead of F407 b/c clock defaults.  Have to fix this...
 
+
+# Learnings
+There are so many improvements it's hard to know where to start.  Things I learned?
+- Custom FFC design (wrote a how-to on this, see below)
+- STM32 board design & troubleshooting
+- Surface modeling in Fusion
+- Foaming TPU: we have Grifiti Fat Mat at home
+- Haptic feedback is pretty great
+- The order to design things in (and the order NOT to)
+- The power of LLMs to help w. QMK customization & performance improvement
+- Continuing to develop 'how to design for print'; no hot-melt inserts at all in this build!
+
+# Features
+Each side has...
+- 4x6 + 5 thumb keys w. leds (Cyboard pcbs)
+- 3x paddle keys (custom pcb)
+- trackball (PMW3360 w. custom pcb)
+- dpad (5-way switch) w. leds (custom pcb)
+- 2x top encoders w. leds (custom pcb) & soft TPU covers
+- 1x large ring encoder w. leds (custom pcbs) & soft TPU cover
+- four-fin indicator array (custom pcb, 16 leds)
+- USB-C connectivity for main and split (split connectors angled inward; Aliexpress pcbs)
+- STM32F407 mcu w. 16mb SPI flash, handedness switch, protection circuits, PAM8302 DAC amp, DRV2605L haptic driver, LSE for RTC, level shifter for WS2812 signal
+- LRA haptic motor
+- piezo w. tuned Heimholz resonator chamber
+- CR2032 battery holder (keep RTC time)
+- ST7789 IPS screen
+- UI w. qmk-hid-host integration
+- Foaming TPU palm rest & feet
+- led panel for wing illumination
+- available limit switch input
+- SWD debug and I2C ports broken out
+- onboard & remote boot/reset buttons
+- trackball eject button
+- single FFC to rule them all (60p connector on mainboard)
+- JST-PHD connectors for USB and bottom shell harness
+- FKcaps custom XDA shine-through (thumbs are 1.5U; for the curious about switches, I use silent pink for most keys, and box white for some shortcut keys)
+
+# Links
+- [Build journal, part1](https://docs.google.com/document/d/1yYdNSWEpefUsuglO4ZzcITcItB_Wx3liXkT57BLO2Ac/edit?usp=sharing)
+- [Build journal, part2](https://docs.google.com/document/d/1esyd7Qbyyhlei72LNfJ0eVePSA10_qrCGlkibZSVoIk/edit?usp=sharing) (b/c Google Docs maxes out at 500mb)
+- [mk22 Imgur gallery](https://imgur.com/a/RaC9AYa)
+- [Print list](https://docs.google.com/document/d/19vgn_IOVY2ncgV_MKY-XW2Omr_Vd-NVtJHTEubr_N-U/edit?tab=t.0)
+- [How to design a custom FFC/FPC](https://docs.google.com/document/d/1AaeZN3C4SzMbZbiK-B96kASK0Lhcgzr27FD6T2ESAdA/edit?usp=sharing)
+- [Fingerpunch Discord build thread](https://discord.com/channels/939959680611020840/1444112464835907695)
+- [AppSense code - fork from zzeneg](https://github.com/christrotter/qmk-hid-host)
+- [mk22's mainboard](https://github.com/christrotter/arcboard-stm32-mk2)
+- [mk22's FFC](https://github.com/christrotter/arcboard-mk22-ffc)
+- [Encoder ring led pcb](https://github.com/christrotter/mk22-ring-led-pcb)
+- [Indicator fin led pcb](https://github.com/christrotter/para-led-ogram)
+- [Top encoder pcb](https://github.com/christrotter/top-encoder-pcb)
+- [Ring encoder pcb](https://github.com/christrotter/mouse-encoder-pcb)
+- [LCD to FFC adapter](https://github.com/christrotter/lcd-adapter-pcb)
+- [Paddle pcb](https://github.com/christrotter/multi-paddle-pcb)
+- [PMW pcb - fork from Charybdis](https://github.com/christrotter/charybdis-pmw-3360-sensor-pcb/tree/arcboarding)
+- [Dpad pcb](https://github.com/christrotter/led-pad)
+
+## Other reading
+- [mk20 github](https://github.com/christrotter/qmk_firmware/tree/arcboard-series/keyboards/handwired/arcboard_mk20)
+- [More google docs](https://docs.google.com/document/d/1714zAB5GvLr3M8TnRpMvAdutThKMioJDGraUgG2VCB4/edit?usp=sharing)
+
+# Q & A
+
+## Q01. Why build this?
+
+I'm working through fibromyalgia (chronic pain/neurological symptoms), and part of the journey has been adapting to losing the ability to use a normal mouse and keyboard.  I work in software, so that is challenging.  The keyboard layout you see here allows me to keep my hands at rest for both typing and mousing.
+Additionally, I had to give up hobbies like home renos, furniture building, hobby machinist stuff, welding, etc, so building the tools to help me keep working gives me an outlet for creativity and making things.  As a bonus, hopefully these projects can either directly or indirectly benefit others.
+
+---
+
+## Q02. Why a giant FFC?
+
+Two major constraints led me to create the large FFC.  First, hand soldering was getting to be too much for me.  Second, using off-the-shelf FFC cables was a total disaster on mk20.
+
+The outcome of the FFC is that, once you've got it cabled up to the endpoints, case assembly & disassembly becomes a breeze.
+
+---
+
+## Q03. How much did this cost?
+
+Rough pricing is you could do this for $1200CAD and have enough parts/material/pcbs for two sets of boards (and spare parts) -> b/c pcb manufacturers usually have a minimum order size of 5.  So that's a raw materials cost of $600CAD...nevermind print time, assembly, testing, shipping, etc.
+
+---
+
+## Q04. Hypothetically, how would one build this?
+
+The biggest impediment here is that there are a lot of custom pcbs, including an FFC/FPC.  Maybe also that there are 53+ individual designs to print, handle mirroring, etc.
+
+Uh... yeah there's a lot going on.  If someone's serious about building it, I'll do a writeup.
+
+---
+
+## Q05. Build one for me, please!  How much would you charge?
+
+I would have to charge $2500CAD to make it worthwhile.  Some thoughts to noodle on.
+
+- Very very few people would pay even $500CAD for a keyboard...
+- The per-unit raw materials cost is at least $600CAD.
+- As soon as my income from Fusion is over $1500CAD I have to buy it, and it is $1500/yr.
+- I only have one 3D printer, and it takes a week or two of solid printing.
+- See q01.
+
+---
+
+## Q06. Foaming TPU, you say?
+
+Siraya tech flex TPU: https://siraya.tech/pages/siraya-tech-tpu-air-user-manual
+
+Use the provided 260C template (they now have a 270c template)
+- change nozzle temp to 270c
+- set perimeter generator to arachne
+- extrusion multiplier: 0.50 produces very soft prints
+
+Use these print and design configs:
+- 10mm thickness
+- 7mm fillet
+- 10% infill
+- 2 perimeters
+- 5 top layers, 3-4 bottom layers
+- support offset of 0.25mm
+
+Drying
+70C, TPU setting, 12 hours.  Docs say 4-6hrs at 70-80C, but Burkfers comments that most driers max out at 70C (as does mine, the Eibos Polyphemus) and also check temp at the heater, not inside the chamber.  So chamber temps are more like 60C probably.  You can get around this by simply drying for longer.
+
+[Journal has more deets.](https://docs.google.com/document/d/1yYdNSWEpefUsuglO4ZzcITcItB_Wx3liXkT57BLO2Ac/edit?tab=t.0)
+
+---
+
+## Q06. That's a lot of leds...how much power do you pull?
+
+Glad you asked - the board pulls 0.850-0.950A in normal usage, so you'd need a powered USB hub to run it.
+
+# LLM-generated notes
+
+## audio
+Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio driver (`AUDIO_ENABLE` is set in the keymap's `rules.mk`).
+
+| MCU pin | Net       | Goes to                                     |
+|---------|-----------|---------------------------------------------|
+| A4      | `AMP_IN+` | amp IN+ (DAC1 ch1)                          |
+| A5      | `AMP_IN-` | amp IN- (DAC1 ch2, inverted)                |
+| A6      | `AMP_SD`  | amp SD#, active low                         |
+| C7      | `AMP_ON`  | TPS22918 load switch, feeds the amp's VDD   |
+
+- pins are in `config.h`; the DAC + TIM6/TIM7/TIM8 GPT setup is in `halconf.h` / `mcuconf.h`
+- the audio core holds SD# (A6) low and only wakes the amp while a sound is playing
+- C7 is switched on in the keymap's `piezo.c` (`keyboard_pre_init_user`), so the amp has power before `audio_init()` runs
+- the startup chime lives in the keymap's `piezo.c`, not QMK's `STARTUP_SONG` (that's set to `NO_SOUND` in the keymap's `config.h`).
+  QMK plays `STARTUP_SONG` at boot, so resetting/flashing just the master would leave the still-running slave silent.
+  instead both halves chime together whenever the slave connects or reconnects: the master polls the slave every
+  `PIEZO_LINK_POLL_MS` (250ms) with a `RPC_ID_USER_PIEZO_SYNC` split transaction, and they chime if either half has
+  booted (or the master saw the link drop) since they last chimed. a lone half doesn't chime.
+  the chime is a duet: the master plays the melody and the slave the harmony.
+  songs live in the keymap's `piezo_songs.h`; `songs.md` covers writing them, and `song_tool.py` checks/previews them.
+  both halves need the same firmware for this to work, so flash both after changing it
+- volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`)
+
+
+# haptic
+Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), using QMK's `drv2605l` haptic driver (`HAPTIC_ENABLE` is set in the keymap's `rules.mk`).
+
+| MCU pin | Net          | Goes to                                                 |
+|---------|--------------|---------------------------------------------------------|
+| B10     | `I2C_SCL`    | DRV2605L SCL (I2C2)                                     |
+| B11     | `I2C_SDA`    | DRV2605L SDA (I2C2)                                     |
+| C8      | `HAPTIC_ON`  | TPS22918 load switch, feeds the DRV2605L's VDD and EN   |
+| D14     | `HAPTIC_PWM` | DRV2605L IN/TRIG                                        |
+
+- pins and the LRA tuning are in `config.h`; I2C2 is enabled in `halconf.h` / `mcuconf.h`, with its rx dma moved to DMA1 stream 3 (stream 2 is the ws2812's)
+- C8 is switched on in `keyboard_pre_init_kb` (`arcboard_mk22.c`), so the DRV2605L has power before `haptic_init()` sets it up over i2c
+  - not `HAPTIC_ENABLE_PIN`: the core only drives that pin after initialising the driver, and toggling it would wipe the DRV2605L's config
+- D14 is held low; the driver runs the DRV2605L in internal trigger mode, so IN/TRIG isn't used
+- `keyboard_post_init_kb` aborts the auto-calibration `drv2605l_init()` starts (standby, then back to internal trigger)
+  - QMK doesn't wait for it to finish; left to run it fails (`DIAG_RESULT` set) and that half won't play, but split sync traffic happened to cut it short on the slave, so only the master was silent
+- `SPLIT_HAPTIC_ENABLE` is on, so `haptic_play()` on the master also fires the slave
+- per-key feedback is QMK's default (on key press, on both halves); the effect is `DRV2605L_DEFAULT_MODE` (sharp tick) in the keymap's `config.h`, re-applied every boot in `keyboard_post_init_user`
+- the DRV2605L's power-on alert is skipped (`DRV2605L_GREETING` in the keymap's `config.h`)
+- strength is `DRV2605L_V_RMS` / `DRV2605L_V_PEAK` in the keymap's `config.h` (overriding the motor's max from the keyboard `config.h`); lower = softer
+
+
+## display
+Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its corners off with a 5mm (~43px) radius, so nothing important goes in them. The UI is the keymap's `ui.c`; both halves show the same thing.
+
+- startup screen (firmware version + build date, QMK logo, keyboard name) until the split link is up, then the normal layout:
+  - app (from appsense) | layer
+  - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
+  - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, or from a palette, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
+    - `UI_PALETTE` (on `_MGMT`, R position) cycles the sparkle's palette (rainbow, blue/purple/red, red/green/blue, red/white/blue, reds, blues, greens); the new one sparkles in quickly. the choice is saved to the user block of eeprom on both halves (the slave saves what the master syncs), so it survives reboots whichever half is plugged in; `UI_SPARKLE_PALETTE` is the default after an eeprom reset
+  - scan rate | `APPSENSE`, red while qmk-hid-host's heartbeat is arriving
+- config screen on `UI_CONFIG` (on `_MGMT`, C position): this half's eeprom decoded (eeconfig valid, default layer, debug, keymap flags, haptic, audio, rgb matrix) between `EEPROM LEFT`/`RIGHT` and the version. any other key press goes back to the normal layout, and still does what it normally does
+- flashing screen (firmware version + build date, a download-arrow chip, "Run flash from terminal now") on `QK_BOOT`, from `shutdown_user()`:
+  - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
+  - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
+  - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen
+- the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, sparkle palette, a key press count for bongocat, the config screen, entering the bootloader) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
+- spi writes block the matrix scan (a full-screen fill is ~50ms), so only the one-off screens are drawn whole. after that, only the labels whose value changed are redrawn, text is padded so it overwrites the old value without clearing first, and the panel modes only draw small pieces per frame (a graph column, the paws, a few sparkle cells)
+- build-time settings (version string, colours + invert, default panel, sparkle palette) are the `UI_*` defines in the keymap's `config.h`
+- assets in the keymap's `graphics/` are generated, with no sources committed: VT323 (OFL) at 24px via `qmk painter-make-font-image --no-aa` + `qmk painter-convert-font-image -f mono2`; the logos (`mono4`; the flashing one is the QMK chip with its Ψ swapped for a download arrow) and bongocat (`mono2`, from `keyboards/kbdfans/odin75/lib/bongocat.c` at 2x: its prep frame as the base, plus each paw's up/down cut out of the prep and tap frames, so a key press redraws two small sprites instead of the whole cat) via `qmk painter-convert-graphics`. mono formats get their colours at draw time, so they follow the fg/bg settings
+
+
+## encoders
+Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb`) and the ring encoder (`mouse-encoder-pcb`).
+
+- each encoder pcb has its own filter: 330R pull-up to 3V3 at the contact, then 10k series into 10nF to GND, and that node goes down the loom
+- so the MCU's internal pull-ups are off (`encoder_quadrature_init_pin` in `arcboard_mk22.c`); left on, the ~40k pull-up and the 10k series resistor divided a closed contact's low up to ~0.7V (VIL is ~1V), and loom ground offset from led current plus crosstalk pushed it over - phantom steps
+  - side effect: an unplugged encoder's pins float
+- each line is ~35-40cm (mainboard + ffc loom) and runs alongside ws2812 data (`LED_KEYS_DI`/`LED_EXT_DI` on the mainboard, `Main_LED_OUT`/`DPAD_DO`/`ENC1_DI` on the loom, which has no ground pour)
+- `encoder_driver_task` in `arcboard_mk22.c` replaces QMK's: a pin state only reaches the quadrature decoder once it's held for `ENCODER_FILTER_MS` (default 1) across consecutive scans
+- the encoder net names swap between the mainboard and the loom (FFC pins 42-47), and the top encoders' 12-pin FFC reverses pin order while the ring's (VIK) doesn't: the top encoders end up D8/D10 = A, the ring D12 = B, so the ring counts the opposite way
+
+
+# Old notes below...
+Observe me thrashing to figure this out...getting a from-scratch firmware working is always an adventure.
 
 # mapping out rgb_matrix
 Each half has its own WS2812 chain of 133 leds, in this order:
@@ -147,82 +360,6 @@ Best order of operations:
 5. flip over to the right half, apply the ledmap and indicators
 6. if crazy led colours, check the per-segment counts and the `LEDMAP` ordering
 
-
-# audio
-Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio driver (`AUDIO_ENABLE` is set in the keymap's `rules.mk`).
-
-| MCU pin | Net       | Goes to                                     |
-|---------|-----------|---------------------------------------------|
-| A4      | `AMP_IN+` | amp IN+ (DAC1 ch1)                          |
-| A5      | `AMP_IN-` | amp IN- (DAC1 ch2, inverted)                |
-| A6      | `AMP_SD`  | amp SD#, active low                         |
-| C7      | `AMP_ON`  | TPS22918 load switch, feeds the amp's VDD   |
-
-- pins are in `config.h`; the DAC + TIM6/TIM7/TIM8 GPT setup is in `halconf.h` / `mcuconf.h`
-- the audio core holds SD# (A6) low and only wakes the amp while a sound is playing
-- C7 is switched on in the keymap's `piezo.c` (`keyboard_pre_init_user`), so the amp has power before `audio_init()` runs
-- the startup chime lives in the keymap's `piezo.c`, not QMK's `STARTUP_SONG` (that's set to `NO_SOUND` in the keymap's `config.h`).
-  QMK plays `STARTUP_SONG` at boot, so resetting/flashing just the master would leave the still-running slave silent.
-  instead both halves chime together whenever the slave connects or reconnects: the master polls the slave every
-  `PIEZO_LINK_POLL_MS` (250ms) with a `RPC_ID_USER_PIEZO_SYNC` split transaction, and they chime if either half has
-  booted (or the master saw the link drop) since they last chimed. a lone half doesn't chime.
-  the chime is a duet: the master plays the melody and the slave the harmony.
-  songs live in the keymap's `piezo_songs.h`; `songs.md` covers writing them, and `song_tool.py` checks/previews them.
-  both halves need the same firmware for this to work, so flash both after changing it
-- volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`)
-
-
-# haptic
-Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), using QMK's `drv2605l` haptic driver (`HAPTIC_ENABLE` is set in the keymap's `rules.mk`).
-
-| MCU pin | Net          | Goes to                                                 |
-|---------|--------------|---------------------------------------------------------|
-| B10     | `I2C_SCL`    | DRV2605L SCL (I2C2)                                     |
-| B11     | `I2C_SDA`    | DRV2605L SDA (I2C2)                                     |
-| C8      | `HAPTIC_ON`  | TPS22918 load switch, feeds the DRV2605L's VDD and EN   |
-| D14     | `HAPTIC_PWM` | DRV2605L IN/TRIG                                        |
-
-- pins and the LRA tuning are in `config.h`; I2C2 is enabled in `halconf.h` / `mcuconf.h`, with its rx dma moved to DMA1 stream 3 (stream 2 is the ws2812's)
-- C8 is switched on in `keyboard_pre_init_kb` (`arcboard_mk22.c`), so the DRV2605L has power before `haptic_init()` sets it up over i2c
-  - not `HAPTIC_ENABLE_PIN`: the core only drives that pin after initialising the driver, and toggling it would wipe the DRV2605L's config
-- D14 is held low; the driver runs the DRV2605L in internal trigger mode, so IN/TRIG isn't used
-- `keyboard_post_init_kb` aborts the auto-calibration `drv2605l_init()` starts (standby, then back to internal trigger)
-  - QMK doesn't wait for it to finish; left to run it fails (`DIAG_RESULT` set) and that half won't play, but split sync traffic happened to cut it short on the slave, so only the master was silent
-- `SPLIT_HAPTIC_ENABLE` is on, so `haptic_play()` on the master also fires the slave
-- per-key feedback is QMK's default (on key press, on both halves); the effect is `DRV2605L_DEFAULT_MODE` (sharp tick) in the keymap's `config.h`, re-applied every boot in `keyboard_post_init_user`
-- the DRV2605L's power-on alert is skipped (`DRV2605L_GREETING` in the keymap's `config.h`)
-- strength is `DRV2605L_V_RMS` / `DRV2605L_V_PEAK` in the keymap's `config.h` (overriding the motor's max from the keyboard `config.h`); lower = softer
-
-
-# display
-Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its corners off with a 5mm (~43px) radius, so nothing important goes in them. The UI is the keymap's `ui.c`; both halves show the same thing.
-
-- startup screen (firmware version + build date, QMK logo, keyboard name) until the split link is up, then the normal layout:
-  - app (from appsense) | layer
-  - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
-  - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, or from a palette, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
-    - `UI_PALETTE` (on `_MGMT`, R position) cycles the sparkle's palette (rainbow, blue/purple/red, red/green/blue, red/white/blue, reds, blues, greens); the new one sparkles in quickly. the choice is saved to the user block of eeprom on both halves (the slave saves what the master syncs), so it survives reboots whichever half is plugged in; `UI_SPARKLE_PALETTE` is the default after an eeprom reset
-  - scan rate | `APPSENSE`, red while qmk-hid-host's heartbeat is arriving
-- config screen on `UI_CONFIG` (on `_MGMT`, C position): this half's eeprom decoded (eeconfig valid, default layer, debug, keymap flags, haptic, audio, rgb matrix) between `EEPROM LEFT`/`RIGHT` and the version. any other key press goes back to the normal layout, and still does what it normally does
-- flashing screen (firmware version + build date, a download-arrow chip, "Run flash from terminal now") on `QK_BOOT`, from `shutdown_user()`:
-  - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
-  - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
-  - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen
-- the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, sparkle palette, a key press count for bongocat, the config screen, entering the bootloader) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
-- spi writes block the matrix scan (a full-screen fill is ~50ms), so only the one-off screens are drawn whole. after that, only the labels whose value changed are redrawn, text is padded so it overwrites the old value without clearing first, and the panel modes only draw small pieces per frame (a graph column, the paws, a few sparkle cells)
-- build-time settings (version string, colours + invert, default panel, sparkle palette) are the `UI_*` defines in the keymap's `config.h`
-- assets in the keymap's `graphics/` are generated, with no sources committed: VT323 (OFL) at 24px via `qmk painter-make-font-image --no-aa` + `qmk painter-convert-font-image -f mono2`; the logos (`mono4`; the flashing one is the QMK chip with its Ψ swapped for a download arrow) and bongocat (`mono2`, from `keyboards/kbdfans/odin75/lib/bongocat.c` at 2x: its prep frame as the base, plus each paw's up/down cut out of the prep and tap frames, so a key press redraws two small sprites instead of the whole cat) via `qmk painter-convert-graphics`. mono formats get their colours at draw time, so they follow the fg/bg settings
-
-
-# encoders
-Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb`) and the ring encoder (`mouse-encoder-pcb`).
-
-- each encoder pcb has its own filter: 330R pull-up to 3V3 at the contact, then 10k series into 10nF to GND, and that node goes down the loom
-- so the MCU's internal pull-ups are off (`encoder_quadrature_init_pin` in `arcboard_mk22.c`); left on, the ~40k pull-up and the 10k series resistor divided a closed contact's low up to ~0.7V (VIL is ~1V), and loom ground offset from led current plus crosstalk pushed it over - phantom steps
-  - side effect: an unplugged encoder's pins float
-- each line is ~35-40cm (mainboard + ffc loom) and runs alongside ws2812 data (`LED_KEYS_DI`/`LED_EXT_DI` on the mainboard, `Main_LED_OUT`/`DPAD_DO`/`ENC1_DI` on the loom, which has no ground pour)
-- `encoder_driver_task` in `arcboard_mk22.c` replaces QMK's: a pin state only reaches the quadrature decoder once it's held for `ENCODER_FILTER_MS` (default 1) across consecutive scans
-- the encoder net names swap between the mainboard and the loom (FFC pins 42-47), and the top encoders' 12-pin FFC reverses pin order while the ring's (VIK) doesn't: the top encoders end up D8/D10 = A, the ring D12 = B, so the ring counts the opposite way
 
 
 # mapping out the layout
