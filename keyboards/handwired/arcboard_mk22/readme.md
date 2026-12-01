@@ -195,14 +195,14 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 ## display
 Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its corners off with a 5mm (~43px) radius, so nothing important goes in them. The UI is the keymap's `ui.c`; both halves show the same thing.
 
-- startup screen (firmware version + build date, QMK logo, keyboard name) until the split link is up, then the normal layout:
+- startup screen (firmware version + build date/time, QMK logo, keyboard name) until the split link is up, then the normal layout:
   - app (from appsense) | layer
   - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
   - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, or from a palette, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
     - `UI_PALETTE` (on `_MGMT`, R position) cycles the sparkle's palette (rainbow, blue/purple/red, red/green/blue, red/white/blue, reds, blues, greens); the new one sparkles in quickly. the choice is saved to the user block of eeprom on both halves (the slave saves what the master syncs), so it survives reboots whichever half is plugged in; `UI_SPARKLE_PALETTE` is the default after an eeprom reset
   - scan rate | `APPSENSE`, green while qmk-hid-host's heartbeat is arriving (every 1s); after `UI_HEARTBEAT_TIMEOUT` (2.5s) without one, pulses orange for `UI_APPSENSE_PULSE_TIMEOUT_MS` (5s), then goes solid red. master only: the slave leaves this cell blank
 - config screen on `UI_CONFIG` (on `_MGMT`, C position): this half's eeprom decoded (eeconfig valid, default layer, debug, keymap flags, haptic, audio, rgb matrix) between `EEPROM LEFT`/`RIGHT` and the version. any other key press goes back to the normal layout, and still does what it normally does
-- flashing screen (firmware version + build date, a download-arrow chip, "Run flash from terminal now") on `QK_BOOT`, from `shutdown_user()`:
+- flashing screen (firmware version + build date/time, a download-arrow chip, "Run flash from terminal now") on `QK_BOOT`, from `shutdown_user()`:
   - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
   - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
   - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen

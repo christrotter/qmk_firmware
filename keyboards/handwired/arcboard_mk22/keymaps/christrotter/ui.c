@@ -248,7 +248,8 @@ static void draw_static_frame(void) {
 
 static void draw_version(uint16_t y, uint16_t h) {
     char version[24];
-    snprintf(version, sizeof(version), "%s %.10s", UI_FW_VERSION, QMK_BUILDDATE); // build date is yyyy-mm-dd-hh:mm:ss
+    // build date is yyyy-mm-dd-hh:mm:ss, shown to the minute: the seconds don't fit. +11 skips to the time
+    snprintf(version, sizeof(version), "%s %.10s %.5s", UI_FW_VERSION, QMK_BUILDDATE, QMK_BUILDDATE + 11);
     text_centred(0, y, LCD_WIDTH, h, version, 0, UI_FG, UI_BG);
 }
 
