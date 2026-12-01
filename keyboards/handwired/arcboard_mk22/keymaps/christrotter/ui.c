@@ -214,6 +214,8 @@ static void text_centred_font(painter_font_handle_t f, uint16_t x, uint16_t y, u
     char    buf[24];
     uint8_t len    = MIN(strlen(text), sizeof(buf) - 1);
     uint8_t padded = MAX(len, MIN(pad_to, sizeof(buf) - 1));
+    // an odd number of spaces can't be split evenly, which would put the text half a character left of centre
+    if ((padded - len) % 2 && padded < sizeof(buf) - 1) padded++;
     memset(buf, ' ', padded);
     memcpy(buf + (padded - len) / 2, text, len);
     buf[padded] = '\0';
