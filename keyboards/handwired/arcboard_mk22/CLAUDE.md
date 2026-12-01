@@ -22,7 +22,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - For changes that shouldn't alter behaviour (comments, renames, moving code), run `claude-tools/firmware-baseline.sh` before editing and `claude-tools/firmware-compare.sh` after. Identical means no flashing or board check is needed. A difference isn't necessarily a bug, but explain it or report it. Skip this for behaviour changes.
 - The script's `.uf2` outputs (repo root and `~/git/keyboards/qmk_userspace`) are build products; don't edit or commit them.
 - The ARM toolchain isn't on `PATH`; it's in `~/Library/Application Support/qmk/bin` (e.g. `arm-none-eabi-size` on `.build/handwired_arcboard_mk22_christrotter.elf` in the repo root).
-- A clean compile doesn't show that hardware behaviour works. Say what needs checking on the board, and whether both halves need flashing (see Split).
+- A clean compile doesn't show that hardware behaviour works. Say what needs checking on the board, and whether it can be tested by flashing only one half: if so, which one (e.g. the half with USB); if not, why both are needed (see Split).
 
 ## Where code goes
 

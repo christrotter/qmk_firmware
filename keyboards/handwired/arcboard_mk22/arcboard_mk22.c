@@ -142,7 +142,7 @@ bool is_mouse_record_kb(uint16_t keycode, keyrecord_t* record) {
         case DRAGSCROLL_MODE_TOGGLE:
             return true;
         default:
-            return false;
+            break;
     }
     return  is_mouse_record_user(keycode, record);
 }

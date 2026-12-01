@@ -11,7 +11,6 @@ A running tally of problems noticed while working on this board. Listing one isn
 
 | ID | Found | Type | Where | Issue | Confidence | Status |
 |---|---|---|---|---|---|---|
-| 2 | 2026-12-01 | bug | `arcboard_mk22.c`, `is_mouse_record_kb` | `default: return false` makes the final `is_mouse_record_user` call unreachable, so a keymap can't add mouse keycodes | confirmed | open |
 | 3 | 2026-12-01 | bug | `rgb_ledmaps.c`, `set_rgb_range` and `set_rgb_from_layer_stack` | hue 0 + sat 0 is treated as off, which also skips white, so white LEDs show the base effect and ignore their brightness setting (`PANEL_BRIGHTNESS` etc.) | confirmed | open |
 | 5 | 2026-12-01 | cleanup | `ui.c`, `keyboard_post_init_user` | sets the haptic mode, so haptic setup lives in the UI file and is lost if Quantum Painter is disabled | confirmed | open |
 | 6 | 2026-12-01 | cleanup | `ui.c`, `user_config_t` and `eeconfig_init_user` | the keymap's EEPROM block is owned by the UI file, so any other feature's saved settings would have to go through it | confirmed | open |
