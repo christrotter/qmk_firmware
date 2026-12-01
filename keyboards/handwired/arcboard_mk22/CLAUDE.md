@@ -73,6 +73,7 @@ Scan rate matters. Everything in the main loop, and every SPI write, blocks the 
 - No blocking waits after init. The existing exceptions are the matrix settle delay and the bootloader screen.
 - Display: redraw only what changed, in small pieces per frame. Whole-screen draws are for one-off screens only.
 - RGB: `rgb_matrix_indicators_user` runs every RGB frame, so keep per-LED work cheap.
+- Give every performance improvement, proposed or applied, an estimated change in master scans/s (e.g. `+250 scans`), worked out from the latest measured rate in `performance.md`. If it only helps in some states or only shortens stalls, say so (e.g. `+25 scans while APPSENSE pulses`, `~0 scans, latency only`). Put it in the `Est. scans` column when adding the item there.
 - Say whether a performance claim is measured or estimated. Measured means the on-screen `SCANS` label, which only the user can read.
 
 ## Split

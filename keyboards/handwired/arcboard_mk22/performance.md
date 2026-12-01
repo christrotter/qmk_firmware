@@ -39,20 +39,27 @@ The gap between the last two rows is **~195 µs/scan, about 68% of a connected m
 
 ## Suggestions and status
 
-| # | Change | Where | Est. gain | Actual gain | Status |
-|---|---|---|---|---|---|
-| 1 | settle delay only after columns with a key down | `arcboard_mk22.c` | ~180 µs/scan idle (~2× scan rate), both halves | +1200 |**applied** |
-| 2 | `OPT = 2` (`-O2`) | `rules.mk` (keyboard level) | speeds all compute parts; not the busy-waits | +100 | **applied** |
-| 3a | `FORCED_SYNC_THROTTLE_MS 500` | `config.h` | ~1% avg, removes a ~1 ms burst every 100 ms | +50 | **applied** |
-| 3b | matrix mirroring off (`sync_matrix_state` / `sync.matrix_state`) | `keyboard.json` | small | +30| **applied** |
-| 3c | `indicators` sync off | `keyboard.json` | small | n/a | open |
-| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | +500 | **reverted** to 1,200,000: slave-side instability, see `wont-do.md` |
-| 5a | `DISPLAY_SPI_DIVISOR` 4 → 2 (21 → 42 MHz) | `config.h` | halves every draw | +25 | **applied** |
-| 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | n/a | open |
-| 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | n/a | open |
-| 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | n/a | open |
-| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | n/a | open |
-| 7 | Flush only this half's LEDs (133, not 266) | override not yet found | ~0.9% (~33 scans/s at ~3,500); ~150 µs off the RGB flush stall | n/a | open |
+`Est. scans` is the estimated change in master scans/s; `Actual gain` is what was seen on the board. To convert a saving:
+
+- time per scan: `1,000,000 / (286 - µs saved) - 3,500`, so 1 µs is about +12 scans
+- share of loop time: about +35 scans per 1%
+
+Both start from the measured ~3,500 scans/s (286 µs). Estimates for items 1-5a were back-filled on 2026-12-01, after their actual gains were known; they're worked from the cost figures here, not fitted to the results. Item 1 uses the original ~300 µs model, the rest use 3,500. Gains aren't additive.
+
+| # | Change | Where | Est. gain | Est. scans | Actual gain | Status |
+|---|---|---|---|---|---|---|
+| 1 | settle delay only after columns with a key down | `arcboard_mk22.c` | ~180 µs/scan idle (~2× scan rate), both halves | +5,000 idle (see item 1) | +1200 |**applied** |
+| 2 | `OPT = 2` (`-O2`) | `rules.mk` (keyboard level) | speeds all compute parts; not the busy-waits | ~+60 (rough guess: 10% of ~50 µs compute) | +100 | **applied** |
+| 3a | `FORCED_SYNC_THROTTLE_MS 500` | `config.h` | ~1% avg, removes a ~1 ms burst every 100 ms | ~+30 | +50 | **applied** |
+| 3b | matrix mirroring off (`sync_matrix_state` / `sync.matrix_state`) | `keyboard.json` | small | ~+10 (rough guess) | +30 | **applied** |
+| 3c | `indicators` sync off | `keyboard.json` | small | ~+5 to +10 (rough guess) | n/a | open |
+| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | ~+340 | +500 | **reverted** to 1,200,000: slave-side instability, see `wont-do.md` |
+| 5a | `DISPLAY_SPI_DIVISOR` 4 → 2 (21 → 42 MHz) | `config.h` | halves every draw | ~+5 idle; ~+100 while APPSENSE pulses | +25 | **applied** |
+| 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | ~+25 while APPSENSE pulses, otherwise 0 | n/a | open |
+| 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | ~0 (latency only) | n/a | open |
+| 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | ~+1 while APPSENSE pulses, otherwise ~0 | n/a | open |
+| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | ~+10, at most +18 (issue 18: the call count is too high) | n/a | open |
+| 7 | Flush only this half's LEDs (133, not 266) | override not yet found | ~0.9%; ~150 µs off the RGB flush stall | ~+33 | n/a | open |
 
 
 
@@ -68,6 +75,7 @@ void matrix_output_unselect_delay(uint8_t line, bool key_pressed) {
 }
 ```
 
+- The ~300 µs model gives +5,000 scans, but the board gave +1,200, so that model was too low. Working back from ~3,500 and the recorded gains, the real starting point was probably ~2,100 scans/s (~476 µs), where 180 µs is ~+1,275. Inferred, not measured.
 - Saves ~180 µs/scan when idle, ~150 µs while one key is held.
 - Don't lower `MATRIX_IO_DELAY` globally instead: `keyboards/kinesis/kint41` found 5 µs caused ghost presses on long wires, and these looms are long.
 
@@ -117,7 +125,7 @@ Quantum Painter's SPI writes block the main loop, so draw time is scan time lost
 
 The cached path has to keep the hue 0 + sat 0 skip: see issue 3 in `wont-do.md`.
 
-Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work. The only animation is the fin fades, so it would barely be visible, but it is a small visual change.
+Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work (~+40 scans, estimated from ~300 µs flush + ~80 µs indicators per frame; less if item 7 is done). The only animation is the fin fades, so it would barely be visible, but it is a small visual change.
 
 ### 7. WS2812 flush length (open)
 
@@ -129,12 +137,14 @@ Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work. The 
 
 ## Checked, not worth changing
 
-- **Trackball read:** `pmw33xx_read_burst` costs ~60 µs every `POINTING_DEVICE_TASK_THROTTLE_MS` (10 ms), about 0.6%.
-- **Encoder filter:** `encoder_driver_task` reads 6 pins plus a timer per encoder each scan. Cheap.
-- **Periodic split RPCs:** piezo poll (250 ms), kb_config (500 ms) and UI sync (250 ms) add up to ~10 RPCs/s, ~0.25% total. Merging them isn't worth the complexity.
-- **Console / raw HID prints:** these are on layer change only. Console output is buffered, and `usb_endpoint_in_send` short-circuits endpoints that have already timed out (no listener), so there are no repeated stalls.
-- **Audio (`dac_basic`):** the DAC/GPT timers stop when nothing is playing.
-- **Backlight pin:** `housekeeping_task_user` writes it every loop. Trivial.
+The scans figure is the estimated ceiling: what removing the cost entirely would gain.
+
+- **Trackball read:** `pmw33xx_read_burst` costs ~60 µs every `POINTING_DEVICE_TASK_THROTTLE_MS` (10 ms), about 0.6%. ~+20 scans.
+- **Encoder filter:** `encoder_driver_task` reads 6 pins plus a timer per encoder each scan. Cheap. ~+25 scans at most (rough guess: 2 µs).
+- **Periodic split RPCs:** piezo poll (250 ms), kb_config (500 ms) and UI sync (250 ms) add up to ~10 RPCs/s, ~0.25% total. Merging them isn't worth the complexity. ~+9 scans.
+- **Console / raw HID prints:** these are on layer change only. Console output is buffered, and `usb_endpoint_in_send` short-circuits endpoints that have already timed out (no listener), so there are no repeated stalls. ~0 scans.
+- **Audio (`dac_basic`):** the DAC/GPT timers stop when nothing is playing. 0 scans when silent.
+- **Backlight pin:** `housekeeping_task_user` writes it every loop. Trivial. ~+1 scan.
 
 ## Found along the way (not performance)
 
