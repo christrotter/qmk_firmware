@@ -126,4 +126,4 @@ Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work. The 
 ## Found along the way (not performance)
 
 - **The panel's white LEDs are never set.** `HSV_WHITE` is `0, 0, 255`, and both `set_rgb_range` and `set_rgb_from_layer_stack` treat h = 0, s = 0 as "off" and skip it. So the wing panel's non-logo LEDs, and any white ledmap entries, show the base `SOLID_COLOR` effect and ignore `PANEL_BRIGHTNESS`.
-- **The trackball SPI clock is out of spec.** `PMW33XX_SPI_DIVISOR 16` puts it at 84 MHz / 16 = 5.25 MHz; the PMW3360's datasheet maximum is 2 MHz (QMK's default `PMW33XX_CLOCK_SPEED`). It works today, but it's the first suspect if the shared SPI bus (display + sensor) gets flaky.
+- **The trackball SPI clock is out of spec.** `PMW33XX_SPI_DIVISOR 16` puts it at 84 MHz / 16 = 5.25 MHz; the PMW3360's datasheet maximum is 2 MHz (QMK's default `PMW33XX_CLOCK_SPEED`). It works today, but it's the first suspect if the shared SPI bus (display + sensor) gets flaky. Lowering it to 64 stopped the trackball working; see `wont-do.md`.

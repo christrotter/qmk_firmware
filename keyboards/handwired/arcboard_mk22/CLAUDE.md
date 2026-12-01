@@ -9,6 +9,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - `readme.md`: how each subsystem works and why. Search it for the subsystem you're about to change. "Old notes" onward is historical.
 - `performance.md`: scan-rate analysis, what's been tried, and open suggestions. Read it before performance work. Its settings can lag the code; `config.h` wins.
 - `issues.md`: running tally of known issues. Its header explains the format.
+- `wont-do.md`: changes we've decided against, and why. Read it before proposing or starting a fix or tuning change. Its header explains the format.
 - `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.
 - `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
 
@@ -46,6 +47,22 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - `ui.c`, `piezo.c`, `encoders.c` and `pointing.c` are `#include`d by `keymap.c`, so they share one translation unit: don't add them to `SRC`, and keep names unique across them. `hid_functionality.c` and `rgb_ledmaps.c` are compiled separately through `rules.mk`.
 - Before defining a `_user` or `_kb` hook, grep for it. Each can exist only once, and they're spread across files (e.g. `keyboard_post_init_user` and `housekeeping_task_user` are in `ui.c`, `keyboard_pre_init_user` is in `piezo.c`).
 - Keep diffs to what was asked. No drive-by refactors or reformatting; log other problems in `issues.md` and mention them instead of fixing them. Don't work through that list unless asked. If the requested change fixes an entry, mark it fixed.
+
+## Fixing issues
+
+Before changing code for an issue, tell the user:
+
+- **Hypothesis:** what is wrong, the mechanism, and what symptom it causes on this board. If there's no observed symptom, say so: being out of spec or unlike QMK's default isn't a symptom.
+- **Data:** what supports it (code, datasheet, schematic, a measurement, something the user saw) and where it came from. Mark anything inferred or not rechecked. An `issues.md` entry is a lead, not evidence.
+- **Why it's like this now:** check `git log -S`, `../arcboard_mk20` and the docs for why the current value or code was chosen. If nothing explains it, say that.
+- **Test:** what to check on the board, and what result would show the hypothesis is wrong.
+
+If the change affects hardware behaviour (SPI, I2C, serial, clocks, pins, timing, power) and there's no symptom or the data is thin, stop there and ask before editing. For simple cleanup and docs issues, a sentence or two is enough.
+
+- Change one thing at a time, so a board test has one explanation.
+- Don't mark a hardware or behaviour issue `fixed` until the user confirms it on the board. A clean compile isn't confirmation.
+- If a change fails on the board, undo it and report what was observed separately from what's guessed. Don't try another value without a new hypothesis.
+- When a change is rejected, with the user's agreement add it to `wont-do.md` and mark its issue `wontfix`. Reopen one only if its "look again if" condition is met or the user asks.
 
 ## Performance
 
