@@ -5,7 +5,7 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - Add an entry when a change is tried and rejected, or ruled out for a reason that isn't obvious from the code.
 - Include what it was, why it looked worth doing, what happened, the reasoning, and what would justify another look.
 - Keep what was observed separate from what's guessed.
-- If it came from `issues.md`, use that ID and mark the issue `wontfix` there.
+- If it came from `issues.md`, put that ID in the heading here, then delete the issue's row there.
 
 ## Lower the trackball SPI clock to within spec (issue 4)
 
