@@ -52,6 +52,7 @@ The gap between the last two rows is **~195 µs/scan, about 68% of a connected m
 | 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | n/a | open |
 | 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | n/a | open |
 | 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | n/a | open |
+| 7 | Flush only this half's LEDs (133, not 266) | override not yet found | ~0.9% (~33 scans/s at ~3,500); ~150 µs off the RGB flush stall | n/a | open |
 
 
 
@@ -114,9 +115,17 @@ Quantum Painter's SPI writes block the main loop, so draw time is scan time lost
 - 29 key/thumb + 8 dpad LEDs walk the layer stack (`layer_stack_color`) every frame, but only change when `layer_state` does: cache their `rgb_t`s and rebuild on layer change.
 - The fins must stay per-frame (oneshot / auto-mouse fades).
 
-See the HSV_WHITE note below before changing this: the cached path has to keep, or deliberately fix, the current skip behaviour.
+The cached path has to keep the hue 0 + sat 0 skip: see issue 3 in `wont-do.md`.
 
 Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work. The only animation is the fin fades, so it would barely be visible, but it is a small visual change.
+
+### 7. WS2812 flush length (open)
+
+`WS2812_LED_COUNT` is 266 (`RGB_MATRIX_LED_COUNT`, both halves), but each half only drives its own 133. `ws2812_flush` has no dirty check, so every RGB frame it encodes all 266 LEDs (~6,400 halfword writes) in one blocking burst.
+
+- Estimated, not measured: ~300 µs per flush, so 133 would save ~150 µs per 16 ms frame (~0.9%, ~33 scans/s at ~3,500). The bigger gain is halving that stall.
+- The buffer sizes and the circular DMA length also come from that count, so RAM use and the time per chain refresh should halve too.
+- Not checked: how to do it from this folder. `drivers/led/ws2812.h` is core and defines the count without a guard; a custom driver here is one possibility.
 
 ## Checked, not worth changing
 
@@ -129,5 +138,5 @@ Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work. The 
 
 ## Found along the way (not performance)
 
-- **The panel's white LEDs are never set.** `HSV_WHITE` is `0, 0, 255`, and both `set_rgb_range` and `set_rgb_from_layer_stack` treat h = 0, s = 0 as "off" and skip it. So the wing panel's non-logo LEDs, and any white ledmap entries, show the base `SOLID_COLOR` effect and ignore `PANEL_BRIGHTNESS`.
+- **The panel's white LEDs are never set.** `HSV_WHITE` is `0, 0, 255`, and both `set_rgb_range` and `set_rgb_from_layer_stack` treat h = 0, s = 0 as "off" and skip it. So the wing panel's non-logo LEDs, and any white ledmap entries, show the base `SOLID_COLOR` effect and ignore `PANEL_BRIGHTNESS`. Accepted; see issue 3 in `wont-do.md`.
 - **The trackball SPI clock is out of spec.** `PMW33XX_SPI_DIVISOR 16` puts it at 84 MHz / 16 = 5.25 MHz; the PMW3360's datasheet maximum is 2 MHz (QMK's default `PMW33XX_CLOCK_SPEED`). It works today, but it's the first suspect if the shared SPI bus (display + sensor) gets flaky. Lowering it to 64 stopped the trackball working; see `wont-do.md`.

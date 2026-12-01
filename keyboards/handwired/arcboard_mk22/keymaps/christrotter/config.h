@@ -97,5 +97,5 @@
     #define RIGHT_ENC1_COLOUR HSV_CYAN
     #define RIGHT_ENC2_COLOUR HSV_GREEN
     #define LOGO_BRIGHTNESS 50
-    #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo
+    #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
 #endif

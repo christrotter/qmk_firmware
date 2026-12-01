@@ -37,3 +37,12 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - **Cause:** unknown. Baud error is unlikely, as 2 Mbaud divides exactly from the 84 MHz clock. A guess that fits: corrupted bytes being accepted. Master-to-slave syncs such as `PUT_MODS` carry no payload checksum, and the slave applies the mods it receives, which is what the shift/cmd indicators show. Confirmed in the code: parity is enabled, but ChibiOS's serial interrupt handler only flags an error and still queues the byte, and QMK's `serial_usart.c` never reads those flags. Not confirmed: that bytes were actually corrupted.
 - **Not tried:** 1.5 Mbaud (estimated at about +200 scans/s, ~18 µs per scan), or looking at the signal.
 - **Look again if:** the cable or link hardware changes, the cause is found, or someone can put a scope or logic analyser on the link. Flash both halves, and treat any flicker, stray command, no-link panel or slave reset as a fail. A short clean session isn't enough.
+
+## Draw white LEDs instead of skipping them (issue 3)
+
+- **Change:** stop `set_rgb_range` and `set_rgb_from_layer_stack` skipping hue 0 + sat 0, so white is drawn at its own brightness. Never applied.
+- **Why it looked worth doing:** the skip is meant for black/off but also catches `HSV_WHITE`, so the 40 white panel LEDs show the base effect and ignore `PANEL_BRIGHTNESS`. An explicit white or black in a ledmap or range does the same.
+- **Why we won't:** the user is fine with the panel following the base effect. The skip is also what lets `___t___` LEDs show it: `layer_stack_color` returns `{0, 0, 0}` when every layer is transparent, so simply removing the check would turn those LEDs black.
+- **Performance (estimated, not measured):** the skip saves ~20 µs per RGB frame (~4 of ~3,500 master scans/s), so it isn't the main reason. The base effect has already written those LEDs, and the flush re-encodes every LED regardless.
+- **Not tried:** the change itself.
+- **Look again if:** the panel's brightness should be independent of the base effect, or a ledmap needs an explicit white or black. Keep transparent LEDs falling through.

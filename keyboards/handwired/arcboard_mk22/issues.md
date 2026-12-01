@@ -11,7 +11,6 @@ A running tally of problems noticed while working on this board. Listing one isn
 
 | ID | Found | Type | Where | Issue | Confidence | Status |
 |---|---|---|---|---|---|---|
-| 3 | 2026-12-01 | bug | `rgb_ledmaps.c`, `set_rgb_range` and `set_rgb_from_layer_stack` | hue 0 + sat 0 is treated as off, which also skips white, so white LEDs show the base effect and ignore their brightness setting (`PANEL_BRIGHTNESS` etc.) | confirmed | open |
 | 5 | 2026-12-01 | cleanup | `ui.c`, `keyboard_post_init_user` | sets the haptic mode, so haptic setup lives in the UI file and is lost if Quantum Painter is disabled | confirmed | open |
 | 6 | 2026-12-01 | cleanup | `ui.c`, `user_config_t` and `eeconfig_init_user` | the keymap's EEPROM block is owned by the UI file, so any other feature's saved settings would have to go through it | confirmed | open |
 | 7 | 2026-12-01 | cleanup | `hid_functionality.c` | layer switching, AppSense state and raw HID transport share a file (a comment there already suggests splitting it) | confirmed | open |
@@ -22,3 +21,4 @@ A running tally of problems noticed while working on this board. Listing one isn
 | 15 | 2026-12-01 | docs | `readme.md`, ledmaps section | refers to `get_color_from_layer_stack`; the function is `layer_stack_color` | confirmed | open |
 | 16 | 2026-12-01 | docs | `readme.md`, display section | says a full-screen fill is ~50 ms; `performance.md` estimates ~25 ms since `DISPLAY_SPI_DIVISOR` became 2 | reported (`performance.md`) | open |
 | 17 | 2026-12-01 | docs | `performance.md`, split polling row | says ~80 µs from 2 round-trips per scan; `pointing_handlers_master` adds a third (trackball checksum), since `POINTING_DEVICE_COMBINED` is set and `POINTING_DEVICE_TASK_THROTTLE_MS` doesn't throttle that poll | confirmed (round-trip count, from the code) | open |
+| 18 | 2026-12-01 | docs | `performance.md`, item 6 | says ~130 `hsv_to_rgb` calls per frame, 60 of them for the panel; the 40 white panel LEDs and every uncoloured key/dpad LED return before converting, so the panel makes 20 and the total is well under 130 | confirmed (from the code) | open |
