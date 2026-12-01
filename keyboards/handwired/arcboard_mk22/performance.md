@@ -10,7 +10,7 @@ Figures are estimates from reading the code, not measurements. The `SCANS` label
   - the matrix settle delay after every column
   - the master polling the slave over the split link
 - The display and RGB code mostly cause short stalls (scan gaps) rather than lowering the average.
-- Ranked suggestions are below, with status. Items 1-4 and the display SPI divisor have been applied.
+- Ranked suggestions are below, with status. Items 1-3b and the display SPI divisor are applied. Item 4 (2 Mbaud) was applied, then reverted.
 
 ## Where a master scan went (before changes)
 
@@ -32,6 +32,10 @@ Fill in from the `SCANS` label.
 |---|---|---|---|
 | before (1.2 Mbaud, 30 µs delay on every column, `-Os`) | | | |
 | after items 1-4 + SPI divisor 2 | | | |
+| 2026-12-01, slave connected (tree has 1.2 Mbaud) | ~3,500 | | ~286 µs/scan |
+| 2026-12-01, slave unplugged 10 s (tree has 1.2 Mbaud) | ~11,000 | n/a | ~91 µs/scan, steady |
+
+The gap between the last two rows is **~195 µs/scan, about 68% of a connected master scan** (calculated from the two `SCANS` readings). It's the total saved with no slave, so treat it as an upper bound on the split link's cost: the no-connection panel also replaces the normal panel's drawing while unplugged, and that part isn't separated out. Both readings are from one session, and the flashed baud wasn't checked.
 
 ## Suggestions and status
 
@@ -42,7 +46,7 @@ Fill in from the `SCANS` label.
 | 3a | `FORCED_SYNC_THROTTLE_MS 500` | `config.h` | ~1% avg, removes a ~1 ms burst every 100 ms | +50 | **applied** |
 | 3b | matrix mirroring off (`sync_matrix_state` / `sync.matrix_state`) | `keyboard.json` | small | +30| **applied** |
 | 3c | `indicators` sync off | `keyboard.json` | small | n/a | open |
-| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | +500 | **applied** (2,000,000) |
+| 4 | `SERIAL_USART_SPEED` 1.2M → 2M | `config.h` | ~25 µs/scan | +500 | **reverted** to 1,200,000: slave-side instability, see `wont-do.md` |
 | 5a | `DISPLAY_SPI_DIVISOR` 4 → 2 (21 → 42 MHz) | `config.h` | halves every draw | +25 | **applied** |
 | 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | n/a | open |
 | 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | n/a | open |
@@ -78,11 +82,11 @@ void matrix_output_unselect_delay(uint8_t line, bool key_pressed) {
 - **3b, matrix mirroring (applied).** The master sent its matrix to the slave on every master-side key change. Only reactive RGB effects use it, and only `SOLID_COLOR` is compiled in.
 - **3c, indicators (open).** `split.transport.sync.indicators` syncs host LED state (caps lock etc.), and nothing in the keymap reads it. Set it to `false` in `keyboard.json`.
 
-### 4. Faster split link (applied at 2,000,000)
+### 4. Faster split link (reverted to 1,200,000)
 
 - USART1 runs off the 84 MHz APB2 clock. 2,000,000 (BRR 42) and 2,625,000 (BRR 32) are both exact divisors; the max with 16× oversampling is 5,250,000.
 - At 2 Mbaud a byte takes 6 µs instead of 10 µs. This also speeds the three periodic RPCs (piezo poll, kb_config, UI sync).
-- If the cable is marginal, it shows up as the no-link panel or watchdog resets. Fall back to 1,200,000 if so.
+- 2 Mbaud was tried and gained about +500 scans/s, but caused slave-side instability: flickering RGB, shift/cmd indicators flickering on, and random commands firing. See `wont-do.md` before raising the speed.
 
 ### 5. Display
 

@@ -16,3 +16,24 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - **Cause:** unknown. A slower, in-spec clock shouldn't stop the sensor, and a one-off bad sensor init hasn't been ruled out.
 - **Not tried:** 32, 64 on the other half, a repeat after a full power-cycle, or looking at the SPI signals.
 - **Look again if:** the shared SPI bus (display + sensor) gets flaky, or someone can put a logic analyser on it. Test on the board before keeping any change.
+
+## Guard and throttle the kb_config RPC (issue 1)
+
+- **Change:** in `housekeeping_task_kb`, add an `is_transport_connected()` check and update `last_sync` on every attempt, like `ui_sync_task`. Never applied.
+- **Why it looked worth doing:** `last_sync` only updates on success, so with the other half missing it looked like every loop would block on a failed RPC.
+- **What happened (2026-12-01):** with the unmodified code, the slave was unplugged for 10 s. The master's `SCANS` jumped to ~11,000 and stayed there. A 20 ms timeout on every loop would cap it at ~50. The first ~2 s after unplugging weren't measured.
+- **Why we won't:** `transaction_rpc_exec` already returns false when the link is down, so the extra check is redundant and the retries cost almost nothing.
+- **Estimated from the code, not measured:** the link only counts as down after 10 failed scans (~2 s of core's own retries), and this RPC adds at most ~180 ms to that. Updating `last_sync` on failure could also leave the slave's `kb_config` stale for up to 500 ms more after a reconnect.
+- **Not tried:** the proposed change itself, or a flaky link. Core and the RPC share the same handshake, and no case was found where only the RPC keeps failing.
+- **Look again if:** `SCANS` collapses with the slave missing, QMK's check in `transaction_rpc_exec` changes, or an RPC is found failing while the link is up.
+
+## Raise the split serial speed to 2 Mbaud (`performance.md` item 4)
+
+- **Change:** `SERIAL_USART_SPEED` 1200000 → 2000000 in `config.h`. Applied, then reverted in `5f342ae6c4` (2026-12-01).
+- **Why it looked worth doing:** about +500 scans/s. The master makes three serial round-trips per scan, so wire time is a large part of each scan.
+- **What happened:** slave-side instability, most visible as RGB lights flickering and random commands firing (the shift/cmd indicators would flicker on).
+- **Reported, not rechecked:** another user found 1.5 Mbaud was the highest they could use without issues. Their hardware isn't recorded here.
+- **Why we won't:** random commands and flickering aren't worth the scan rate.
+- **Cause:** unknown. Baud error is unlikely, as 2 Mbaud divides exactly from the 84 MHz clock. A guess that fits: corrupted bytes being accepted. Master-to-slave syncs such as `PUT_MODS` carry no payload checksum, and the slave applies the mods it receives, which is what the shift/cmd indicators show. Confirmed in the code: parity is enabled, but ChibiOS's serial interrupt handler only flags an error and still queues the byte, and QMK's `serial_usart.c` never reads those flags. Not confirmed: that bytes were actually corrupted.
+- **Not tried:** 1.5 Mbaud (estimated at about +200 scans/s, ~18 µs per scan), or looking at the signal.
+- **Look again if:** the cable or link hardware changes, the cause is found, or someone can put a scope or logic analyser on the link. Flash both halves, and treat any flicker, stray command, no-link panel or slave reset as a fail. A short clean session isn't enough.

@@ -53,7 +53,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 Before changing code for an issue, tell the user:
 
 - **Hypothesis:** what is wrong, the mechanism, and what symptom it causes on this board. If there's no observed symptom, say so: being out of spec or unlike QMK's default isn't a symptom.
-- **Data:** what supports it (code, datasheet, schematic, a measurement, something the user saw) and where it came from. Mark anything inferred or not rechecked. An `issues.md` entry is a lead, not evidence.
+- **Data:** what supports it (code, datasheet, schematic, a measurement, something the user saw) and where it came from. Mark anything inferred or not rechecked. An `issues.md` entry is a lead, not evidence. For a claim that something is missing (a check, guard, throttle or init), read the functions it calls, down into QMK core, before believing it. Differing from similar code in this folder isn't evidence: the other copy may be redundant.
 - **Why it's like this now:** check `git log -S`, `../arcboard_mk20` and the docs for why the current value or code was chosen. If nothing explains it, say that.
 - **Test:** what to check on the board, and what result would show the hypothesis is wrong.
 
@@ -80,6 +80,7 @@ Scan rate matters. Everything in the main loop, and every SPI write, blocks the 
 - `process_record_*` and host/HID state exist only on the master. To show or use that state on the slave, sync it with an RPC.
 - New RPCs go in `SPLIT_TRANSACTION_IDS_KB` or `SPLIT_TRANSACTION_IDS_USER`. Prefer adding a field to an existing sync struct. Payloads must fit the RPC buffer.
 - Sync on change plus a slow periodic resend, not every scan.
+- `transaction_rpc_exec`/`_send` already return false without touching serial when the link is down, so RPC callers don't need their own `is_transport_connected()` check. The link only counts as down after 10 consecutive failed scans (~2 s, estimated). Until then, a failed RPC blocks for at least one 20 ms timeout.
 - RPC handlers on the slave run on the serial thread, mid-transaction: copy the data and return. No drawing, EEPROM writes or waiting in them.
 - Changing a synced struct, an RPC ID or the serial settings means flashing both halves.
 
