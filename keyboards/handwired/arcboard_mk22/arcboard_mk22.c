@@ -1,3 +1,6 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "arcboard_mk22.h"
 #include <string.h>
 

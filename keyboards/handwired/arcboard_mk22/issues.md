@@ -22,7 +22,7 @@ A running tally of problems noticed while working on this board. Listing one isn
 | 9 | 2026-12-01 | cleanup | `arcboard_mk22.c`, `ENCODER_FILTER_MS` | default is defined in the `.c` file rather than `config.h` | confirmed | open |
 | 10 | 2026-12-01 | cleanup | `hid_functionality.c`, `raw_hid_receive` | product ID `0xF002` is hardcoded, while the send functions use `PRODUCT_ID` | confirmed | open |
 | 11 | 2026-12-01 | cleanup | `arcboard_mk22.h` | `keyboard_post_init_transport_sync`, `housekeeping_task_transport_sync`, `matrix_init_sub_kb` and `matrix_scan_sub_kb` are declared but not defined in this folder | confirmed | open |
-| 12 | 2026-12-01 | cleanup | several `.c`/`.h` files | missing license headers, so `qmk lint` fails on every build | confirmed | open |
+| 12 | 2026-12-01 | cleanup | several `.c`/`.h` files | missing license headers, so `qmk lint` fails on every build | confirmed | fixed 2026-12-01 |
 | 13 | 2026-12-01 | docs | `performance.md` | says `SERIAL_USART_SPEED` is applied at 2,000,000; the working tree has 1,200,000 (uncommitted) | confirmed | open |
 | 14 | 2026-12-01 | docs | `readme.md`, display section | lists wpm graph and blank panel modes; `ui_panel_mode` only has sparkle and bongocat | confirmed | open |
 | 15 | 2026-12-01 | docs | `readme.md`, ledmaps section | refers to `get_color_from_layer_stack`; the function is `layer_stack_color` | confirmed | open |

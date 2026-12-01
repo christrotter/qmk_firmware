@@ -1,4 +1,4 @@
-// Copyright 2023 Chris Trotter (@christrotter)
+// Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include QMK_KEYBOARD_H
