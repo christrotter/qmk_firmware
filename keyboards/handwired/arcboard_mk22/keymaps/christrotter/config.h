@@ -74,6 +74,9 @@
     #define UI_INVERT_COLOURS 0                 // 1 swaps the two
     #define UI_NO_LINK_FLASH_MS 750             // slave no-connection panel: question mark blink period
     #define UI_NO_LINK_TIMEOUT_MS 2000          // silence from the other half this long shows that panel
+    // ms without a heartbeat before appsense counts as off. qmk-hid-host sends one every 1s, so this allows for one getting lost
+    #define UI_HEARTBEAT_TIMEOUT 2500
+    #define UI_APPSENSE_PULSE_TIMEOUT_MS 5000   // appsense cell pulses orange this long after losing qmk-hid-host, then stays red
     #define UI_PANEL_DEFAULT UI_PANEL_SPARKLE   // middle panel at boot: UI_PANEL_SPARKLE or _BONGOCAT; UI_MODE cycles it
     // sparkle colours: UI_SPARKLE_RAINBOW (drifts round the hue wheel), _BLUE_PURPLE_RED, _RED_GREEN_BLUE,
     // _RED_WHITE_BLUE, _REDS, _BLUES or _GREENS. UI_PALETTE cycles them and saves the choice to eeprom, so this

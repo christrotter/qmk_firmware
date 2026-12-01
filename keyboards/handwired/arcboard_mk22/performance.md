@@ -105,7 +105,7 @@ Quantum Painter's SPI writes block the main loop, so draw time is scan time lost
   - An APPSENSE pulse step drops from ~7 ms to ~3.5 ms.
   - A full-screen fill drops from ~50 ms to ~25 ms. `readme.md` still says ~50 ms.
   - Watch for corrupted pixels; if they appear, go back to 4.
-- **5b, APPSENSE pulse (open).** While qmk-hid-host isn't sending heartbeats, `labels_task` redraws the 150×44 APPSENSE cell about 8 times/s through `filled_cell`.
+- **5b, APPSENSE pulse (open).** For the first `UI_APPSENSE_PULSE_TIMEOUT_MS` (5 s) without qmk-hid-host's heartbeat (after that the cell is solid red and costs nothing), `labels_task` (on the master only; the slave leaves the cell blank) redraws the 150×44 APPSENSE cell about 8 times/s through `filled_cell`.
   - `filled_cell` fills the whole cell, then draws "APPSENSE" over it with an opaque background, so the text box (~2.3k px) is sent twice.
   - Before 5a that was ~5% of loop time and a ~7 ms scan gap per step.
   - Fix: fill only the bands above, below, left and right of the text box (`qp_textwidth()` + `font->line_height`), then draw the text. Same look, ~25% less data.

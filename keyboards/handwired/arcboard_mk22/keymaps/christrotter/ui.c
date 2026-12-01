@@ -1,9 +1,10 @@
 // Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// included from keymap.c. both halves draw the same screens; the state only the master knows (appsense, mouse lock,
-// panel mode, config screen, entering the bootloader) is sent to the slave over split rpc. spi writes block the matrix
-// scan, so apart from the one-off full-screen draws, only what has changed gets redrawn.
+// included from keymap.c. both halves draw the same screens, except that only the master has the appsense cell; the
+// state only the master knows (appsense, mouse lock, panel mode, config screen, entering the bootloader) is sent to the
+// slave over split rpc. spi writes block the matrix scan, so apart from the one-off full-screen draws, only what has
+// changed gets redrawn.
 
 #include <string.h>
 #include <qp.h>
@@ -81,14 +82,21 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
 #ifndef UI_APPSENSE_PULSE_MS
 #    define UI_APPSENSE_PULSE_MS 750 // appsense cell with no connection: one full pulse (there and back) takes this long
 #endif
-#define APPSENSE_PULSE_LEVELS 4 // red, dark red, dark grey, black
+#ifndef UI_HEARTBEAT_TIMEOUT
+#    define UI_HEARTBEAT_TIMEOUT 2500 // ms without a heartbeat before appsense counts as off; qmk-hid-host sends one every 1s
+#endif
+#ifndef UI_APPSENSE_PULSE_TIMEOUT_MS
+#    define UI_APPSENSE_PULSE_TIMEOUT_MS 5000 // appsense cell pulses orange this long after losing the connection, then stays red
+#endif
+#define APPSENSE_PULSE_LEVELS 4 // orange, dark orange, dark grey, black
 #define APPSENSE_CONNECTED APPSENSE_PULSE_LEVELS
+#define APPSENSE_DISCONNECTED (APPSENSE_PULSE_LEVELS + 1)
 #ifndef UI_APPSENSE_CONNECTED_COLOUR
 #    define UI_APPSENSE_CONNECTED_COLOUR 92, 255, 200 // between pure HSV_GREEN (looks yellowish on this panel) and 100, 255, 150 (looks grey-green)
 #endif
 
 static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
-    {HSV_RED}, {0, 255, 128}, {0, 0, 64}, {HSV_BLACK},
+    {HSV_ORANGE}, {21, 255, 128}, {0, 0, 64}, {HSV_BLACK},
 };
 
 #ifndef UI_NO_LINK_FLASH_MS
@@ -100,7 +108,6 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 
 #define UI_FRAME_MS 33              // ~30fps; nothing is drawn unless it changed
 #define UI_SYNC_MS 250              // master resends its state this often, even if unchanged
-#define UI_HEARTBEAT_TIMEOUT 10000  // appsense counts as off after this long without a heartbeat
 #define UI_FLASH_SCREEN_MS 1000     // the usb half goes dark once it resets into the bootloader, so it holds the flashing screen this long first
 
 #define SPARKLE_CELL 8         // the panel is a grid of cells this size
@@ -461,17 +468,40 @@ static void labels_task(void) {
         snprintf(buf, sizeof(buf), "%5lu", scans);
         text_centred(0, ROW_C_Y, SCANS_W, ROW_C_H, buf, 0, UI_FG, UI_BG);
     }
-    // connected: solid green. otherwise pulse red -> dark red -> dark grey -> black and back, redrawing only when
-    // the step changes
+    // the appsense cell is master only; on the slave it stays as blank as draw_normal_frame left it
+    if (!is_keyboard_master()) {
+        return;
+    }
+    // connected: solid green. otherwise pulse orange -> dark orange -> dark grey -> black and back for a while,
+    // redrawing only when the step changes, then settle on solid red until it reconnects
+    static enum { APPSENSE_ON, APPSENSE_PULSING, APPSENSE_OFF } appsense = APPSENSE_ON;
+    static uint32_t pulse_start;
+
     uint8_t appsense_fill = APPSENSE_CONNECTED;
-    if (!ui_state.heartbeat) {
-        const uint8_t step = (timer_read32() % UI_APPSENSE_PULSE_MS) * (2 * APPSENSE_PULSE_LEVELS - 2) / UI_APPSENSE_PULSE_MS;
-        appsense_fill      = step < APPSENSE_PULSE_LEVELS ? step : (2 * APPSENSE_PULSE_LEVELS - 2) - step;
+    if (ui_state.heartbeat) {
+        appsense = APPSENSE_ON;
+    } else if (appsense == APPSENSE_OFF) {
+        appsense_fill = APPSENSE_DISCONNECTED;
+    } else {
+        const uint32_t now = timer_read32();
+        if (appsense == APPSENSE_ON) {
+            appsense    = APPSENSE_PULSING;
+            pulse_start = now;
+        }
+        if (now - pulse_start >= UI_APPSENSE_PULSE_TIMEOUT_MS) {
+            appsense      = APPSENSE_OFF;
+            appsense_fill = APPSENSE_DISCONNECTED;
+        } else {
+            const uint8_t step = (now % UI_APPSENSE_PULSE_MS) * (2 * APPSENSE_PULSE_LEVELS - 2) / UI_APPSENSE_PULSE_MS;
+            appsense_fill      = step < APPSENSE_PULSE_LEVELS ? step : (2 * APPSENSE_PULSE_LEVELS - 2) - step;
+        }
     }
     if (drawn.appsense_fill != appsense_fill) {
         drawn.appsense_fill = appsense_fill;
         if (appsense_fill == APPSENSE_CONNECTED) {
             filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, UI_APPSENSE_CONNECTED_COLOUR);
+        } else if (appsense_fill == APPSENSE_DISCONNECTED) {
+            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, HSV_RED);
         } else {
             const uint8_t *c = appsense_pulse[appsense_fill];
             filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, c[0], c[1], c[2]);
