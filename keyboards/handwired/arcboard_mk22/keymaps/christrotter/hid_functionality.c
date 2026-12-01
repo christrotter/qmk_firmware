@@ -53,7 +53,7 @@ void turn_appsense_layer_off(void) {
         const hid_msg_t *msg = (hid_msg_t *)data;
         uint16_t incoming_pid = __builtin_bswap16(msg->source_id);
 
-        if (incoming_pid == 0xF002) {
+        if (incoming_pid == PRODUCT_ID) {
             xprintf("Raw-hid: we sent this, dropping rebroadcast packet. \n");
             return;
         }

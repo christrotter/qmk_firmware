@@ -20,7 +20,7 @@ A running tally of problems noticed while working on this board. Listing one isn
 | 7 | 2026-12-01 | cleanup | `hid_functionality.c` | layer switching, AppSense state and raw HID transport share a file (a comment there already suggests splitting it) | confirmed | open |
 | 8 | 2026-12-01 | cleanup | `arcboard_mk22.c`, `keymap.c` | tunables hardcoded outside `config.h`: 500 ms kb sync, 30 µs settle delay, alt-tab timeouts (1000 and 50 ms) | confirmed | open |
 | 9 | 2026-12-01 | cleanup | `arcboard_mk22.c`, `ENCODER_FILTER_MS` | default is defined in the `.c` file rather than `config.h` | confirmed | open |
-| 10 | 2026-12-01 | cleanup | `hid_functionality.c`, `raw_hid_receive` | product ID `0xF002` is hardcoded, while the send functions use `PRODUCT_ID` | confirmed | open |
+| 10 | 2026-12-01 | cleanup | `hid_functionality.c`, `raw_hid_receive` | product ID `0xF002` was hardcoded (mk19's; this board is `0xF022`), while the send functions use `PRODUCT_ID`, so the rebroadcast filter never matched | confirmed | fixed 2026-12-01 |
 | 11 | 2026-12-01 | cleanup | `arcboard_mk22.h` | `keyboard_post_init_transport_sync`, `housekeeping_task_transport_sync`, `matrix_init_sub_kb` and `matrix_scan_sub_kb` are declared but not defined in this folder | confirmed | open |
 | 12 | 2026-12-01 | cleanup | several `.c`/`.h` files | missing license headers, so `qmk lint` fails on every build | confirmed | fixed 2026-12-01 |
 | 13 | 2026-12-01 | docs | `performance.md` | says `SERIAL_USART_SPEED` is applied at 2,000,000; the working tree has 1,200,000 (uncommitted) | confirmed | open |
