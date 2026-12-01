@@ -42,7 +42,7 @@
 #define SERIAL_USART_FULL_DUPLEX
 // note that F405's USART1 is not pin swap capable
 #ifndef SERIAL_USART_SPEED
-#    define SERIAL_USART_SPEED 2000000
+#    define SERIAL_USART_SPEED 1200000
 #endif // SERIAL_USART_SPEED
 
 #define FORCED_SYNC_THROTTLE_MS 500
