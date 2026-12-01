@@ -1,0 +1,80 @@
+# arcboard_mk22
+
+QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloader), with a trackball, encoders, ST7789 display, WS2812 LEDs, piezo and haptics on each half.
+
+## Where things are
+
+- This folder is the working directory. The QMK repo root is `/Users/christrotter/git/qmk_firmware` (`../../..`). Read QMK core there (`quantum/`, `drivers/`, `platforms/chibios/`, `docs/`) instead of relying on memory or the web.
+- **Never edit anything outside this keyboard folder.** The repo is a fork of QMK and the rest isn't our code: core, drivers, platforms, build system and other keyboards are read-only. Keyboard-level and keymap-level changes in this folder are fine. If a fix seems to need a core change, override it from here (weak functions, `config.h`, `_kb`/`_user` hooks), or stop and say so. `../arcboard_mk20` is the previous board, for reference only.
+- `readme.md`: how each subsystem works and why. Search it for the subsystem you're about to change. "Old notes" onward is historical.
+- `performance.md`: scan-rate analysis, what's been tried, and open suggestions. Read it before performance work. Its settings can lag the code; `config.h` wins.
+- `issues.md`: running tally of known issues. Its header explains the format.
+- `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
+
+## Building
+
+- `./build.sh build` lints and compiles in seconds. Run it after every code change.
+- Don't run `./build.sh flash` unless asked. It needs the board in its bootloader.
+- Lint currently fails on missing license headers, and the script carries on to compile. Ignore those, but report any other lint error. Check the compile output itself, not just the lint result.
+- The script's `.uf2` outputs (repo root and `~/git/keyboards/qmk_userspace`) are build products; don't edit or commit them.
+- The ARM toolchain isn't on `PATH`; it's in `~/Library/Application Support/qmk/bin` (e.g. `arm-none-eabi-size` on `.build/handwired_arcboard_mk22_christrotter.elf` in the repo root).
+- A clean compile doesn't show that hardware behaviour works. Say what needs checking on the board, and whether both halves need flashing (see Split).
+
+## Where code goes
+
+| What | Where |
+|---|---|
+| pins, peripherals, hardware limits, LED chain layout | keyboard `config.h` |
+| ChibiOS peripherals, timers, DMA | `halconf.h`, `mcuconf.h` |
+| matrix, layout, encoder pins, split and RGB matrix setup | `keyboard.json` |
+| hardware behaviour anyone's keymap would need | `arcboard_mk22.c`, in `_kb` hooks |
+| preferences: colours, brightness, timeouts, CPI, feature tuning | keymap `config.h` |
+| personal behaviour, layers, UI, sounds | `keymaps/christrotter/`, in `_user` hooks |
+| build features and source lists | the matching level's `rules.mk` |
+
+- Anything configurable is a named `#define` in the right `config.h`, with a short comment giving its units and effect. No magic numbers in `.c` files. Values that are purely internal to one file can stay there.
+- A keymap overriding a keyboard default needs `#undef` first. Check both `config.h` files before changing a value, since the keymap's wins (e.g. `PMW33XX_CPI`).
+- Keyboard code must not depend on keymap code, and `_kb` hooks must call their `_user` counterpart where QMK expects it.
+- Guard optional features with their `*_ENABLE` define.
+
+## Scope
+
+- One subsystem per `.c` file: UI, encoders, haptics, audio, pointing, RGB and HID each get their own. Don't add a feature to a file because a hook it needs is already there; put the logic in its own file and call it from the hook.
+- Keep symbol visibility small too: `static` functions and variables, function-local statics where possible, `const` tables. Expose only what another file needs, through a header.
+- `ui.c`, `piezo.c`, `encoders.c` and `pointing.c` are `#include`d by `keymap.c`, so they share one translation unit: don't add them to `SRC`, and keep names unique across them. `hid_functionality.c` and `rgb_ledmaps.c` are compiled separately through `rules.mk`.
+- Before defining a `_user` or `_kb` hook, grep for it. Each can exist only once, and they're spread across files (e.g. `keyboard_post_init_user` and `housekeeping_task_user` are in `ui.c`, `keyboard_pre_init_user` is in `piezo.c`).
+- Keep diffs to what was asked. No drive-by refactors or reformatting; log other problems in `issues.md` and mention them instead of fixing them. Don't work through that list unless asked. If the requested change fixes an entry, mark it fixed.
+
+## Performance
+
+Scan rate matters. Everything in the main loop, and every SPI write, blocks the matrix scan.
+
+- In per-scan paths (`matrix_scan_*`, `housekeeping_task_*`, `encoder_driver_task`, pointing tasks), throttle work with timers and return early when nothing changed. Avoid redundant timer reads; `timer_read32()` does a 64-bit division here.
+- No blocking waits after init. The existing exceptions are the matrix settle delay and the bootloader screen.
+- Display: redraw only what changed, in small pieces per frame. Whole-screen draws are for one-off screens only.
+- RGB: `rgb_matrix_indicators_user` runs every RGB frame, so keep per-LED work cheap.
+- Say whether a performance claim is measured or estimated. Measured means the on-screen `SCANS` label, which only the user can read.
+
+## Split
+
+- The same firmware runs on both halves, and either half can be the master. Consider both roles and both sides for every change: `is_keyboard_master()` (has USB) and `is_keyboard_left()` (handedness pin) are different questions.
+- `process_record_*` and host/HID state exist only on the master. To show or use that state on the slave, sync it with an RPC.
+- New RPCs go in `SPLIT_TRANSACTION_IDS_KB` or `SPLIT_TRANSACTION_IDS_USER`. Prefer adding a field to an existing sync struct. Payloads must fit the RPC buffer.
+- Sync on change plus a slow periodic resend, not every scan.
+- RPC handlers on the slave run on the serial thread, mid-transaction: copy the data and return. No drawing, EEPROM writes or waiting in them.
+- Changing a synced struct, an RPC ID or the serial settings means flashing both halves.
+
+## Hardware
+
+- Don't guess pins, nets or electrical behaviour. Check the PCB files in `~/git/kicad`: `arcboard-stm32-mk2` is the mainboard (it has a `schematic.pdf`), `arcboard-mk22-ffc` is the loom, plus the encoder boards.
+- Other boards are at `github.com/christrotter` (linked from `readme.md`); clone what you need into `~/git/kicad`. Treat KiCad files as read-only.
+- Net names and pin order can change between the mainboard and the loom, so trace a signal through both.
+- Before assigning a timer, DMA stream or alternate function, check it against the existing ones in `mcuconf.h`, `halconf.h` and `config.h`, and against the STM32F407 reference manual.
+- Keep values and comments that record hardware workarounds (settle delay, encoder filter, DRV2605L standby, power-up order) unless asked to change them.
+
+## Conventions
+
+- Match the surrounding code's style. Comments are lowercase, and explain why rather than what.
+- Generated assets in `graphics/` (`*.qgf.c`, `*.qff.c`) are never hand-edited; `readme.md` has the commands. New assets also need a `SRC` line in the keymap's `rules.mk`.
+- When behaviour or config described in `readme.md` or `performance.md` changes, update it in the same change.
+- The working branch is `arcboard-series`, on a fork. The working tree often has uncommitted tuning; don't revert or commit it. Don't commit or push unless asked.
