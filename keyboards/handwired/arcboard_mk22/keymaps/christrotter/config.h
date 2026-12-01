@@ -28,7 +28,7 @@
     #define POINTING_DEVICE_AUTO_MOUSE_ENABLE
     // trackball cpi; right = mouse (+ drag-scroll toggle), left = always scroll
     #undef PMW33XX_CPI
-    #define PMW33XX_CPI 600
+    #define PMW33XX_CPI 500
     #undef DRAGSCROLL_CPI
     #define DRAGSCROLL_CPI 100
     #undef LEFT_SCROLL_CPI
