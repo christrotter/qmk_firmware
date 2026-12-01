@@ -9,13 +9,15 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - `readme.md`: how each subsystem works and why. Search it for the subsystem you're about to change. "Old notes" onward is historical.
 - `performance.md`: scan-rate analysis, what's been tried, and open suggestions. Read it before performance work. Its settings can lag the code; `config.h` wins.
 - `issues.md`: running tally of known issues. Its header explains the format.
+- `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.
 - `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
 
 ## Building
 
 - `./build.sh build` lints and compiles in seconds. Run it after every code change.
 - Don't run `./build.sh flash` unless asked. It needs the board in its bootloader.
-- Lint currently fails on missing license headers, and the script carries on to compile. Ignore those, but report any other lint error. Check the compile output itself, not just the lint result.
+- Lint should pass; report any lint error. The script carries on to compile even if lint fails, so check both results.
+- For changes that shouldn't alter behaviour (comments, renames, moving code), run `claude-tools/firmware-baseline.sh` before editing and `claude-tools/firmware-compare.sh` after. Identical means no flashing or board check is needed. A difference isn't necessarily a bug, but explain it or report it. Skip this for behaviour changes.
 - The script's `.uf2` outputs (repo root and `~/git/keyboards/qmk_userspace`) are build products; don't edit or commit them.
 - The ARM toolchain isn't on `PATH`; it's in `~/Library/Application Support/qmk/bin` (e.g. `arm-none-eabi-size` on `.build/handwired_arcboard_mk22_christrotter.elf` in the repo root).
 - A clean compile doesn't show that hardware behaviour works. Say what needs checking on the board, and whether both halves need flashing (see Split).
