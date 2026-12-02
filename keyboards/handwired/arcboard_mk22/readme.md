@@ -187,9 +187,11 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 - `keyboard_post_init_kb` aborts the auto-calibration `drv2605l_init()` starts (standby, then back to internal trigger)
   - QMK doesn't wait for it to finish; left to run it fails (`DIAG_RESULT` set) and that half won't play, but split sync traffic happened to cut it short on the slave, so only the master was silent
 - `SPLIT_HAPTIC_ENABLE` is on, so `haptic_play()` on the master also fires the slave
-- per-key feedback is QMK's default (on key press, on both halves); the effect is `DRV2605L_DEFAULT_MODE` (sharp tick) in the keymap's `config.h`, re-applied every boot in `keyboard_post_init_user`
+- with `HAPTICS_PER_HALF` (keymap `config.h`), only the half a key or encoder is on buzzes: the keymap's `haptics.c` replaces `get_haptic_enabled_key`, pulses the master's own DRV2605L for its own keys, and for the slave's keys sets only core's `split_haptic_play`, which the existing haptic split transaction carries over. no extra serial traffic
+- per-key feedback is on key press; the effect is `DRV2605L_DEFAULT_MODE` (sharp tick) and the timing `HAPTIC_DEFAULT_FEEDBACK`, both in the keymap's `config.h` and re-applied every boot by the keymap's `haptics.c`
 - the DRV2605L's power-on alert is skipped (`DRV2605L_GREETING` in the keymap's `config.h`)
 - strength is `DRV2605L_V_RMS` / `DRV2605L_V_PEAK` in the keymap's `config.h` (overriding the motor's max from the keyboard `config.h`); lower = softer
+- the keymap's `haptics.md` covers every setting worth trying (effect, timing, quiet keys, strength, braking) and which half needs flashing for each
 
 
 ## display

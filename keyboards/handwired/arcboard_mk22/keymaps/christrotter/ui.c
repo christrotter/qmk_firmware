@@ -14,10 +14,6 @@
 #include "transactions.h"
 #include "version.h"
 
-#if defined(HAPTIC_ENABLE)
-#    include "drv2605l.h"
-#endif
-
 #include "graphics/vt323-24.qff.h"
 #include "graphics/vt323-54.qff.h"
 #include "graphics/qmk-logo-mono.qgf.h"
@@ -735,10 +731,7 @@ static void user_config_save_task(void) {
     }
 }
 
-void keyboard_post_init_user(void) {
-#if defined(HAPTIC_ENABLE)
-    haptic_set_mode(HAPTIC_DEFAULT_MODE); // the default only applies on an eeprom reset, so the saved mode would win otherwise
-#endif
+static void ui_post_init(void) {
     user_config_load();
     transaction_register_rpc(RPC_ID_USER_UI_SYNC, ui_sync_handler);
     gpio_set_pin_output(DISPLAY_BL_PIN);

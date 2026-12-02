@@ -13,6 +13,10 @@
     #include "pointing.c"
 #endif
 
+#if defined(HAPTIC_ENABLE)
+    #include "haptics.c"
+#endif
+
 #if defined(QUANTUM_PAINTER_ENABLE)
     #include "ui.c"
 #endif
@@ -27,6 +31,16 @@
 
 uint16_t alt_tab_timer = 0;
 uint16_t sup_alt_tab_timer = 0;
+
+// each subsystem's init lives in its own file; this hook only calls them, so none is lost when another is disabled
+void keyboard_post_init_user(void) {
+#if defined(HAPTIC_ENABLE)
+    haptics_post_init();
+#endif
+#if defined(QUANTUM_PAINTER_ENABLE)
+    ui_post_init();
+#endif
+}
 
 
 /*

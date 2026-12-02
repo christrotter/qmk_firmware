@@ -52,14 +52,28 @@
 #endif
 
 #if defined(HAPTIC_ENABLE)
+    // haptics.md explains each of these and what to try
+    // what plays, and when; both re-applied every boot in haptics.c, so they win over what's saved in eeprom
+    #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_TICK_1_100 // key press effect, a DRV2605L_EFFECT_* name
+    #define HAPTIC_DEFAULT_FEEDBACK 0           // 0 on press, 1 on press and release, 2 on release
+    #define HAPTICS_PER_HALF 1                  // 1 = only the half the key or encoder is on buzzes, 0 = both halves (qmk's default)
     #define DRV2605L_GREETING DRV2605L_EFFECT_CLEAR_SEQUENCE // skip the default 750ms power-on alert, it would buzz over the startup song
+    // which keys don't buzz: uncomment to exclude that group (haptics.md lists the keys in each)
+    // #define NO_HAPTIC_MOD                    // mods, MO/LM/TT, and MT/LT while held
+    // #define NO_HAPTIC_ALPHA                  // a-z
+    // #define NO_HAPTIC_NUMERIC                // 1-0
+    // #define NO_HAPTIC_PUNCTUATION            // enter, esc, backspace, space and punctuation
+    // #define NO_HAPTIC_NAV                    // arrows, home/end, page up/down, insert, delete, print screen, pause
+    // #define NO_HAPTIC_LOCKKEYS               // caps, num and scroll lock
     // strength: the keyboard config.h has the lra's max (1.8 Vrms / 1.85 V clamp); lower = softer, keep V_PEAK >= V_RMS
-    // 
     // #undef DRV2605L_V_RMS
-    // #define DRV2605L_V_RMS 1.0
+    // #define DRV2605L_V_RMS 1.0               // volts rms, the steady drive level
     // #undef DRV2605L_V_PEAK
-    // #define DRV2605L_V_PEAK 1.05            // overdrive clamp; clicks are mostly overdrive, so this sets how hard they hit
-    #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_TICK_1_100 // key press effect; applied every boot in keyboard_post_init_user
+    // #define DRV2605L_V_PEAK 1.05             // volts, overdrive clamp; clicks are mostly overdrive, so this sets how hard they hit
+    // feel: the drv2605l's closed-loop settings, written at init (these are qmk's defaults)
+    #define DRV2605L_FB_BRAKEFACTOR 3           // 0-6 = 1x, 2x, 3x, 4x, 6x, 8x, 16x braking, 7 = none; more = crisper stop, less ring
+    #define DRV2605L_FB_LOOPGAIN 1              // 0-3 = low, medium, high, very high; how hard braking chases the back-emf
+    #define DRV2605L_STARTUP_BOOST 1            // 1 = higher loop gain while overdriving, for a faster start
 #endif
 
 #if defined(QUANTUM_PAINTER_ENABLE)
