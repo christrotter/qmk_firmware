@@ -54,7 +54,7 @@
 #if defined(HAPTIC_ENABLE)
     // haptics.md explains each of these and what to try
     // what plays, and when; both re-applied every boot in haptics.c, so they win over what's saved in eeprom
-    #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_TICK_1_100 // key press effect, a DRV2605L_EFFECT_* name
+    #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_CLICK_100 // key press effect, a DRV2605L_EFFECT_* name
     #define HAPTIC_DEFAULT_FEEDBACK 0           // 0 on press, 1 on press and release, 2 on release
     #define HAPTICS_PER_HALF 1                  // 1 = only the half the key or encoder is on buzzes, 0 = both halves (qmk's default)
     #define DRV2605L_GREETING DRV2605L_EFFECT_CLEAR_SEQUENCE // skip the default 750ms power-on alert, it would buzz over the startup song

@@ -375,10 +375,6 @@ static void config_line(const char *text) {
     config_y += font->line_height;
 }
 
-static const char *on_off(bool on) {
-    return on ? "on" : "off";
-}
-
 // this half's eeprom, decoded, plus the live scan rate and appsense state. the eeprom lines are drawn once on entering
 // the screen, the live ones by config_live_task; any key press leaves it
 static void draw_config(void) {
@@ -404,7 +400,20 @@ static void draw_config(void) {
 #if defined(HAPTIC_ENABLE)
     haptic_config_t haptic;
     eeconfig_read_haptic(&haptic);
-    snprintf(buf, sizeof(buf), "HAPTIC   %s mode %u", on_off(haptic.enable), haptic.mode);
+    // the configured effect's name comes from its config.h define, minus the DRV2605L_EFFECT_ prefix; a mode saved some
+    // other way has no name to hand, so it shows as a number. 8 + 15 characters just fits SHARP_CLICK_100
+#    define UI_STR_(x) #x
+#    define UI_STR(x) UI_STR_(x)
+    static const char effect_prefix[] = "DRV2605L_EFFECT_";
+    const char       *effect          = UI_STR(HAPTIC_DEFAULT_MODE);
+    if (strncmp(effect, effect_prefix, sizeof(effect_prefix) - 1) == 0) effect += sizeof(effect_prefix) - 1;
+    if (!haptic.enable) {
+        snprintf(buf, sizeof(buf), "HAPTIC  off");
+    } else if (haptic.mode == HAPTIC_DEFAULT_MODE) {
+        snprintf(buf, sizeof(buf), "HAPTIC  %s", effect);
+    } else {
+        snprintf(buf, sizeof(buf), "HAPTIC  mode %u", haptic.mode);
+    }
     config_line(buf);
 #endif
     config_scans_y = config_y;

@@ -25,13 +25,13 @@ This page is for trying out how it feels. The wiring and the init workarounds ar
    - **master**: the half with USB decides, and the slave plays what it's told. Flashing only that half is enough to feel it on both, but flash the other one too before swapping the cable.
    - **each**: each half sets up its own DRV2605L at boot, so a half only changes once it's flashed. To compare two values side by side, flash one half with each and press keys on both.
 
-The effect and the feedback timing are re-applied at every boot, so a new value takes effect on the next boot without an EEPROM reset (`EE_CLR`). The config screen (`UI_CONFIG`) shows the saved values as `HAPTIC on mode N`, where N is the effect number from the table below.
+The effect and the feedback timing are re-applied at every boot, so a new value takes effect on the next boot without an EEPROM reset (`EE_CLR`). The config screen (`UI_CONFIG`) shows the saved effect by name without the `DRV2605L_EFFECT_` prefix, e.g. `HAPTIC  SHARP_CLICK_100`, or `HAPTIC  off` if haptics are off. If the saved effect isn't the one in `config.h` (it shouldn't be, since boot re-applies it), it shows as `HAPTIC  mode N`, where N is the effect number from the table below.
 
 ## settings
 
 | setting | now | range | what it does | flash |
 |---|---|---|---|---|
-| `DRV2605L_DEFAULT_MODE` | `SHARP_TICK_1_100` (24) | a `DRV2605L_EFFECT_*` name, see [effects](#effects) | the effect played on each key press | master |
+| `DRV2605L_DEFAULT_MODE` | `DRV2605L_EFFECT_STRONG_CLICK_1_100` (17) | a `DRV2605L_EFFECT_*` name, see [effects](#effects) | the effect played on each key press | master |
 | `HAPTIC_DEFAULT_FEEDBACK` | `0` | `0` press, `1` press and release, `2` release | when a key buzzes | master |
 | `HAPTICS_PER_HALF` | `1` | `0` or `1` | `1`: only the half the key or encoder is on buzzes (combos buzz both). `0`: every press buzzes both halves, QMK's default | master |
 | `NO_HAPTIC_*` | none set | see [quiet keys](#quiet-keys) | groups of keys that don't buzz | master |
@@ -40,7 +40,7 @@ The effect and the feedback timing are re-applied at every boot, so a new value 
 | `DRV2605L_FB_BRAKEFACTOR` | `3` (4x) | `0`-`6` = 1x, 2x, 3x, 4x, 6x, 8x, 16x; `7` = off | how hard the motor is stopped. more = shorter, crisper tick; less = softer tail | each |
 | `DRV2605L_FB_LOOPGAIN` | `1` (medium) | `0`-`3` = low, medium, high, very high | how aggressively braking follows the motor. higher can feel tighter, too high can chatter | each |
 | `DRV2605L_STARTUP_BOOST` | `1` | `0` or `1` | higher loop gain while the motor spins up, for a faster start | each |
-| `DRV2605L_GREETING` | `CLEAR_SEQUENCE` (none) | an effect | played once at power-up. off because it buzzes over the startup chime | each |
+| `DRV2605L_GREETING` | `DRV2605L_EFFECT_CLEAR_SEQUENCE` (none) | an effect | played once at power-up. off because it buzzes over the startup chime | each |
 
 The two voltages are defined in the keyboard `config.h` as the motor's maximum, so the keymap needs `#undef` before each (the lines are there, commented out). Never go above 1.8 Vrms / 1.85 V; that's the motor's rating.
 
@@ -48,29 +48,29 @@ The two voltages are defined in the keyboard `config.h` as the motor's maximum, 
 
 ## effects
 
-The DRV2605L's built-in LRA library has 123 effects. The number is what the config screen shows; the name goes in `DRV2605L_DEFAULT_MODE`, with `DRV2605L_EFFECT_` in front. The suffix is strength in percent.
+The DRV2605L's built-in LRA library has 123 effects. The number is what the config screen shows; the name can be pasted as-is into `DRV2605L_DEFAULT_MODE`. The suffix is strength in percent.
 
 Good candidates for a key press, grouped by kind and weakest first within each. Only the current one has been felt on this board; the other notes come from the effect names.
 
 | # | name | feel |
 |---|---|---|
-| 26 | `SHARP_TICK_3_60` | light tick |
-| 25 | `SHARP_TICK_2_80` | |
-| **24** | **`SHARP_TICK_1_100`** | **current**: short, crisp tick |
-| 9 | `SOFT_BUMP_30` | very soft thud |
-| 8 | `SOFT_BUMP_60` | |
-| 7 | `SOFT_BUMP_100` | rounder and longer than a tick |
-| 23 | `MEDIUM_CLICK_3_60` | |
-| 22 | `MEDIUM_CLICK_2_80` | |
-| 21 | `MEDIUM_CLICK_1_100` | a click with more body than a tick |
-| 6 | `SHARP_CLICK_30` | |
-| 5 | `SHARP_CLICK_60` | |
-| 4 | `SHARP_CLICK_100` | |
-| 20 | `STRONG_CLICK_4_30` | |
-| 19 | `STRONG_CLICK_3_60` | |
-| 18 | `STRONG_CLICK_2_80` | |
-| 17 | `STRONG_CLICK_1_100` | QMK's default; the strongest single click |
-| 1 | `STRONG_CLICK_100` | |
+| 26 | `DRV2605L_EFFECT_SHARP_TICK_3_60` | light tick |
+| 25 | `DRV2605L_EFFECT_SHARP_TICK_2_80` | |
+| 24 | `DRV2605L_EFFECT_SHARP_TICK_1_100` | short, crisp tick |
+| 9 | `DRV2605L_EFFECT_SOFT_BUMP_30` | very soft thud |
+| 8 | `DRV2605L_EFFECT_SOFT_BUMP_60` | |
+| 7 | `DRV2605L_EFFECT_SOFT_BUMP_100` | rounder and longer than a tick |
+| 23 | `DRV2605L_EFFECT_MEDIUM_CLICK_3_60` | |
+| 22 | `DRV2605L_EFFECT_MEDIUM_CLICK_2_80` | |
+| 21 | `DRV2605L_EFFECT_MEDIUM_CLICK_1_100` | a click with more body than a tick |
+| 6 | `DRV2605L_EFFECT_SHARP_CLICK_30` | |
+| 5 | `DRV2605L_EFFECT_SHARP_CLICK_60` | |
+| 4 | `DRV2605L_EFFECT_SHARP_CLICK_100` | |
+| 20 | `DRV2605L_EFFECT_STRONG_CLICK_4_30` | |
+| 19 | `DRV2605L_EFFECT_STRONG_CLICK_3_60` | |
+| 18 | `DRV2605L_EFFECT_STRONG_CLICK_2_80` | |
+| **17** | **`DRV2605L_EFFECT_STRONG_CLICK_1_100`** | **current**: QMK's default; the strongest single click |
+| 1 | `DRV2605L_EFFECT_STRONG_CLICK_100` | |
 
 Double clicks (10, 27-46), buzzes (47-51), pulses (52-57) and ramps (70-117) are too long for every key press, but could suit one-off events. The full list is in `drivers/haptic/drv2605l.h` in the repo root, and with descriptions in QMK's `docs/features/haptic_feedback.md`.
 

@@ -320,6 +320,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case AM_Toggle:
             if(record->event.pressed) { // key down
                 auto_mouse_toggle();
+                // unlocking only clears the toggle; core would then wait AUTO_MOUSE_TIME before dropping the layer,
+                // so drop it now the way any non-mouse key does (also starts AUTO_MOUSE_DELAY so a ball nudge can't relatch it)
+                if (!get_auto_mouse_toggle()) {
+                    auto_mouse_reset_trigger(true);
+                }
                 return false;
             } // do nothing on key up
             return true; // prevent further processing of keycode
