@@ -21,13 +21,13 @@ uint8_t appsense_app = _APP_NONE;
         printf("Raw-hid: Send data: %u %u %u\n", data[0], data[1], data[2]);
         raw_hid_send(data, 32);
     }
-    // send a wled layer change
-    void send_wled_layer(layer_state_t layer) {
-        // we need to convert the layer from a bitmask to an integer
-        layer = get_highest_layer(layer);
-        if (is_auto_mouse_active()) { 
-            layer = 1;
-        };
+    // send the layer half of wled: the highest layer, leaving out the mouse layer. the mouse half is wled_mouse_task's,
+    // and the presets leave it alone, so a layer change (e.g. an app switch) shows even while the mouse is lit or fading
+    void send_wled_layer(layer_state_t state) {
+    #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+        state &= ~((layer_state_t)1 << get_auto_mouse_layer());
+    #    endif
+        const uint8_t layer = get_highest_layer(state);
 
         uint8_t data[32];
         memset(data, 0, 32);
@@ -39,9 +39,9 @@ uint8_t appsense_app = _APP_NONE;
         raw_hid_send(data, 32);
     }
 
-    // wled's mouse segment follows the mouse fin: solid while the automouse is active, then a linear fade over the rest of
-    // the automouse timeout. wled only hears about layer changes, and the layer only drops once the fade is over, so tell
-    // it when to start fading and when activity resumes.
+    // wled's mouse segment follows the mouse fin: solid while the automouse is active, then a fade over the rest of the
+    // automouse timeout, and off if the layer drops. nothing else turns it on or off (the layer presets leave it alone),
+    // so this sends every change.
     // slow trackball movement flips active on and off every few reports, so the fade is only sent once activity has
     // stopped for this long; the fade sent is shortened to match, so wled still goes dark when the layer drops
     #    ifndef WLED_MOUSE_SETTLE_MS
@@ -59,20 +59,28 @@ uint8_t appsense_app = _APP_NONE;
         raw_hid_send(data, 32);
     }
 
-    // master only, called every scan. sends nothing until a fade is due or one that was sent gets interrupted
+    // master only, called every scan. sends only when what wled should show changes
     void wled_mouse_task(void) {
     #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
-        static bool     was_active, fading;
+        static enum { MOUSE_OFF, MOUSE_ON, MOUSE_FADING } shown;
+        static bool     was_active;
         static uint32_t idle_since;
 
         if (!is_keyboard_master()) {
             return;
         }
-        const bool on_layer = layer_state_is(get_auto_mouse_layer());
-        if (on_layer && is_auto_mouse_active()) {
-            if (fading) {
+        if (!layer_state_is(get_auto_mouse_layer())) {
+            was_active = false;
+            if (shown != MOUSE_OFF) {
+                send_wled_mouse(false, 0); // at once: the fade is over, or the layer dropped early (a non-mouse key)
+                shown = MOUSE_OFF;
+            }
+            return;
+        }
+        if (is_auto_mouse_active()) {
+            if (shown != MOUSE_ON) {
                 send_wled_mouse(true, 0);
-                fading = false;
+                shown = MOUSE_ON;
             }
             was_active = true;
             return;
@@ -81,15 +89,13 @@ uint8_t appsense_app = _APP_NONE;
             was_active = false;
             idle_since = timer_read32();
         }
-        if (!on_layer) {
-            fading = false; // the layer change sent wled the next preset, which has the mouse segment off
-            return;
-        }
-        const uint32_t idle = timer_elapsed32(idle_since);
-        if (!fading && idle >= WLED_MOUSE_SETTLE_MS) {
-            const uint16_t timeout = get_auto_mouse_timeout();
-            send_wled_mouse(false, idle < timeout ? timeout - idle : 0);
-            fading = true;
+        if (shown == MOUSE_ON) {
+            const uint32_t idle = timer_elapsed32(idle_since);
+            if (idle >= WLED_MOUSE_SETTLE_MS) {
+                const uint16_t timeout = get_auto_mouse_timeout();
+                send_wled_mouse(false, idle < timeout ? timeout - idle : 0);
+                shown = MOUSE_FADING;
+            }
         }
     #    endif
     }

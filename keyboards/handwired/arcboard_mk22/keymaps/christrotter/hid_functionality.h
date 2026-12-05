@@ -15,7 +15,7 @@
         _LAYER      = 0x02,
         _ONESHOT    = 0x03,
         _DRAGSCROLL = 0x04,
-        _WLED       = 0x05,
+        _WLED       = 0x05, // type_id: highest layer, never the mouse layer (that's _WLED_MOUSE); wled loads preset type_id + 1
         _HEARTBEAT  = 0x06,
         _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 0: fade it out over payload[0..1] ms (big-endian)
     } hid_types;
