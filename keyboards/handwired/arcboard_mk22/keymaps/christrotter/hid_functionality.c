@@ -151,7 +151,8 @@ static void set_appsense_layer(uint8_t layer) {
                         break;
                                 
                     case _APP_OTHER:
-                        layer_move(0);
+                        // only the app layers, like set_appsense_layer: layer_move(0) also dropped the mouse layer
+                        layer_state_set(layer_state & ~APPSENSE_LAYERS);
                         break;
                     
                     default:
