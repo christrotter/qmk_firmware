@@ -348,35 +348,74 @@ static void plug_colour(uint8_t code, uint8_t *h, uint8_t *sat, uint8_t *v) {
     *v   = val > 255 ? 255 : (val < 0 ? 0 : val);
 }
 
-static void draw_no_link(bool mark, bool full) {
-    const uint16_t mx = (LCD_WIDTH - 5 * QMARK_PX) / 2, my = PANEL_Y + (PANEL_H - 7 * QMARK_PX) / 2;
-    if (full) {
-        fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, 0, 0, 0);
-    } else {
-        fill(mx - 4, my - 4, 5 * QMARK_PX + 8, 7 * QMARK_PX + 8, 0, 0, 0); // the mark reaches past the plug, so wipe all of it
+// the mark's black outline is one unit wide; the mark is drawn on a grid of these units, outline included
+#define QMARK_UNIT 4
+#define QMARK_UPC (QMARK_PX / QMARK_UNIT) // units per glyph cell
+#define QMARK_UW (5 * QMARK_UPC + 2)
+#define QMARK_UH (7 * QMARK_UPC + 2)
+#define QMARK_X ((LCD_WIDTH - 5 * QMARK_PX) / 2 - QMARK_UNIT)
+#define QMARK_Y (PANEL_Y + (PANEL_H - 7 * QMARK_PX) / 2 - QMARK_UNIT)
+
+static bool qmark_red(int u, int v) {
+    if (u < 1 || v < 1 || u > 5 * QMARK_UPC || v > 7 * QMARK_UPC) return false;
+    return qmark_glyph[(v - 1) / QMARK_UPC][(u - 1) / QMARK_UPC] == '#';
+}
+
+// 0 = not part of the mark, 1 = outline, 2 = red
+static uint8_t qmark_unit(int u, int v) {
+    if (qmark_red(u, v)) return 2;
+    for (int dv = -1; dv <= 1; dv++) {
+        for (int du = -1; du <= 1; du++) {
+            if (qmark_red(u + du, v + dv)) return 1;
+        }
     }
+    return 0;
+}
+
+// the plug, clipped to columns x0..x1-1. the panel is drawn to directly, so each pixel is written once, in its
+// final colour; wiping first and redrawing shows as a visible redraw
+static void draw_plug(uint16_t x0, uint16_t x1) {
     for (uint8_t y = 0; y < PLUG_H; y++) {
         for (uint8_t x = 0; x < PLUG_W;) {
             const uint8_t c = plug_pixel(x, y);
             uint8_t       e = x + 1;
             while (e < PLUG_W && plug_pixel(e, y) == c) e++;
+            uint16_t l = PLUG_X + x * PLUG_PX, r = PLUG_X + e * PLUG_PX;
+            x          = e;
+            if (l < x0) l = x0;
+            if (r > x1) r = x1;
+            if (l >= r) continue;
             uint8_t h, sat, v;
             plug_colour(c, &h, &sat, &v);
-            fill(PLUG_X + x * PLUG_PX, PLUG_Y + y * PLUG_PX, (e - x) * PLUG_PX, PLUG_PX, h, sat, v);
-            x = e;
+            fill(l, PLUG_Y + y * PLUG_PX, r - l, PLUG_PX, h, sat, v);
         }
+    }
+}
+
+static void draw_no_link(bool mark, bool full) {
+    const uint16_t bw = QMARK_UW * QMARK_UNIT, bh = QMARK_UH * QMARK_UNIT;
+    if (full) {
+        fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, 0, 0, 0);
+        draw_plug(0, LCD_WIDTH);
+    } else if (!mark) {
+        // put back what the mark covered: black above and below the plug, the plug itself in between
+        if (QMARK_Y < PLUG_Y) fill(QMARK_X, QMARK_Y, bw, PLUG_Y - QMARK_Y, 0, 0, 0);
+        if (QMARK_Y + bh > PLUG_Y + PLUG_H * PLUG_PX) fill(QMARK_X, PLUG_Y + PLUG_H * PLUG_PX, bw, QMARK_Y + bh - (PLUG_Y + PLUG_H * PLUG_PX), 0, 0, 0);
+        draw_plug(QMARK_X, QMARK_X + bw);
     }
     if (!mark) {
         return;
     }
-    for (uint8_t pass = 0; pass < 2; pass++) { // black outline first, then the red
-        const uint8_t o = pass ? 0 : 4;
-        for (uint8_t r = 0; r < 7; r++) {
-            for (uint8_t c = 0; c < 5; c++) {
-                if (qmark_glyph[r][c] == '#') {
-                    qp_rect(display, mx + c * QMARK_PX - o, my + r * QMARK_PX - o, mx + (c + 1) * QMARK_PX - 1 + o, my + (r + 1) * QMARK_PX - 1 + o, 0, pass ? 255 : 0, pass ? 255 : 0, true);
-                }
+    // runs of outline or red per unit row, drawn straight over the plug
+    for (int v = 0; v < QMARK_UH; v++) {
+        for (int u = 0; u < QMARK_UW;) {
+            const uint8_t k = qmark_unit(u, v);
+            int           e = u + 1;
+            while (e < QMARK_UW && qmark_unit(e, v) == k) e++;
+            if (k) {
+                fill(QMARK_X + u * QMARK_UNIT, QMARK_Y + v * QMARK_UNIT, (e - u) * QMARK_UNIT, QMARK_UNIT, 0, k == 2 ? 255 : 0, k == 2 ? 255 : 0);
             }
+            u = e;
         }
     }
 }
