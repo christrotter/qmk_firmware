@@ -202,7 +202,7 @@ The backlight (LCD_BL, B1) is dimmed with 1kHz pwm from TIM1's complementary cha
 Every whole-screen change (startup to normal, normal to and from config, the flashing screen) fades: the backlight fades out over `UI_FADE_MS` (400ms) while the old screen keeps updating, the new screen is drawn whole while it's dark, then it fades back in over the same time. That hides the ~50ms full-screen draw. Sleep and wake still switch the backlight straight off and on.
 
 - startup screen (firmware version + build date/time, QMK logo, keyboard name), faded in on every boot or reset, until the split link is up and for at least `UI_STARTUP_SCREEN_MS` (3s). it then fades into the normal layout:
-  - app (from appsense) | layer
+  - app (from appsense) | layer: the highest active layer, leaving out the mouse layer (like the layer fin)
   - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
   - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, or from a palette, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
     - `UI_PALETTE` (on `_MGMT`, R position) cycles the sparkle's palette (rainbow, blue/purple/red, red/green/blue, red/white/blue, reds, blues, greens); the new one sparkles in quickly. the choice is saved to the user block of eeprom on both halves (the slave saves what the master syncs), so it survives reboots whichever half is plugged in; `UI_SPARKLE_PALETTE` is the default after an eeprom reset
@@ -344,7 +344,7 @@ For each side:
 3. `set_rgb_range` - static colours for the ring, encoders, indicator bars, and the wing insert/logo (ring and encoder colours per half: `LEFT_RING_COLOUR`/`RIGHT_RING_COLOUR`, `LEFT_ENC1_COLOUR`... in `keymaps/christrotter/config.h`)
 3. TODO: `set_rgb_range` based on layer case
 4. `set_indicator_fins` - the 16 indicator leds are four fins of four, each lit as one unit (and explicitly black when off):
-   1. layer colour (`LAYER_n_COLOUR` for the highest active layer)
+   1. layer colour (`LAYER_<name>_COLOUR` for the highest active layer, leaving out the mouse layer since fin 4 shows that)
    2. shift (green) - solid while held or weak, fades out over `ONESHOT_TIMEOUT` while only a oneshot is pending
    3. cmd (purple) - same as shift
    4. mouse layer on (blue) - solid while the automouse is active (moving, mouse key held, toggled), then fades out over the automouse timeout. The master's automouse state is synced to the slave in `kb_config` so both halves fade together

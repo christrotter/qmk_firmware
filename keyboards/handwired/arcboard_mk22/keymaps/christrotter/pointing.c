@@ -3,6 +3,9 @@
 
 #include QMK_KEYBOARD_H
 
+// the config.h define has to be a plain number (core uses it without the layer enum), so catch it drifting from _MOUSE
+_Static_assert(AUTO_MOUSE_DEFAULT_LAYER == _MOUSE, "AUTO_MOUSE_DEFAULT_LAYER must equal _MOUSE");
+
 void pointing_device_init_user(void) {
     set_auto_mouse_layer(AUTO_MOUSE_DEFAULT_LAYER);
     set_auto_mouse_enable(true);

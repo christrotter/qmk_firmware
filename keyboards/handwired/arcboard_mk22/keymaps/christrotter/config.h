@@ -38,7 +38,7 @@
     #define LEFT_SCROLL_CPI 100
     #undef LEFT_SCROLL_DIVISOR
     #define LEFT_SCROLL_DIVISOR 8   // sensor counts per scroll step on the left trackball; higher = slower
-    #define AUTO_MOUSE_DEFAULT_LAYER 1
+    #define AUTO_MOUSE_DEFAULT_LAYER 5 // _MOUSE; a number because qmk core expands it without the layer enum. pointing.c checks it
     #define AUTO_MOUSE_DEBOUNCE 25
     // tuning the scroll responsiveness
     #define MOUSEKEY_WHEEL_INTERVAL 1      // Time between wheel movements

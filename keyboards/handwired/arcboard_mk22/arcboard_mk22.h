@@ -11,14 +11,17 @@
 enum userspace_layers {
     _QWERTY             = 0,
     FIRST_DEFAULT_LAYER = 0,
-    _MOUSE,
-    _SYMBOLS,
-    _NAV,
-    _RECT,
+    // a higher layer wins for keys, the layer label, the layer fin and wled. the app layers sit just above the base
+    // and below everything else, because appsense leaves one on all the time: above them, held layers like nav
+    // would be hidden by it. mouse sits above them so it shows while the automouse is up
     _VSCODE,
     _FUSION,
     _CHROME,
     _KICAD,
+    _MOUSE,
+    _SYMBOLS,
+    _NAV,
+    _RECT,
     _MGMT,
 };
 

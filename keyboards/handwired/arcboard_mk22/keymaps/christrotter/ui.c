@@ -509,7 +509,8 @@ static void draw_normal_frame(void) {
 }
 
 static void labels_task(void) {
-    const uint8_t  layer      = get_highest_layer(layer_state | default_layer_state);
+    // leaves out the mouse layer, like the layer fin: the mouse fin shows that
+    const uint8_t  layer      = get_highest_layer((layer_state | default_layer_state) & ~((layer_state_t)1 << _MOUSE));
     const bool     dragscroll = kb_get_pointer_dragscroll_enabled();
     const uint32_t scans      = get_matrix_scan_rate();
 

@@ -127,16 +127,16 @@ enum custom_keycodes {
 #define WHISP_REC   LSFT(LGUI(LALT(KC_R)))
 
 #define BACKGROUND_SILVER 25, 25, 255
-#define LAYER_0_COLOUR BACKGROUND_SILVER         // qwerty
-#define LAYER_1_COLOUR HSV_ORANGE       // mouse
-#define LAYER_2_COLOUR HSV_PINK        // symbols  
-#define LAYER_3_COLOUR HSV_CHARTREUSE   // nav
-#define LAYER_4_COLOUR HSV_RED          // rect
-#define LAYER_5_COLOUR HSV_PURPLE       // vscode
-#define LAYER_6_COLOUR HSV_ORANGE       // fusion
-#define LAYER_7_COLOUR HSV_CYAN       // chrome
-#define LAYER_8_COLOUR HSV_PINK       // chrome
-#define LAYER_9_COLOUR HSV_RED          // mgmt
+#define LAYER_QWERTY_COLOUR  BACKGROUND_SILVER
+#define LAYER_VSCODE_COLOUR  HSV_PURPLE
+#define LAYER_FUSION_COLOUR  HSV_ORANGE
+#define LAYER_CHROME_COLOUR  HSV_CYAN
+#define LAYER_KICAD_COLOUR   HSV_PINK
+#define LAYER_MOUSE_COLOUR   HSV_ORANGE
+#define LAYER_SYMBOLS_COLOUR HSV_PINK
+#define LAYER_NAV_COLOUR     HSV_CHARTREUSE
+#define LAYER_RECT_COLOUR    HSV_RED
+#define LAYER_MGMT_COLOUR    HSV_RED
 
 // constants across all layers, vs. setting key-led-slots individually
 // note: these cannot have braces e.g. #define HRM_SFT {GREEN} blows up the evaluation of the [3] part of the int[KEYS_COUNT][3]; sees it as one item

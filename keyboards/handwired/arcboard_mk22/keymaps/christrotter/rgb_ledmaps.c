@@ -100,11 +100,14 @@ static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightn
     return (uint32_t)brightness * (timeout - elapsed) / timeout;
 }
 
-// a layer's colour (LAYER_n_COLOUR), the one source for both the layer fin and wled's layer segment (send_wled_layer)
+// a layer's colour (LAYER_<name>_COLOUR), the one source for both the layer fin and wled's layer segment
+// (send_wled_layer). keyed by layer name, so reordering the layer enum keeps each layer's colour
 hsv_t layer_colour(uint8_t layer) {
     static const hsv_t layer_colors[] = {
-        {LAYER_0_COLOUR}, {LAYER_1_COLOUR}, {LAYER_2_COLOUR}, {LAYER_3_COLOUR}, {LAYER_4_COLOUR},
-        {LAYER_5_COLOUR}, {LAYER_6_COLOUR}, {LAYER_7_COLOUR}, {LAYER_8_COLOUR}, {LAYER_9_COLOUR},
+        [_QWERTY] = {LAYER_QWERTY_COLOUR}, [_VSCODE] = {LAYER_VSCODE_COLOUR},   [_FUSION] = {LAYER_FUSION_COLOUR},
+        [_CHROME] = {LAYER_CHROME_COLOUR}, [_KICAD] = {LAYER_KICAD_COLOUR},     [_MOUSE] = {LAYER_MOUSE_COLOUR},
+        [_SYMBOLS] = {LAYER_SYMBOLS_COLOUR}, [_NAV] = {LAYER_NAV_COLOUR},       [_RECT] = {LAYER_RECT_COLOUR},
+        [_MGMT] = {LAYER_MGMT_COLOUR},
     };
     return layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE};
 }
@@ -117,7 +120,8 @@ static void set_indicator_fins(uint16_t base) {
     static uint8_t       fin_oneshot_seen[4];
     static uint32_t      fin_armed_at[4];
 
-    const uint8_t layer      = get_highest_layer(layer_state | default_layer_state);
+    // the layer fin leaves out the mouse layer (it has its own fin), like wled's layer segment
+    const uint8_t layer      = get_highest_layer((layer_state | default_layer_state) & ~((layer_state_t)1 << _MOUSE));
     const uint8_t held_mods  = get_mods() | get_weak_mods() | get_oneshot_locked_mods();
     const uint8_t oneshot    = get_oneshot_mods();
 
