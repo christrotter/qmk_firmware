@@ -3,6 +3,7 @@
 
 #include "arcboard_mk22.h"
 #include <string.h>
+#include "display_backlight.h"
 
 #ifdef SPLIT_KEYBOARD
 #include "transactions.h"
@@ -238,6 +239,7 @@ void keyboard_post_init_kb(void) {
     gpio_write_pin_high(RGB_POWER_ENABLE_PIN);
     gpio_set_pin_output(DISPLAY_POWER_PIN);
     gpio_write_pin_high(DISPLAY_POWER_PIN);
+    display_backlight_init(); // off until the keymap turns it up
     
     #ifdef POINTING_DEVICE_ENABLE
     maybe_update_pointing_device_cpi(&kb_config);

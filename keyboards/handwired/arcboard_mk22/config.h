@@ -15,6 +15,14 @@
 
 #define DISPLAY_POWER_PIN B14
 #define DISPLAY_BL_PIN B1
+// backlight pwm: B1 is TIM1_CH3N (AF1). TIM3 (ws2812) and TIM8 (audio) are the pin's other timers, both taken.
+// only the N output is enabled, so it follows the channel's reference directly: active high = more duty, brighter
+#define DISPLAY_BL_PWM_DRIVER PWMD1
+#define DISPLAY_BL_PWM_CHANNEL 3
+#define DISPLAY_BL_PWM_PAL_MODE 1
+#define DISPLAY_BL_PWM_OUTPUT_MODE PWM_COMPLEMENTARY_OUTPUT_ACTIVE_HIGH
+#define DISPLAY_BL_PWM_COUNTER_HZ 1000000 // timer tick rate; divides TIM1's 168MHz clock evenly
+#define DISPLAY_BL_PWM_PERIOD 1000        // ticks per cycle: 1kHz pwm, well above visible flicker
 #define DISPLAY_RST_PIN E9
 #define DISPLAY_DC_PIN A7
 #define DISPLAY_CS_PIN C4

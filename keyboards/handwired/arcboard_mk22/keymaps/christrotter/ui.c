@@ -14,6 +14,7 @@
 #include "transactions.h"
 #include "version.h"
 #include "ui.h"
+#include "display_backlight.h"
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
 #    include "rgb_ledmaps.h"
 #endif
@@ -102,6 +103,15 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 #ifndef UI_NO_LINK_FLASH_MS
 #    define UI_NO_LINK_FLASH_MS 750 // the question mark on the no-connection screen toggles this often
 #endif
+#ifndef UI_STARTUP_SCREEN_MS
+#    define UI_STARTUP_SCREEN_MS 2000 // the startup screen stays up at least this long after boot, even once the link is up
+#endif
+#ifndef UI_FADE_MS
+#    define UI_FADE_MS 400 // screen changes: the old screen fades out over this long, then the new one fades in over the same
+#endif
+#ifndef UI_BACKLIGHT_LEVEL
+#    define UI_BACKLIGHT_LEVEL DISPLAY_BACKLIGHT_MAX // backlight while awake, 0 to DISPLAY_BACKLIGHT_MAX (1000)
+#endif
 #ifndef UI_NO_LINK_TIMEOUT_MS
 #    define UI_NO_LINK_TIMEOUT_MS 2000 // slave: no state from the master for this long shows the no-connection screen
 #endif
@@ -156,6 +166,7 @@ typedef struct {
 
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
+static uint32_t   startup_drawn;        // when the startup screen went up; it holds for UI_STARTUP_SCREEN_MS from here
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
 // the user block of eeprom; only ui.c uses it so far
@@ -790,7 +801,6 @@ static void user_config_save_task(void) {
 static void ui_post_init(void) {
     user_config_load();
     transaction_register_rpc(RPC_ID_USER_UI_SYNC, ui_sync_handler);
-    gpio_set_pin_output(DISPLAY_BL_PIN);
 
     display = qp_st7789_make_spi_device(LCD_WIDTH, LCD_HEIGHT, DISPLAY_CS_PIN, DISPLAY_DC_PIN, DISPLAY_RST_PIN, DISPLAY_SPI_DIVISOR, DISPLAY_SPI_MODE);
     qp_set_viewport_offsets(display, 0, 20); // the 280-row panel sits 20 rows into the st7789's 320-row ram
@@ -808,12 +818,97 @@ static void ui_post_init(void) {
     qp_init(display, QP_ROTATION_180);
     draw_startup();
     qp_flush(display);
+    startup_drawn = timer_read32();
+}
+
+// the startup screen stays up until the split link is, and for at least UI_STARTUP_SCREEN_MS so the logo can be seen;
+// once it's over, this costs nothing per scan
+static bool startup_held(void) {
+    static bool done;
+
+    if (!done && link_up && timer_elapsed32(startup_drawn) >= UI_STARTUP_SCREEN_MS) {
+        done = true;
+    }
+    return !done;
+}
+
+typedef enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen_t;
+
+// the screen the state calls for; the one showing only catches up through a fade
+static screen_t wanted_screen(void) {
+    if (startup_held()) {
+        return SCREEN_STARTUP;
+    }
+    if (ui_state.bootloader) {
+        return SCREEN_FLASHING; // slave only: the master's in its bootloader, until it's back
+    }
+    return ui_state.config ? SCREEN_CONFIG : SCREEN_NORMAL;
+}
+
+// perceived brightness goes roughly with the square of the duty, so the fades follow a square to look even
+static uint16_t backlight_fade(uint32_t elapsed, bool rising) {
+    uint32_t x = elapsed >= UI_FADE_MS ? 1000 : elapsed * 1000 / UI_FADE_MS;
+    if (!rising) {
+        x = 1000 - x;
+    }
+    return x * x / 1000 * UI_BACKLIGHT_LEVEL / 1000;
+}
+
+// screen changes: the backlight fades out over the old screen (still live), the new one is drawn whole while it's dark,
+// then it fades back in. returns the backlight level. settled: the screen showing is the wanted one; checked at the start
+// of a pass, so in FADE_DARK the full-screen draw is over before the fade in starts. no timer reads while idle
+// starts dark: ui_post_init has drawn the startup screen with the backlight off, so the first pass fades it in
+static enum { FADE_IDLE, FADE_OUT, FADE_DARK, FADE_IN } fade = FADE_DARK;
+
+static uint16_t fade_task(bool settled) {
+    static uint32_t fade_since;
+
+    switch (fade) {
+        case FADE_IDLE:
+            if (!settled) {
+                fade       = FADE_OUT;
+                fade_since = timer_read32();
+            }
+            return UI_BACKLIGHT_LEVEL;
+        case FADE_OUT: {
+            const uint32_t elapsed = timer_elapsed32(fade_since);
+            if (elapsed >= UI_FADE_MS) {
+                fade = FADE_DARK;
+                return 0;
+            }
+            return backlight_fade(elapsed, false);
+        }
+        case FADE_DARK:
+            if (settled) {
+                fade       = FADE_IN;
+                fade_since = timer_read32();
+            }
+            return 0;
+        default: { // FADE_IN
+            const uint32_t elapsed = timer_elapsed32(fade_since);
+            if (elapsed >= UI_FADE_MS) {
+                fade = FADE_IDLE;
+                return UI_BACKLIGHT_LEVEL;
+            }
+            return backlight_fade(elapsed, true);
+        }
+    }
+}
+
+// the blocking version, for shutdown_user, where nothing else is left to run
+static void fade_blocking(bool rising) {
+    for (uint32_t t = 0; t < UI_FADE_MS; t += UI_FRAME_MS) {
+        display_backlight_set(backlight_fade(t, rising));
+        wait_ms(UI_FRAME_MS);
+    }
+    display_backlight_set(rising ? UI_BACKLIGHT_LEVEL : 0);
 }
 
 void housekeeping_task_user(void) {
-    static enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen = SCREEN_STARTUP;
+    static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on, no_link;
+    static uint16_t backlight = UINT16_MAX; // last level set, so the pwm is only touched on a change
     const bool      screen_on = !ui_asleep();
 
     if (is_keyboard_master()) {
@@ -824,47 +919,58 @@ void housekeeping_task_user(void) {
     }
     user_config_save_task();
 
-    gpio_write_pin(DISPLAY_BL_PIN, screen_on);
-    if (!screen_on || !link_up || timer_elapsed32(last_draw) < UI_FRAME_MS) {
+    const screen_t wanted = wanted_screen();
+    const uint16_t level  = fade_task(screen == wanted);
+    if (backlight != (screen_on ? level : 0)) {
+        backlight = screen_on ? level : 0;
+        display_backlight_set(backlight);
+    }
+    if (!screen_on || timer_elapsed32(last_draw) < UI_FRAME_MS) {
         return;
     }
     last_draw = timer_read32();
 
-    // slave only: the master's in its bootloader, so this half shows the flashing screen until the master's back
-    if (ui_state.bootloader) {
-        if (screen != SCREEN_FLASHING) {
-            screen = SCREEN_FLASHING;
-            draw_flashing();
+    if (screen != wanted && fade == FADE_DARK) {
+        screen = wanted;
+        switch (screen) {
+            case SCREEN_FLASHING:
+                draw_flashing();
+                break;
+            case SCREEN_CONFIG:
+                draw_config();
+                break;
+            case SCREEN_NORMAL:
+                draw_normal_frame();
+                break;
+            default: // SCREEN_STARTUP: never returned to
+                break;
         }
-        return;
     }
-    if (ui_state.config) {
-        if (screen != SCREEN_CONFIG) {
-            screen = SCREEN_CONFIG;
-            draw_config();
-        }
-        config_live_task();
-        qp_flush(display);
-        return;
-    }
-    if (screen != SCREEN_NORMAL) {
-        screen = SCREEN_NORMAL;
-        draw_normal_frame();
-    }
-    labels_task();
-    if (timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS) {
-        // the other half has gone quiet, so the panel shows the no-connection icon
-        const bool enter = !no_link;
-        if (enter || timer_elapsed32(last_flash) >= UI_NO_LINK_FLASH_MS) {
-            mark_on    = enter ? true : !mark_on;
-            last_flash = timer_read32();
-            draw_no_link(mark_on, enter);
-        }
-        no_link          = true;
-        drawn.panel_mode = 0xFF; // the normal panel starts fresh when the link comes back
-    } else {
-        no_link = false;
-        panel_task();
+    switch (screen) {
+        case SCREEN_STARTUP:
+            return;
+        case SCREEN_FLASHING:
+            break;
+        case SCREEN_CONFIG:
+            config_live_task();
+            break;
+        default: // SCREEN_NORMAL
+            labels_task();
+            if (timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS) {
+                // the other half has gone quiet, so the panel shows the no-connection icon
+                const bool enter = !no_link;
+                if (enter || timer_elapsed32(last_flash) >= UI_NO_LINK_FLASH_MS) {
+                    mark_on    = enter ? true : !mark_on;
+                    last_flash = timer_read32();
+                    draw_no_link(mark_on, enter);
+                }
+                no_link          = true;
+                drawn.panel_mode = 0xFF; // the normal panel starts fresh when the link comes back
+            } else {
+                no_link = false;
+                panel_task();
+            }
+            break;
     }
     qp_flush(display);
 }
@@ -877,9 +983,12 @@ bool shutdown_user(bool jump_to_bootloader) {
         if (is_transport_connected()) {
             transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(ui_state), &ui_state);
         }
-        gpio_write_pin_high(DISPLAY_BL_PIN);
+        if (fade != FADE_DARK) {
+            fade_blocking(false); // from full, even if it was mid-fade; close enough for a screen seen once
+        }
         draw_flashing();
         qp_flush(display);
+        fade_blocking(true);
         wait_ms(UI_FLASH_SCREEN_MS);
     }
     return true;

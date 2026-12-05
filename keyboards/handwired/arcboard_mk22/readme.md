@@ -197,7 +197,11 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 ## display
 Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its corners off with a 5mm (~43px) radius, so nothing important goes in them. The UI is the keymap's `ui.c`; both halves show the same thing.
 
-- startup screen (firmware version + build date/time, QMK logo, keyboard name) until the split link is up, then the normal layout:
+The backlight (LCD_BL, B1) is dimmed with 1kHz pwm from TIM1's complementary channel 3 (TIM1_CH3N, AF1), set up in `display_backlight.c`; B1's other timers, TIM3 and TIM8, are taken by the ws2812s and audio. `UI_BACKLIGHT_LEVEL` in the keymap's `config.h` sets the awake brightness (0-1000).
+
+Every whole-screen change (startup to normal, normal to and from config, the flashing screen) fades: the backlight fades out over `UI_FADE_MS` (400ms) while the old screen keeps updating, the new screen is drawn whole while it's dark, then it fades back in over the same time. That hides the ~50ms full-screen draw. Sleep and wake still switch the backlight straight off and on.
+
+- startup screen (firmware version + build date/time, QMK logo, keyboard name), faded in on every boot or reset, until the split link is up and for at least `UI_STARTUP_SCREEN_MS` (3s). it then fades into the normal layout:
   - app (from appsense) | layer
   - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
   - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, or from a palette, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
@@ -207,6 +211,7 @@ Each half has a 240x280 ST7789 (SPI1, pins in `config.h`). The bezel rounds its 
   - the keymap's `sleep-mode.md` covers the sleep lighting: which pattern, its settings, every QMK effect and whether it works on this board yet, and which half needs flashing for each
 - config screen on `UI_CONFIG` (on `_MGMT`, C position): this half's eeprom decoded (eeconfig valid, default layer, debug, keymap flags, haptic, audio, rgb matrix) between `EEPROM LEFT`/`RIGHT` and the version. any other key press goes back to the normal layout, and still does what it normally does
 - flashing screen (firmware version + build date/time, a download-arrow chip, "Run flash from terminal now") on `QK_BOOT`, from `shutdown_user()`:
+  - on the usb half this blocks: fade out, draw, fade in, then hold
   - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
   - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
   - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen
