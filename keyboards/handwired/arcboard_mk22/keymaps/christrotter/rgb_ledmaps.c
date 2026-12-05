@@ -6,6 +6,9 @@
 #include "arcboard_mk22.h"
 #include "keymap.h"
 #include <lib/lib8tion/lib8tion.h>
+#if defined(QUANTUM_PAINTER_ENABLE)
+#    include "ui.h"
+#endif
 
 _Static_assert(RGB_LEDS_PER_HALF * 2 == RGB_MATRIX_LED_COUNT, "RGB_LEDS_PER_HALF does not match the rgb_matrix layout in keyboard.json");
 _Static_assert(ONESHOT_TIMEOUT > 0, "ONESHOT_TIMEOUT must be positive");
@@ -167,6 +170,72 @@ static void set_indicator_fins(uint16_t base) {
     }
 }
 
+#if defined(QUANTUM_PAINTER_ENABLE)
+_Static_assert(SLEEP_SPARKLE_PER_SEC > 0 && SLEEP_SPARKLE_PER_SEC <= 1000, "SLEEP_SPARKLE_PER_SEC must be 1-1000");
+_Static_assert(SLEEP_SPARKLE_TWINKLE_MS >= 2 && SLEEP_SPARKLE_TWINKLE_MS < 32768, "SLEEP_SPARKLE_TWINKLE_MS must be 2-32767");
+#    define SLEEP_SPARKLE_INTERVAL_MS (1000 / SLEEP_SPARKLE_PER_SEC)
+#    ifndef SLEEP_SPARKLE_DITHER
+#        error "SLEEP_SPARKLE_DITHER must be defined (0 or 1) in the keymap config.h"
+#    endif
+
+// while the displays sleep, the fins drop their usual duties and twinkle softly in the sparkle panel's palette: every
+// SLEEP_SPARKLE_INTERVAL_MS a random unlit led takes a colour, eases up to SLEEP_SPARKLE_BRIGHTNESS and back down over
+// SLEEP_SPARKLE_TWINKLE_MS, and is black otherwise.
+// a fade that low only has ~60 whole steps per channel, and the bottom few (1 -> 2 is twice as bright) look like jumps,
+// so the level is worked out in float on a perceptual curve and each channel is dithered between its two nearest
+// steps, frame to frame, carrying the remainder over so the average is exact. it's float on the f407's fpu, 16 leds
+// once a frame, and only while asleep
+static void set_indicator_sleep_sparkle(uint16_t base) {
+    static rgb_t    colour[RGB_INDICATOR_COUNT]; // at full brightness
+    static float    error[RGB_INDICATOR_COUNT][3];
+    static uint16_t started[RGB_INDICATOR_COUNT];
+    static bool     lit[RGB_INDICATOR_COUNT];
+    static uint16_t last_spawn;
+    const uint16_t  now = timer_read();
+
+    if (TIMER_DIFF_16(now, last_spawn) >= SLEEP_SPARKLE_INTERVAL_MS) {
+        last_spawn      = now;
+        const uint8_t i = random8_max(RGB_INDICATOR_COUNT);
+        if (!lit[i]) {
+            hsv_t hsv  = ui_sparkle_colour();
+            hsv.v      = 255;
+            colour[i]  = hsv_to_rgb(hsv);
+            lit[i]     = true;
+            started[i] = now;
+            error[i][0] = error[i][1] = error[i][2] = 0.0f;
+        }
+    }
+    for (uint8_t i = 0; i < RGB_INDICATOR_COUNT; i++) {
+        uint8_t out[3] = {0, 0, 0};
+        if (lit[i]) {
+            const uint16_t elapsed = TIMER_DIFF_16(now, started[i]);
+            if (elapsed >= SLEEP_SPARKLE_TWINKLE_MS) {
+                lit[i] = false;
+            } else {
+                // 0 -> 1 -> 0 over the twinkle, smoothstepped so it starts and turns gently, then through a ~2.5 gamma
+                // so equal steps in time look like equal steps in brightness
+                const float half = SLEEP_SPARKLE_TWINKLE_MS / 2.0f;
+                const float x    = (elapsed < half ? elapsed : SLEEP_SPARKLE_TWINKLE_MS - elapsed) / half;
+                const float p    = x * x * (3.0f - 2.0f * x);
+                const float gain = (p * p + p * p * p) / 2.0f * (SLEEP_SPARKLE_BRIGHTNESS / 255.0f);
+                const uint8_t full[3] = {colour[i].r, colour[i].g, colour[i].b};
+                for (uint8_t c = 0; c < 3; c++) {
+                    const float target = full[c] * gain;
+#    if SLEEP_SPARKLE_DITHER
+                    const float acc = target + error[i][c];
+                    out[c]          = (uint8_t)acc;
+                    error[i][c]     = acc - out[c];
+#    else
+                    out[c] = (uint8_t)(target + 0.5f);
+#    endif
+                }
+            }
+        }
+        rgb_matrix_set_color(base + RGB_INDICATOR_START + i, out[0], out[1], out[2]);
+    }
+}
+#endif
+
 bool rgb_matrix_indicators_user(void) {
     static const hsv_t panel_color             = {HSV_WHITE};
     static const hsv_t panel_logo_color        = {HSV_CYAN};
@@ -180,7 +249,14 @@ bool rgb_matrix_indicators_user(void) {
     set_rgb_dpadmap(b + RGB_DPAD_START, RGB_DPAD_COUNT, DPAD_BRIGHTNESS);
     set_rgb_range(b + RGB_ENC2_START, RGB_ENC2_COUNT, is_keyboard_left() ? (hsv_t){LEFT_ENC2_COLOUR} : (hsv_t){RIGHT_ENC2_COLOUR}, ENCODER_BRIGHTNESS);
 
-    set_indicator_fins(b);
+#if defined(QUANTUM_PAINTER_ENABLE)
+    if (ui_asleep()) {
+        set_indicator_sleep_sparkle(b);
+    } else
+#endif
+    {
+        set_indicator_fins(b);
+    }
 
     // wing insert panel, with the logo inside it
     for (uint8_t i = 0; i < RGB_PANEL_COUNT; i++) {

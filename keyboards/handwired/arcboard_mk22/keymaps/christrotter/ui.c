@@ -13,6 +13,7 @@
 #include "split_util.h"
 #include "transactions.h"
 #include "version.h"
+#include "ui.h"
 
 #include "graphics/vt323-24.qff.h"
 #include "graphics/vt323-54.qff.h"
@@ -147,6 +148,7 @@ typedef struct {
     bool    mouse_lock;
     bool    bootloader; // the master is about to jump to its bootloader
     bool    config;     // showing the config screen
+    bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
 } ui_state_t;
 
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
@@ -579,27 +581,41 @@ static const sparkle_palette_t sparkle_palettes[UI_SPARKLE_COUNT] = {
 };
 _Static_assert(UI_SPARKLE_PALETTE < UI_SPARKLE_COUNT, "UI_SPARKLE_PALETTE must be one of the UI_SPARKLE_* palettes");
 
-static void sparkle_paint(uint16_t cell, bool glint) {
-    static uint8_t           hue, painted;
+// one colour from the current palette, and a step towards the next base hue. shared by the panel's cells and the
+// sleeping fin leds (rgb_ledmaps.c), so both drift together
+static sparkle_colour_t sparkle_pick(void) {
+    static uint8_t           hue, picked;
     const sparkle_palette_t *palette = &sparkle_palettes[ui_state.sparkle_palette];
-    const uint16_t           x       = (cell % SPARKLE_COLS) * SPARKLE_CELL;
-    const uint16_t           y       = PANEL_Y + (cell / SPARKLE_COLS) * SPARKLE_CELL;
 
-    if (glint) {
-        fill(x, y, SPARKLE_CELL, SPARKLE_CELL, HSV_WHITE);
-        return;
-    }
     sparkle_colour_t colour = {hue, 255};
     if (palette->colours) {
         // the lead colour steps through the palette as the base hue goes round once
         const uint8_t lead = random8_max(SPARKLE_LEAD_CHANCE) == 0 ? (uint16_t)hue * palette->count / 256 : random8_max(palette->count);
         colour             = palette->colours[lead];
     }
-    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, colour.hue + random8_max(2 * palette->spread + 1) - palette->spread, colour.sat, random8_min_max(40, 220));
-    if (++painted >= SPARKLE_HUE_CELLS) {
-        painted = 0;
+    colour.hue += random8_max(2 * palette->spread + 1) - palette->spread;
+    if (++picked >= SPARKLE_HUE_CELLS) {
+        picked = 0;
         hue++;
     }
+    return colour;
+}
+
+static void sparkle_paint(uint16_t cell, bool glint) {
+    const uint16_t x = (cell % SPARKLE_COLS) * SPARKLE_CELL;
+    const uint16_t y = PANEL_Y + (cell / SPARKLE_COLS) * SPARKLE_CELL;
+
+    if (glint) {
+        fill(x, y, SPARKLE_CELL, SPARKLE_CELL, HSV_WHITE);
+        return;
+    }
+    const sparkle_colour_t colour = sparkle_pick();
+    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, colour.hue, colour.sat, random8_min_max(40, 220));
+}
+
+hsv_t ui_sparkle_colour(void) {
+    const sparkle_colour_t colour = sparkle_pick();
+    return (hsv_t){colour.hue, colour.sat, 0};
 }
 
 // repaints a few random cells per frame in shades of the palette (by default, around a slowly drifting hue), so the
@@ -668,6 +684,28 @@ static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     }
 }
 
+static bool sleep_requested; // UI_SLEEP was released; taken up once its own release has counted as activity
+
+// master: UI_SLEEP sleeps from the activity its release caused, and any input after that wakes. runs in housekeeping,
+// after keyboard_task has stamped the release (process_record runs before the stamp, so it can't be taken there)
+static void sleep_task(void) {
+    static uint32_t sleep_since;
+
+    if (sleep_requested) {
+        sleep_requested = false;
+        ui_state.sleep  = true;
+        sleep_since     = last_input_activity_time();
+    } else if (ui_state.sleep && last_input_activity_time() != sleep_since) {
+        ui_state.sleep = false;
+    }
+}
+
+// the display's power save: the keyboard isn't being used. either half; the slave gets UI_SLEEP from the master's sync
+// and times out on its own, from the activity timestamps the split transport syncs
+bool ui_asleep(void) {
+    return !ui_state.bootloader && (ui_state.sleep || last_input_activity_elapsed() >= SCREEN_TIMEOUT);
+}
+
 // master: gathers the state and keeps the slave's copy current; the first successful send ends the startup screen
 static void ui_sync_task(void) {
     static ui_state_t last;
@@ -679,6 +717,7 @@ static void ui_sync_task(void) {
     ui_state.app        = appsense_app;
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
+    sleep_task();
 
     if (!memcmp(&ui_state, &last, sizeof(ui_state)) && timer_elapsed32(last_sync) < UI_SYNC_MS) {
         return;
@@ -710,6 +749,11 @@ void ui_keypress(uint16_t keycode) {
 // bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom
 void ui_toggle_config(void) {
     ui_state.config = !ui_state.config;
+}
+
+// bound to UI_SLEEP, on release so the key coming back up doesn't wake it straight away; the sync carries it over
+void ui_sleep(void) {
+    sleep_requested = true;
 }
 
 // bound to UI_PALETTE; runs on the master, and the sync carries the new palette over to the slave
@@ -767,7 +811,7 @@ void housekeeping_task_user(void) {
     static enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on, no_link;
-    const bool      screen_on = ui_state.bootloader || last_input_activity_elapsed() < SCREEN_TIMEOUT;
+    const bool      screen_on = !ui_asleep();
 
     if (is_keyboard_master()) {
         ui_sync_task();

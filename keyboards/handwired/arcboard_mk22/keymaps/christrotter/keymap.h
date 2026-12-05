@@ -102,6 +102,7 @@ enum custom_keycodes {
     UI_MODE, // cycles the display's middle panel
     UI_CONFIG, // shows the eeprom on the displays, until the next key press
     UI_PALETTE, // cycles the sparkle panel's colour palette; saved to eeprom
+    UI_SLEEP, // sleeps the displays now (fins sparkle) instead of waiting for SCREEN_TIMEOUT; any input wakes
 };
 
 // Left-hand home row mods

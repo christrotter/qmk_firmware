@@ -115,4 +115,9 @@
     #define RIGHT_ENC2_COLOUR HSV_GREEN
     #define LOGO_BRIGHTNESS 50
     #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
+    // while the displays sleep (SCREEN_TIMEOUT or UI_SLEEP), the fins twinkle in the sparkle panel's palette instead
+    #define SLEEP_SPARKLE_BRIGHTNESS 60  // 0-255, peak brightness of each twinkle
+    #define SLEEP_SPARKLE_PER_SEC 1      // twinkles started per second; more = busier
+    #define SLEEP_SPARKLE_TWINKLE_MS 5000 // how long one led takes to fade up and back down; longer = softer
+    #define SLEEP_SPARKLE_DITHER 1       // 1 dithers between brightness steps frame to frame for smooth fades; 0 rounds (steppier, no shimmer)
 #endif
