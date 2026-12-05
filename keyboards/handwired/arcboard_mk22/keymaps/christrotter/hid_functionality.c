@@ -97,10 +97,15 @@ uint8_t appsense_app = _APP_NONE;
 
 // probably should separate this out into another file
 #if defined(RAW_ENABLE)
-void turn_appsense_layer_off(void) {
-    if (get_highest_layer(layer_state | default_layer_state) != 0) {
-        layer_off(get_highest_layer(layer_state | default_layer_state));
-    }
+#define APPSENSE_LAYERS                                                                                              \
+    (((layer_state_t)1 << _VSCODE) | ((layer_state_t)1 << _FUSION) | ((layer_state_t)1 << _CHROME) |                    \
+     ((layer_state_t)1 << _KICAD))
+
+// swap the app layer in one layer_state_set, so layer_state_set_user (and wled) only sees the final state. a layer_off
+// then layer_on reported layer 0 in between, which flashed the base layer's colour on every app switch.
+// only the app layers are touched, so a held momentary layer stays on
+static void set_appsense_layer(uint8_t layer) {
+    layer_state_set((layer_state & ~APPSENSE_LAYERS) | ((layer_state_t)1 << layer));
 }
 
 // [2byte src identifier][1byte type][1byte type id][n bytes data]
@@ -124,23 +129,19 @@ void turn_appsense_layer_off(void) {
                 appsense_app = msg->type_id;
                 switch (msg->type_id) {
                     case _APP_VSCODE:
-                        turn_appsense_layer_off();
-                        layer_on(_VSCODE);
+                        set_appsense_layer(_VSCODE);
                         break;
-                    
+
                     case _APP_FUSION:
-                        turn_appsense_layer_off();
-                        layer_on(_FUSION);
+                        set_appsense_layer(_FUSION);
                         break;
 
                     case _APP_CHROME:
-                        turn_appsense_layer_off();
-                        layer_on(_CHROME);
+                        set_appsense_layer(_CHROME);
                         break;
-                    
+
                     case _APP_KICAD:
-                        turn_appsense_layer_off();
-                        layer_on(_KICAD);
+                        set_appsense_layer(_KICAD);
                         break;
                                 
                     case _APP_OTHER:
