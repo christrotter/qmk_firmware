@@ -140,5 +140,5 @@
     #define SLEEP_SPARKLE_PER_SEC 16      // twinkles started per second, per half (133 leds); more = busier
     #define SLEEP_SPARKLE_MAX_LIT 128     // most leds twinkling at once per half; ~PER_SEC x TWINKLE_MS / 1000 are, so raise it with those
     #define SLEEP_SPARKLE_TWINKLE_MS 5000 // how long one led takes to fade up and back down; longer = softer
-    #define SLEEP_SPARKLE_DITHER 1       // 1 dithers between brightness steps frame to frame for smooth fades; 0 rounds (steppier, no shimmer)
+    #define SLEEP_SPARKLE_DITHER 0       // 1 dithers between brightness steps frame to frame for smooth fades; 0 rounds (steppier, no shimmer)
 #endif

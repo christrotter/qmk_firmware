@@ -47,7 +47,15 @@ The sleep sparkle ignores `SLEEP_RGB_HSV` and `SLEEP_RGB_SPEED` and has its own 
 | `SLEEP_SPARKLE_PER_SEC` | `16` | 1-1000 | twinkles started per second, per half (133 leds); more = busier | each |
 | `SLEEP_SPARKLE_TWINKLE_MS` | `5000` | 2-32767 ms | how long one led takes to fade up and back down; longer = softer | each |
 | `SLEEP_SPARKLE_MAX_LIT` | `128` | 1-133 | most leds twinkling at once per half. about `PER_SEC` x `TWINKLE_MS` / 1000 are (80 now); when it's full, new twinkles are skipped | each |
-| `SLEEP_SPARKLE_DITHER` | `1` | `0` or `1` | `1` dithers between brightness steps frame to frame for smooth fades; `0` rounds, which is steppier but has no shimmer | each |
+| `SLEEP_SPARKLE_DITHER` | `0` | `0` or `1` | `1` dithers between brightness steps frame to frame for smooth fades; `0` rounds, which is steppier but has no shimmer. off because `1` flickers visibly near off (see below) | each |
+
+Why dithering is off: near off, dithering flips a led between 0 and 1 from frame to frame (at most ~60 frames/s) to average a level below 1. That shows as a 6-20 Hz flicker at the start and end of every twinkle, and as a hue flicker when a colour's weaker channels dither on their own. Off to 1 is the biggest jump in perceived brightness, so it's the worst place to dither. QMK's built-ins avoid this because their CIE table (`quantum/led_tables.c`) gives whole steps, so a fade goes 0 to 1 once. With `0`, the sparkle does the same, confirmed on the board. What that costs, estimated at the current settings:
+
+- a staircase at the bottom: a full channel holds at 1 for ~180 ms, 2 for ~100 ms, 3 for ~80 ms. above ~5 the steps blend together
+- weak channels are coarse: a channel at 40/255 in the palette colour peaks at ~9, so it has 9 steps over the whole twinkle
+- slight colour shifts at the edges, since channels round separately (a weak one stays at 0 for ~890 ms while the strong one is lit)
+
+If the bottom looks steppy, the middle ground is to dither only when a channel's level is above a threshold, probably ~4 rather than 1, since 1 to 2 is also a doubling. That's a change to `sleep_sparkle_draw`, not a setting yet.
 
 The sparkle's colours come from the display's sparkle palette (`UI_PALETTE` cycles it, see `readme.md`), so changing the palette changes the sleep colours too.
 
@@ -61,7 +69,7 @@ The rgb layout in `keyboard.json` doesn't have real led positions yet (every led
 
 | name | compiled in | what it does | colour |
 |---|---|---|---|
-| `CUSTOM_SLEEP_SPARKLE` | yes (custom) | **current**: random leds fade up and down softly in the sparkle palette, dithered for smooth low-brightness fades | own settings |
+| `CUSTOM_SLEEP_SPARKLE` | yes (custom) | **current**: random leds fade up and down softly in the sparkle palette, with optional dithering for smoother low-brightness fades (off) | own settings |
 | `PIXEL_RAIN` | yes | now and then a random led gets a random colour or goes dark | v |
 | `PIXEL_FLOW` | yes | random colours stream along the chain | v |
 | `JELLYBEAN_RAINDROPS` | yes | every led lit; a random one changes to a random colour | v |
