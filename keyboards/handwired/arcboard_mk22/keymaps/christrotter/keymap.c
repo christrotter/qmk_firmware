@@ -358,6 +358,9 @@ void matrix_scan_user(void) {
 #if defined(AUDIO_ENABLE)
   piezo_task();
 #endif
+#if defined(RAW_ENABLE)
+  wled_mouse_task();
+#endif
   if (kb_get_alt_tab_state()) {
     if (timer_elapsed(alt_tab_timer) > 1000) {
       kb_set_alt_tab_off();

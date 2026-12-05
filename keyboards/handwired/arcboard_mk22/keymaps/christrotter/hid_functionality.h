@@ -17,6 +17,7 @@
         _DRAGSCROLL = 0x04,
         _WLED       = 0x05,
         _HEARTBEAT  = 0x06,
+        _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 0: fade it out over payload[0..1] ms (big-endian)
     } hid_types;
     
     typedef enum {
@@ -47,6 +48,7 @@
 
 void cycle_pedal_layer(void);
 void send_wled_layer(layer_state_t layer);
+void wled_mouse_task(void);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;
