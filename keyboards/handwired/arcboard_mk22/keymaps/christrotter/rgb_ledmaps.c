@@ -5,10 +5,6 @@
 #include "rgb_ledmaps.h"
 #include "arcboard_mk22.h"
 #include "keymap.h"
-#include <lib/lib8tion/lib8tion.h>
-#if defined(QUANTUM_PAINTER_ENABLE)
-#    include "ui.h"
-#endif
 
 _Static_assert(RGB_LEDS_PER_HALF * 2 == RGB_MATRIX_LED_COUNT, "RGB_LEDS_PER_HALF does not match the rgb_matrix layout in keyboard.json");
 _Static_assert(ONESHOT_TIMEOUT > 0, "ONESHOT_TIMEOUT must be positive");
@@ -171,67 +167,38 @@ static void set_indicator_fins(uint16_t base) {
 }
 
 #if defined(QUANTUM_PAINTER_ENABLE)
-_Static_assert(SLEEP_SPARKLE_PER_SEC > 0 && SLEEP_SPARKLE_PER_SEC <= 1000, "SLEEP_SPARKLE_PER_SEC must be 1-1000");
-_Static_assert(SLEEP_SPARKLE_TWINKLE_MS >= 2 && SLEEP_SPARKLE_TWINKLE_MS < 32768, "SLEEP_SPARKLE_TWINKLE_MS must be 2-32767");
-#    define SLEEP_SPARKLE_INTERVAL_MS (1000 / SLEEP_SPARKLE_PER_SEC)
-#    ifndef SLEEP_SPARKLE_DITHER
-#        error "SLEEP_SPARKLE_DITHER must be defined (0 or 1) in the keymap config.h"
+#    ifndef SLEEP_RGB_MODE
+#        define SLEEP_RGB_MODE RGB_MATRIX_CUSTOM_SLEEP_SPARKLE
 #    endif
+// the indicators step aside whenever the sleep mode is on, so it can't also be the awake mode
+_Static_assert(SLEEP_RGB_MODE != RGB_MATRIX_DEFAULT_MODE, "SLEEP_RGB_MODE must differ from RGB_MATRIX_DEFAULT_MODE");
 
-// while the displays sleep, the fins drop their usual duties and twinkle softly in the sparkle panel's palette: every
-// SLEEP_SPARKLE_INTERVAL_MS a random unlit led takes a colour, eases up to SLEEP_SPARKLE_BRIGHTNESS and back down over
-// SLEEP_SPARKLE_TWINKLE_MS, and is black otherwise.
-// a fade that low only has ~60 whole steps per channel, and the bottom few (1 -> 2 is twice as bright) look like jumps,
-// so the level is worked out in float on a perceptual curve and each channel is dithered between its two nearest
-// steps, frame to frame, carrying the remainder over so the average is exact. it's float on the f407's fpu, 16 leds
-// once a frame, and only while asleep
-static void set_indicator_sleep_sparkle(uint16_t base) {
-    static rgb_t    colour[RGB_INDICATOR_COUNT]; // at full brightness
-    static float    error[RGB_INDICATOR_COUNT][3];
-    static uint16_t started[RGB_INDICATOR_COUNT];
-    static bool     lit[RGB_INDICATOR_COUNT];
-    static uint16_t last_spawn;
-    const uint16_t  now = timer_read();
+static bool rgb_sleep_mode_active(void) {
+    return rgb_matrix_get_mode() == SLEEP_RGB_MODE;
+}
 
-    if (TIMER_DIFF_16(now, last_spawn) >= SLEEP_SPARKLE_INTERVAL_MS) {
-        last_spawn      = now;
-        const uint8_t i = random8_max(RGB_INDICATOR_COUNT);
-        if (!lit[i]) {
-            hsv_t hsv  = ui_sparkle_colour();
-            hsv.v      = 255;
-            colour[i]  = hsv_to_rgb(hsv);
-            lit[i]     = true;
-            started[i] = now;
-            error[i][0] = error[i][1] = error[i][2] = 0.0f;
-        }
+// master only: the slave follows through qmk's own rgb config sync. mode, colour and speed are switched with the
+// _noeeprom calls and put back on waking, so a reset while asleep comes back in the normal mode
+void rgb_sleep_task(bool asleep) {
+    static bool    was_asleep;
+    static uint8_t awake_mode, awake_speed;
+    static hsv_t   awake_hsv;
+    if (asleep == was_asleep) {
+        return;
     }
-    for (uint8_t i = 0; i < RGB_INDICATOR_COUNT; i++) {
-        uint8_t out[3] = {0, 0, 0};
-        if (lit[i]) {
-            const uint16_t elapsed = TIMER_DIFF_16(now, started[i]);
-            if (elapsed >= SLEEP_SPARKLE_TWINKLE_MS) {
-                lit[i] = false;
-            } else {
-                // 0 -> 1 -> 0 over the twinkle, smoothstepped so it starts and turns gently, then through a ~2.5 gamma
-                // so equal steps in time look like equal steps in brightness
-                const float half = SLEEP_SPARKLE_TWINKLE_MS / 2.0f;
-                const float x    = (elapsed < half ? elapsed : SLEEP_SPARKLE_TWINKLE_MS - elapsed) / half;
-                const float p    = x * x * (3.0f - 2.0f * x);
-                const float gain = (p * p + p * p * p) / 2.0f * (SLEEP_SPARKLE_BRIGHTNESS / 255.0f);
-                const uint8_t full[3] = {colour[i].r, colour[i].g, colour[i].b};
-                for (uint8_t c = 0; c < 3; c++) {
-                    const float target = full[c] * gain;
-#    if SLEEP_SPARKLE_DITHER
-                    const float acc = target + error[i][c];
-                    out[c]          = (uint8_t)acc;
-                    error[i][c]     = acc - out[c];
-#    else
-                    out[c] = (uint8_t)(target + 0.5f);
-#    endif
-                }
-            }
-        }
-        rgb_matrix_set_color(base + RGB_INDICATOR_START + i, out[0], out[1], out[2]);
+    was_asleep = asleep;
+    if (asleep) {
+        static const hsv_t sleep_hsv = {SLEEP_RGB_HSV};
+        awake_mode  = rgb_matrix_get_mode();
+        awake_hsv   = rgb_matrix_get_hsv();
+        awake_speed = rgb_matrix_get_speed();
+        rgb_matrix_sethsv_noeeprom(sleep_hsv.h, sleep_hsv.s, sleep_hsv.v);
+        rgb_matrix_set_speed_noeeprom(SLEEP_RGB_SPEED);
+        rgb_matrix_mode_noeeprom(SLEEP_RGB_MODE);
+    } else {
+        rgb_matrix_sethsv_noeeprom(awake_hsv.h, awake_hsv.s, awake_hsv.v);
+        rgb_matrix_set_speed_noeeprom(awake_speed);
+        rgb_matrix_mode_noeeprom(awake_mode == SLEEP_RGB_MODE ? RGB_MATRIX_DEFAULT_MODE : awake_mode);
     }
 }
 #endif
@@ -242,6 +209,22 @@ bool rgb_matrix_indicators_user(void) {
 
     const uint16_t b = half_base();
 
+#if defined(QUANTUM_PAINTER_ENABLE)
+    // the sleep effect owns every led. qmk doesn't clear on a mode change, and effects that only touch a led now and then
+    // (pixel rain) would leave the awake colours up, so each half blanks its own leds on its first sleeping frame
+    static bool sleep_cleared;
+    if (rgb_sleep_mode_active()) {
+        if (!sleep_cleared) {
+            sleep_cleared = true;
+            for (uint16_t i = 0; i < RGB_LEDS_PER_HALF; i++) {
+                rgb_matrix_set_color(b + i, 0, 0, 0);
+            }
+        }
+        return true;
+    }
+    sleep_cleared = false;
+#endif
+
     // per-key leds (keys + thumbs) by ledmap
     set_rgb_ledmap(b + RGB_KEYS_START, RGB_LEDMAP_PER_HALF, KEYS_BRIGHTNESS);
     set_rgb_range(b + RGB_RING_START, RGB_RING_COUNT, is_keyboard_left() ? (hsv_t){LEFT_RING_COLOUR} : (hsv_t){RIGHT_RING_COLOUR}, INDICATOR_BRIGHTNESS_RING);
@@ -249,14 +232,7 @@ bool rgb_matrix_indicators_user(void) {
     set_rgb_dpadmap(b + RGB_DPAD_START, RGB_DPAD_COUNT, DPAD_BRIGHTNESS);
     set_rgb_range(b + RGB_ENC2_START, RGB_ENC2_COUNT, is_keyboard_left() ? (hsv_t){LEFT_ENC2_COLOUR} : (hsv_t){RIGHT_ENC2_COLOUR}, ENCODER_BRIGHTNESS);
 
-#if defined(QUANTUM_PAINTER_ENABLE)
-    if (ui_asleep()) {
-        set_indicator_sleep_sparkle(b);
-    } else
-#endif
-    {
-        set_indicator_fins(b);
-    }
+    set_indicator_fins(b);
 
     // wing insert panel, with the logo inside it
     for (uint8_t i = 0; i < RGB_PANEL_COUNT; i++) {

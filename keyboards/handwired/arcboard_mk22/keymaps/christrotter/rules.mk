@@ -7,6 +7,9 @@ ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	OPT_DEFS += -DRGB_MATRIX_LEDMAPS_ENABLED
 endif
 
+# custom effects, incl. the sleep sparkle; see rgb_matrix_user.inc
+RGB_MATRIX_CUSTOM_USER = yes
+
 ENCODER_MAP_ENABLE = yes
 AUDIO_ENABLE = yes
 HAPTIC_ENABLE = yes

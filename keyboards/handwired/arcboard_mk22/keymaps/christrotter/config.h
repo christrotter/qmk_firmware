@@ -115,9 +115,27 @@
     #define RIGHT_ENC2_COLOUR HSV_GREEN
     #define LOGO_BRIGHTNESS 50
     #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
-    // while the displays sleep (SCREEN_TIMEOUT or UI_SLEEP), the fins twinkle in the sparkle panel's palette instead
+    // sleep-mode.md explains each of these, lists the effects, and says which half needs flashing
+    // while the displays sleep (SCREEN_TIMEOUT or UI_SLEEP), the leds switch to SLEEP_RGB_MODE: the custom
+    // RGB_MATRIX_CUSTOM_SLEEP_SPARKLE, or a built-in enabled below as RGB_MATRIX_<name> (e.g. RGB_MATRIX_PIXEL_RAIN).
+    // it can't be RGB_MATRIX_DEFAULT_MODE (solid colour), since the normal lighting steps aside while it's on
+    #define SLEEP_RGB_MODE RGB_MATRIX_CUSTOM_SLEEP_SPARKLE
+    // built-ins take colour, brightness and speed from these while asleep (put back on waking); the sparkle ignores them.
+    // random-colour effects (pixel rain/flow, jellybean) only use the brightness
+    #define SLEEP_RGB_HSV 170, 255, 60   // h, s, v 0-255; v is capped at max_brightness (90, keyboard.json)
+    #define SLEEP_RGB_SPEED 64           // 0-255, higher = faster
+    // built-ins that look right without real led positions; pixel flow and riverflow run along the chain order.
+    // enabling one also puts it in the awake mode cycle, if an RM_NEXT key is ever added
+    #define ENABLE_RGB_MATRIX_PIXEL_RAIN          // a random led gets a random colour or goes dark, now and then
+    #define ENABLE_RGB_MATRIX_PIXEL_FLOW          // random colours stream down the chain
+    #define ENABLE_RGB_MATRIX_JELLYBEAN_RAINDROPS // every led lit, a random one changes to a random colour
+    #define ENABLE_RGB_MATRIX_STARLIGHT_SMOOTH    // every led breathes SLEEP_RGB_HSV, each out of phase
+    #define ENABLE_RGB_MATRIX_STARLIGHT_DUAL_HUE  // a random led pulses near SLEEP_RGB_HSV's hue
+    #define ENABLE_RGB_MATRIX_RIVERFLOW           // a brightness wave in SLEEP_RGB_HSV runs down the chain
+    // the custom sparkle's settings
     #define SLEEP_SPARKLE_BRIGHTNESS 60  // 0-255, peak brightness of each twinkle
-    #define SLEEP_SPARKLE_PER_SEC 1      // twinkles started per second; more = busier
+    #define SLEEP_SPARKLE_PER_SEC 16      // twinkles started per second, per half (133 leds); more = busier
+    #define SLEEP_SPARKLE_MAX_LIT 128     // most leds twinkling at once per half; ~PER_SEC x TWINKLE_MS / 1000 are, so raise it with those
     #define SLEEP_SPARKLE_TWINKLE_MS 5000 // how long one led takes to fade up and back down; longer = softer
     #define SLEEP_SPARKLE_DITHER 1       // 1 dithers between brightness steps frame to frame for smooth fades; 0 rounds (steppier, no shimmer)
 #endif

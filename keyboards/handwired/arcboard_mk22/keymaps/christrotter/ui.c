@@ -14,6 +14,9 @@
 #include "transactions.h"
 #include "version.h"
 #include "ui.h"
+#if defined(RGB_MATRIX_LEDMAPS_ENABLED)
+#    include "rgb_ledmaps.h"
+#endif
 
 #include "graphics/vt323-24.qff.h"
 #include "graphics/vt323-54.qff.h"
@@ -815,6 +818,9 @@ void housekeeping_task_user(void) {
 
     if (is_keyboard_master()) {
         ui_sync_task();
+#if defined(RGB_MATRIX_LEDMAPS_ENABLED)
+        rgb_sleep_task(!screen_on);
+#endif
     }
     user_config_save_task();
 

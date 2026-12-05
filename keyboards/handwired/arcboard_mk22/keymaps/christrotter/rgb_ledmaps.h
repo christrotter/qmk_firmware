@@ -45,3 +45,8 @@ extern const dpadmap dpadmaps[];
 void set_rgb_ledmap(uint16_t start, uint16_t count, uint8_t val);
 void set_rgb_dpadmap(uint16_t start, uint16_t count, uint8_t val);
 void set_rgb_range(uint16_t start, uint16_t count, hsv_t hsv, uint8_t val);
+
+#if defined(QUANTUM_PAINTER_ENABLE)
+// master: switches the leds to the sleep effect while asleep (ui_asleep()) and back on waking; call every loop
+void rgb_sleep_task(bool asleep);
+#endif
