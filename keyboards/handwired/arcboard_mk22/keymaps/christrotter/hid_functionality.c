@@ -21,8 +21,10 @@ uint8_t appsense_app = _APP_NONE;
         printf("Raw-hid: Send data: %u %u %u\n", data[0], data[1], data[2]);
         raw_hid_send(data, 32);
     }
-    // send the layer half of wled: the highest layer, leaving out the mouse layer. the mouse half is wled_mouse_task's,
-    // and the presets leave it alone, so a layer change (e.g. an app switch) shows even while the mouse is lit or fading
+    // send the layer half of wled: the highest layer, leaving out the mouse layer, and its colour (the layer fin's, at
+    // full brightness) as rgb in data[4..6]; the host sets wled's layer segment to that colour. the mouse half is
+    // wled_mouse_task's, and the host only touches the layer segment, so a layer change (e.g. an app switch) shows even
+    // while the mouse is lit or fading
     void send_wled_layer(layer_state_t state) {
     #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
         state &= ~((layer_state_t)1 << get_auto_mouse_layer());
@@ -35,7 +37,15 @@ uint8_t appsense_app = _APP_NONE;
         data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
         data[2] = _WLED;
         data[3] = layer;
-        printf("Raw-hid: Send WLED layer data: %u %u %u %u\n", data[0], data[1], data[2], data[3]);
+    #    if defined(RGB_MATRIX_LEDMAPS_ENABLED)
+        hsv_t hsv = layer_colour(layer);
+        hsv.v     = 255;
+        const rgb_t rgb = hsv_to_rgb(hsv);
+        data[4] = rgb.r;
+        data[5] = rgb.g;
+        data[6] = rgb.b;
+    #    endif
+        printf("Raw-hid: Send WLED layer data: %u %u %u %u rgb %u %u %u\n", data[0], data[1], data[2], data[3], data[4], data[5], data[6]);
         raw_hid_send(data, 32);
     }
 

@@ -100,14 +100,19 @@ static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightn
     return (uint32_t)brightness * (timeout - elapsed) / timeout;
 }
 
-// four fins of four leds: layer colour, shift, cmd, mouse layer; an unlit fin is explicitly black
-// shift and cmd are solid while held (or locked) and fade out over ONESHOT_TIMEOUT while only a oneshot is pending
-// mouse is solid while the automouse is active (moving, mouse key held, toggled) and fades out over the automouse timeout once it stops
-static void set_indicator_fins(uint16_t base) {
+// a layer's colour (LAYER_n_COLOUR), the one source for both the layer fin and wled's layer segment (send_wled_layer)
+hsv_t layer_colour(uint8_t layer) {
     static const hsv_t layer_colors[] = {
         {LAYER_0_COLOUR}, {LAYER_1_COLOUR}, {LAYER_2_COLOUR}, {LAYER_3_COLOUR}, {LAYER_4_COLOUR},
         {LAYER_5_COLOUR}, {LAYER_6_COLOUR}, {LAYER_7_COLOUR}, {LAYER_8_COLOUR}, {LAYER_9_COLOUR},
     };
+    return layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE};
+}
+
+// four fins of four leds: layer colour, shift, cmd, mouse layer; an unlit fin is explicitly black
+// shift and cmd are solid while held (or locked) and fade out over ONESHOT_TIMEOUT while only a oneshot is pending
+// mouse is solid while the automouse is active (moving, mouse key held, toggled) and fades out over the automouse timeout once it stops
+static void set_indicator_fins(uint16_t base) {
     static const uint8_t fin_mod_mask[4] = {0, MOD_MASK_SHIFT, MOD_MASK_GUI, 0};
     static uint8_t       fin_oneshot_seen[4];
     static uint32_t      fin_armed_at[4];
@@ -125,7 +130,7 @@ static void set_indicator_fins(uint16_t base) {
 
     const bool  fin_solid[4]  = {true, held_mods & MOD_MASK_SHIFT, held_mods & MOD_MASK_GUI, mouse_active};
     const hsv_t fin_color[4]  = {
-        layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE},
+        layer_colour(layer),
         {HSV_GREEN},
         {HSV_PURPLE},
         {HSV_BLUE},
