@@ -1,0 +1,228 @@
+# Improvements: made, tried, ideas
+
+A running list of what the mk22 setup does, what was tried and taken out, and ideas not yet done. It covers three repos:
+
+- **firmware**: this folder (`qmk_firmware`, branch `arcboard-series`)
+- **qmk-hid-host**: `~/git/qmk-hid-host` (branch `arc-hid-host`), the macOS host app: AppSense, relay, WLED calls, screensaver
+- **wled-pipeline**: `~/git/wled-pipeline`, which generates and deploys the WLED strip's segments and presets
+
+How to keep it up to date:
+
+- Update this file in the same change as the work: a new feature goes under **Current feature set**; a feature taken out moves to **Tried and removed**; an idea raised in conversation goes under **Ideas** straight away, even if it's half-formed.
+- One line per entry, with the date (or commit) and repo when it isn't this one. The detail lives in `readme.md`, the keymap docs, `performance.md` or the other repo; link to it rather than repeating it.
+- This file is about features. Bugs go in `issues.md`, rejected fixes in `wont-do.md`, scan-rate items in `performance.md`. An idea that's also tracked there gets a pointer here, not a copy.
+- When an idea is done, move it to the feature set. When it's dropped, move it to **Tried and removed** (if it was tried) or delete it with a note in `wont-do.md` (if it was ruled out without trying).
+- Sub-groups are free to change as the list grows.
+
+Dates are from git history; entries before 2026-12-01 were reconstructed from commit messages and code on 2026-12-06.
+
+## Current feature set
+
+### Hardware (per half)
+
+Full list and PCB links in `readme.md` ("Features", "Links").
+
+- STM32F407 mainboard (`arcboard-stm32-mk2`) with tinyuf2, 16 MB SPI flash, handedness pin, RTC with CR2032, protection circuits, SWD and I2C broken out, onboard and remote boot/reset buttons
+- single 60-pin FFC loom (`arcboard-mk22-ffc`) to every peripheral board; JST-PHD for USB and the bottom shell
+- 4x6 + 5 thumbs (Cyboard), 3 paddles, 5-way dpad, 2 top encoders + 1 ring encoder, PMW3360 trackball, four-fin indicator array, LED wing panel with logo
+- ST7789 240x280 IPS display, PWM backlight
+- piezo with a tuned resonator chamber, PAM8302 amp off the DAC
+- DRV2605L + LRA haptics
+- foaming TPU palm rest and feet; no heat-set inserts
+
+### Keymap and input
+
+- layers: `_QWERTY`, app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`), `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`. App layers sit just above the base so held layers win (2026-12-05, issue 23)
+- home row mods (`HOME_*`), oneshot shift/cmd with `ONESHOT_TAP_TOGGLE`
+- tap-hold keys: `n` hold = cmd+shift+n, play hold = next track, `KC_YAY` types `\o/`
+- `ALT_TAB` / `SFT_ALT_TAB` / `SUP_ALT_TAB` hold cmd for 1 s so repeated taps walk the app switcher; they don't end or extend the automouse (2026-12-03)
+- `KC_FINDER` (Spotlight), `KC_PD_LAYER` cycles the foot pedals' layer over raw HID relay
+- paddles and dpad in the matrix; matrix mirroring off (`performance.md` 3b)
+- bootmagic on the first thumb key of the USB half
+
+### Pointing
+
+- right trackball: mouse at `PMW33XX_CPI` 500 (lowered from 600 for overshoot, 2026-12-01), drag-scroll toggle (`DRG_TOG`) at `DRAGSCROLL_CPI` (2026-11-24)
+- left trackball: always scroll, own CPI and divisor, doesn't trigger the automouse (2026-11-24)
+- automouse layer, with a manual toggle (`AM_Toggle`) (2026-12-03)
+- `MOUSE LOCK` / `DRAGSCROLL` shown on the display
+
+### Encoders
+
+- encoder map per layer: alt-tab, media, volume, Chrome tab left/right, page up/down
+- custom `encoder_driver_task` with a time filter (`ENCODER_FILTER_MS`) and MCU pull-ups off, fixing phantom steps on the long loom (2026-11-28 onward)
+
+### Display and UI
+
+Detail in `readme.md`, "display".
+
+- startup screen: version, build time, QMK logo, held until the link is up and at least 2 s (2026-12-05)
+- startup charge-up: key rows then fins light in turn, timed to the screen hold (2026-12-06)
+- startup sync: both halves start screen, lights and chime at one shared moment (2026-12-06)
+- normal layout: app | layer, mouse lock | drag-scroll, middle panel, scan rate | `APPSENSE` heartbeat cell (2026-11-29)
+- middle panel modes (`UI_MODE`): colour sparkle, bongocat with alternating paws (2026-11-29)
+- sparkle palettes (`UI_PALETTE`): seven, saved to EEPROM on both halves (2026-11-29)
+- `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
+- no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
+- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name
+- flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
+- backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
+- `SCANS` scan-rate label (`DEBUG_MATRIX_SCAN_RATE`)
+- VT323 font, logos and bongocat sprites converted with QP tools; text padded and only changed labels redrawn
+
+### RGB
+
+Detail in `readme.md`, rgb section.
+
+- per-layer ledmaps for keys/thumbs (`ledmaps[]`) and dpad (`dpadmaps[]`), with `___t___` fall-through (2026-11-25)
+- per-side ring and encoder colours (2026-11-27), per-segment brightness defines (2026-11-24/25)
+- four indicator fins: layer colour, shift, cmd, mouse. Oneshots fade out over `ONESHOT_TIMEOUT`; the mouse fin fades over the automouse timeout and is synced to the slave (2026-11-24 to 2026-11-28)
+- whole chain layout in `config.h` segment defines, with a build-time check against `keyboard.json`
+- startup and boot fin gradients from the current sparkle palette
+
+### Sleep
+
+Detail in `keymaps/christrotter/sleep-mode.md`.
+
+- sleep after `SCREEN_TIMEOUT` (15 min) or at once on `UI_SLEEP` (2026-12-05)
+- whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
+- `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
+
+### Audio
+
+Detail in `keymaps/christrotter/songs.md`.
+
+- startup chime as a duet: master plays melody, slave harmony (2026-11-28)
+- chimes whenever the slave connects or reconnects, not only at boot; lands with the startup sequence (2026-12-06)
+- `song_tool.py` checks songs and plays a stereo preview (2026-11-28)
+
+### Haptics
+
+Detail in `keymaps/christrotter/haptics.md`.
+
+- per-key click, only on the half the key is on (`HAPTICS_PER_HALF`), with no extra serial traffic (2026-12-01)
+- effect and timing re-applied every boot; auto-calibration aborted; power-on greeting off
+- power-cycle with SDA/SCL held low so a soft reset doesn't leave the DRV2605L stuck (2026-12-05, issue 24)
+
+### Split link
+
+- USART at 1.2 Mbaud; `FORCED_SYNC_THROTTLE_MS` 500
+- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, key count, config screen, sleep, bootloader, startup time), kb_config (automouse state)
+- WPM synced for the slave's panel
+
+### Performance
+
+Detail and numbers in `performance.md`.
+
+- settle delay only after columns with a key down (+1,200 scans)
+- `-O2` (+100), forced resync throttle (+50), matrix mirroring off (+30), display SPI at 42 MHz (+25)
+- overall ~1,900 → ~4,100 scans/s on 2026-11-29 (commit message; measured on the `SCANS` label)
+
+### Host integration (qmk-hid-host)
+
+- AppSense: the focused macOS app picks the app layer (VS Code, Chrome, Fusion, KiCad) (2025-05, KiCad 2025-07)
+- Chrome tab detection: a mapped domain (e.g. `cad.onshape.com` → Fusion) switches like an app, by AppleScript polling (2026-02-14)
+- relay: packets between devices, used for the foot pedals' layer (2025-01 upstream; layer control moved from pedals to keyboard 2025-11-30)
+- 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01)
+- WLED layer segment set to the keyboard's layer colour (2026-12-05)
+- WLED mouse segment follows the automouse fin; pulses while the automouse is toggled on (2026-12-05/06)
+- screensaver packet runs `open -a ScreenSaverEngine` (2026-12-06)
+- SwiftBar menu-bar app and `install.sh` (2026-12-01)
+- `apiEndpoint` and `chromeTabMappings` in config, added if missing (2026-02-14)
+
+### WLED (wled-pipeline)
+
+- generates segments and two presets (`background`, `boot`) from `src/main.py`, with hardware settings (2025-06; modernised 2026-12-05)
+- validation against the device's real limits, a rehearsal against a fake WLED, backups, read-back and rollback before reboot (2026-12-05)
+- `./pipeline.sh` build → test → deploy; pytest suite as a pre-commit hook (2026-12-05)
+- presets never touch the mouse segment's on/off or brightness, so a preset load doesn't break a running fade (2026-12-05)
+- mouse segment's second colour at 30% so the pulse never goes dark (2026-12-06)
+
+### Tooling and process
+
+- `build.sh` lint + compile, uf2 copies to the userspace repo
+- `CLAUDE.md`, `issues.md` / `issues-fixed.md` / `wont-do.md` in both firmware and qmk-hid-host (2026-12-01); `CLAUDE.md` in wled-pipeline (2026-12-06)
+- `claude-tools/firmware-baseline.sh` and `firmware-compare.sh` for no-behaviour-change edits (2026-12-01)
+- debugging write-ups: `drv2605l-debugging.md`, `haptic-issue-24.md`
+
+## Tried and removed
+
+| What | Repo | When | Why it went | Replaced by / detail |
+|---|---|---|---|---|
+| LVGL integration | firmware | removed 2026-12-01 | not used; UI is Quantum Painter | QP UI (`ui.c`) |
+| drashna `drag_scroll` community module | firmware | removed 2026-11-25 ("for now") | | own drag-scroll in `arcboard_mk22.c` (`DRG_TOG`) |
+| wpm graph panel mode | firmware | removed 2026-11-29 | | sparkle and bongocat (`readme.md` still lists it: issue 14) |
+| blank (black) panel mode | firmware | removed 2026-11-29 | | as above |
+| app name in the top UI row | firmware | removed 2026-11-29 | | bigger layer label |
+| `APPSENSE` cell on the slave | firmware | removed 2026-12-01 | slave has no host state | blank cell |
+| sleep sparkle on the fins only, drawn from the indicators code | firmware | replaced 2026-12-05, same day | | whole-board custom rgb effect |
+| sleep sparkle dithering (`SLEEP_SPARKLE_DITHER 1`) | firmware | turned off 2026-12-05 | visible 6-20 Hz flicker near off | rounding; see `sleep-mode.md` |
+| QMK `STARTUP_SONG` | firmware | 2026-11-28 | resetting one half left the other silent | link-synced duet chime |
+| haptics on both halves for every press | firmware | 2026-12-01 | | `HAPTICS_PER_HALF` |
+| split serial at 2 Mbaud | firmware | reverted 2026-12-01 | slave flicker and stray commands | `wont-do.md` |
+| trackball SPI divisor 64 (in spec) | firmware | reverted 2026-12-01 | trackball stopped | `wont-do.md` (issue 4) |
+| `PMW33XX_CPI` 600 | firmware | 2026-12-01 | cursor overshoot | 500 |
+| per-layer WLED presets | wled-pipeline | removed 2026-12-05 | colours had to be kept in step with firmware | keyboard sends the layer colour, host sets the segment |
+| WLED mouse state tied to layer state | all three | split 2026-12-05 | layer change mid-fade turned the mouse segment off (issue 21) | separate mouse segment calls |
+| WLED calls in qmk-hid-host (first round) | qmk-hid-host | removed 2025-04-26 | | re-added later via `apiEndpoint` |
+| Time, Volume, Layout providers on macOS | qmk-hid-host | commented out (date not checked) | not used by this keyboard | only Relay and AppSense run on macOS |
+| Windows and Linux releases | qmk-hid-host | removed 2025-06-16 | Mac only | |
+
+## Ideas
+
+Not started unless the status says so. "Source" is where it came from, so the reasoning can be found again.
+
+### Display and UI
+
+| Idea | Source | Added |
+|---|---|---|
+| keep the flashing screen lit through tinyuf2 (tinyuf2 drives B14/B1 high, or pull-ups on them next board rev) | `readme.md`, display | 2026-12-05 |
+| APPSENSE pulse: fill only around the text box | `performance.md` 5b | 2026-11-29 |
+| sparkle panel: spread cells across loop passes to cut stalls while typing | `performance.md` 5c | 2026-11-29 |
+| bigger QP pixdata buffer | `performance.md` 5d | 2026-11-29 |
+| heartbeat that shows providers are alive, not just that the host can write | qmk-hid-host issue 8 | 2026-12-01 |
+
+### RGB and sleep
+
+| Idea | Source | Added |
+|---|---|---|
+| real LED x/y positions in `keyboard.json`, which unlocks ~20 more QMK effects (bands, pinwheels, waves) | `sleep-mode.md` | 2026-12-05 |
+| `"matrix"` entries for key LEDs, for `PIXEL_FRACTAL`/`DIGITAL_RAIN` | `sleep-mode.md` | 2026-12-05 |
+| a key to cycle sleep patterns at runtime | `sleep-mode.md` | 2026-12-05 |
+| dither the sleep sparkle only above a level (~4), smooth fades without the flicker | `sleep-mode.md` | 2026-12-05 |
+| ring/encoder/panel colours by layer (`set_rgb_range` per layer) | `readme.md` TODO | (old) |
+| cache ledmap colours on layer change | `performance.md` 6 | 2026-11-29 |
+| `RGB_MATRIX_LED_FLUSH_LIMIT` 33 | `performance.md` 6 | 2026-11-29 |
+| flush only this half's 133 LEDs | `performance.md` 7 | 2026-11-29 |
+
+### Haptics and audio
+
+| Idea | Source | Added |
+|---|---|---|
+| try lighter effects for key presses (sharp tick, soft bump); only strong click has been felt | `haptics.md` | 2026-12-01 |
+| longer effects (double click, buzz, ramp) for one-off events: layer change, automouse, sleep, connect | `haptics.md` | 2026-12-01 |
+| quiet groups (`NO_HAPTIC_*`) or per-key rules | `haptics.md` | 2026-12-01 |
+| haptic keycodes on `_MGMT`; continuous mode untested | `haptics.md` | 2026-12-01 |
+
+### Split link and performance
+
+| Idea | Source | Added |
+|---|---|---|
+| split serial at 1.5 Mbaud (est. +200 scans), with a long soak test | `wont-do.md` | 2026-12-01 |
+| `indicators` sync off | `performance.md` 3c | 2026-11-29 |
+
+### Host and WLED
+
+| Idea | Source | Added |
+|---|---|---|
+| Chrome tab detection by extension or Accessibility API, for lower latency than 250 ms polling | qmk-hid-host `CHROME_TAB_DETECTION_OPTIONS.md` | 2026-02-14 |
+| send the focused app on start/reconnect, not only on the next switch | qmk-hid-host issue 16 | 2026-12-01 |
+| resend WLED layer and mouse state periodically or on host/WLED restart | firmware issue 22 | 2026-12-05 |
+
+### Hardware (next revision)
+
+| Idea | Source | Added |
+|---|---|---|
+| move the I2C pull-ups to `HAPTIC_3V3`, or drop the haptic load switch | issue 26 | 2026-12-05 |
+| check other switched rails driven while off (LCD, RGB, amp) | issue 27 | 2026-12-05 |
+| replace the snapped left paddle FFC, then move `SUP_ALT_TAB` back off the right hand (temp move in `98398265a3`) | issue 25 | 2026-12-06 |
