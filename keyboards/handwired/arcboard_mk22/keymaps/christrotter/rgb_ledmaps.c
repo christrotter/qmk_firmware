@@ -112,6 +112,16 @@ hsv_t layer_colour(uint8_t layer) {
     return layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE};
 }
 
+#define FIN_COUNT 4 // the indicator leds are this many fins, each lit as one colour
+
+// one colour per fin onto the indicator leds
+static void write_fins(uint16_t base, const rgb_t fin_rgb[FIN_COUNT]) {
+    for (uint8_t i = 0; i < RGB_INDICATOR_COUNT; i++) {
+        const rgb_t rgb = fin_rgb[indicator_fin(i)];
+        rgb_matrix_set_color(base + RGB_INDICATOR_START + i, rgb.r, rgb.g, rgb.b);
+    }
+}
+
 // four fins of four leds: layer colour, shift, cmd, mouse layer; an unlit fin is explicitly black
 // shift and cmd are solid while held (or locked) and fade out over ONESHOT_TIMEOUT while only a oneshot is pending
 // mouse is solid while the automouse is active (moving, mouse key held, toggled) and fades out over the automouse timeout once it stops
@@ -140,8 +150,8 @@ static void set_indicator_fins(uint16_t base) {
         {HSV_BLUE},
     };
 
-    rgb_t fin_rgb[4];
-    for (uint8_t fin = 0; fin < 4; fin++) {
+    rgb_t fin_rgb[FIN_COUNT];
+    for (uint8_t fin = 0; fin < FIN_COUNT; fin++) {
         // the oneshot timeout restarts whenever the pending oneshot mods change
         const uint8_t pending = oneshot & fin_mod_mask[fin];
         if (pending && pending != fin_oneshot_seen[fin]) {
@@ -168,14 +178,42 @@ static void set_indicator_fins(uint16_t base) {
         }
         fin_rgb[fin] = hsv_to_rgb(hsv);
     }
-
-    for (uint8_t i = 0; i < RGB_INDICATOR_COUNT; i++) {
-        const rgb_t rgb = fin_rgb[indicator_fin(i)];
-        rgb_matrix_set_color(base + RGB_INDICATOR_START + i, rgb.r, rgb.g, rgb.b);
-    }
+    write_fins(base, fin_rgb);
 }
 
 #if defined(QUANTUM_PAINTER_ENABLE)
+#    include "ui.h"
+
+// QK_BOOT: the fins step through the sparkle palette, front to back. the slave shows them from its indicators for as
+// long as the master's in its bootloader; the master shows them until it jumps, when tinyuf2 lets the led power go
+static void set_boot_fins(uint16_t base) {
+    rgb_t fin_rgb[FIN_COUNT];
+    for (uint8_t fin = 0; fin < FIN_COUNT; fin++) {
+        hsv_t hsv    = ui_palette_step(fin, FIN_COUNT);
+        hsv.v        = FIN_BRIGHTNESS_BOOT;
+        fin_rgb[fin] = hsv_to_rgb(hsv);
+    }
+    write_fins(base, fin_rgb);
+}
+
+// startup: the fins charge up one after another, layer fin to mouse fin, each fading in over FIN_STARTUP_STEP_MS in its
+// step of the sparkle palette, then all fade out with the startup screen
+static void set_startup_fins(uint16_t base, uint32_t elapsed, uint16_t fade) {
+    rgb_t fin_rgb[FIN_COUNT];
+    for (uint8_t fin = 0; fin < FIN_COUNT; fin++) {
+        const uint32_t start  = (uint32_t)fin * FIN_STARTUP_STEP_MS;
+        const uint32_t charge = elapsed <= start ? 0 : MIN(elapsed - start, FIN_STARTUP_STEP_MS);
+        hsv_t          hsv    = ui_palette_step(fin, FIN_COUNT);
+        hsv.v                 = (uint32_t)FIN_BRIGHTNESS_STARTUP * charge / FIN_STARTUP_STEP_MS * fade / 1000;
+        fin_rgb[fin]          = hsv_to_rgb(hsv);
+    }
+    write_fins(base, fin_rgb);
+}
+
+void rgb_boot_fins_show(void) {
+    set_boot_fins(half_base());
+    rgb_matrix_update_pwm_buffers();
+}
 #    ifndef SLEEP_RGB_MODE
 #        define SLEEP_RGB_MODE RGB_MATRIX_CUSTOM_SLEEP_SPARKLE
 #    endif
@@ -241,7 +279,18 @@ bool rgb_matrix_indicators_user(void) {
     set_rgb_dpadmap(b + RGB_DPAD_START, RGB_DPAD_COUNT, DPAD_BRIGHTNESS);
     set_rgb_range(b + RGB_ENC2_START, RGB_ENC2_COUNT, is_keyboard_left() ? (hsv_t){LEFT_ENC2_COLOUR} : (hsv_t){RIGHT_ENC2_COLOUR}, ENCODER_BRIGHTNESS);
 
-    set_indicator_fins(b);
+#if defined(QUANTUM_PAINTER_ENABLE)
+    uint32_t startup_elapsed;
+    uint16_t startup_fade;
+    if (ui_bootloader()) {
+        set_boot_fins(b); // slave: the master's in its bootloader
+    } else if (ui_startup_showing(&startup_elapsed, &startup_fade)) {
+        set_startup_fins(b, startup_elapsed, startup_fade);
+    } else
+#endif
+    {
+        set_indicator_fins(b);
+    }
 
     // wing insert panel, with the logo inside it
     for (uint8_t i = 0; i < RGB_PANEL_COUNT; i++) {

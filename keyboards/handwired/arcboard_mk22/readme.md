@@ -203,7 +203,7 @@ The backlight (LCD_BL, B1) is dimmed with 1kHz pwm from TIM1's complementary cha
 
 Every whole-screen change (startup to normal, normal to and from config, the flashing screen) fades: the backlight fades out over `UI_FADE_MS` (400ms) while the old screen keeps updating, the new screen is drawn whole while it's dark, then it fades back in over the same time. That hides the ~50ms full-screen draw. Sleep and wake still switch the backlight straight off and on.
 
-- startup screen (firmware version + build date/time, QMK logo, keyboard name), faded in on every boot or reset, until the split link is up and for at least `UI_STARTUP_SCREEN_MS` (3s). it then fades into the normal layout:
+- startup screen (firmware version + build date/time, QMK logo, keyboard name), faded in on every boot or reset, until the split link is up and for at least `UI_STARTUP_SCREEN_MS` (2s). meanwhile the indicator fins charge up one after another, layer fin to mouse fin, each fading in over `FIN_STARTUP_STEP_MS` (350ms) in its step of the sparkle palette (`set_startup_fins` in `rgb_ledmaps.c`, the same four-step gradient as on `QK_BOOT`, at `FIN_BRIGHTNESS_STARTUP`), and fade out with the startup screen. each half runs this from its own startup screen, so it needs no sync. it then fades into the normal layout:
   - app (from appsense) | layer: the highest active layer, leaving out the mouse layer (like the layer fin)
   - `MOUSE LOCK` | `DRAGSCROLL`, inverted while on
   - middle panel: wpm graph, bongocat (a paw comes down on every key press, alternating), blank or a colour sparkle (random cells around a drifting hue, or from a palette, faster as you type); `UI_MODE` (on `_MGMT`, F position) cycles it
@@ -216,6 +216,7 @@ Every whole-screen change (startup to normal, normal to and from config, the fla
   - on the usb half this blocks: fade out, draw, fade in, then hold
   - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
   - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
+  - the indicator fins on both halves light up as a four-step gradient through the current sparkle palette, front to back (`set_boot_fins` in `rgb_ledmaps.c`, colours from `ui_palette_step` in `ui.c`, brightness `FIN_BRIGHTNESS_BOOT`). hues blend the short way round and white only desaturates; rainbow goes once round the wheel, and a one-colour palette steps across its sparkle spread. the usb half sets and flushes its own straight from `shutdown_user()`, since its rgb task won't run again, and they go dark when it jumps; the other half's indicators show them until the usb half comes back
   - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen
   - bootmagic: hold the usb half's key while plugging in to clear its eeprom and enter the bootloader. left: Backspace, the first key of the left thumb row (matrix 0,0); right: Space, the first key of the right thumb row (matrix 11,0, `split.bootmagic` in `keyboard.json`)
 - the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, sparkle palette, a key press count for bongocat, the config screen, `UI_SLEEP`, entering the bootloader) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
@@ -358,7 +359,7 @@ For each side:
 
 Both helpers take `(start, count)`, not an inclusive end - that's what used to need the mystery `-1`s.
 
-Brightness per segment comes from `KEYS_BRIGHTNESS`, `INDICATOR_BRIGHTNESS_RING` (ring), `DPAD_BRIGHTNESS` (dpad), `FIN_BRIGHTNESS_LAYER` / `FIN_BRIGHTNESS_ONESHOT` / `FIN_BRIGHTNESS_MOUSE` (layer, shift+cmd and automouse indicator fins), `ENCODER_BRIGHTNESS` (enc1 + enc2), `LOGO_BRIGHTNESS`, and `PANEL_BRIGHTNESS` in `keymaps/christrotter/config.h` - they're user preferences, so they live with the keymap, while the chain layout (hardware) stays in the keyboard `config.h`.
+Brightness per segment comes from `KEYS_BRIGHTNESS`, `INDICATOR_BRIGHTNESS_RING` (ring), `DPAD_BRIGHTNESS` (dpad), `FIN_BRIGHTNESS_LAYER` / `FIN_BRIGHTNESS_ONESHOT` / `FIN_BRIGHTNESS_MOUSE` / `FIN_BRIGHTNESS_BOOT` (layer, shift+cmd, automouse and `QK_BOOT` indicator fins), `ENCODER_BRIGHTNESS` (enc1 + enc2), `LOGO_BRIGHTNESS`, and `PANEL_BRIGHTNESS` in `keymaps/christrotter/config.h` - they're user preferences, so they live with the keymap, while the chain layout (hardware) stays in the keyboard `config.h`.
 
 Gotcha: any colour with hue 0 and sat 0 is skipped (meant for black/off), which also catches white. So the white parts of the wing insert show the base effect, not `HSV_WHITE` at `PANEL_BRIGHTNESS`. This is accepted: the skip is also what lets `___t___` leds show the base effect (see issue 3 in `wont-do.md`).
 

@@ -167,6 +167,8 @@ typedef struct {
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
 static uint32_t   startup_drawn;        // when the startup screen went up; it holds for UI_STARTUP_SCREEN_MS from here
+static bool       startup_up = true;    // the startup screen is still showing, so the fins run their startup sequence
+static uint16_t   startup_fade = 1000;  // how lit the startup screen is while it fades out, 0-1000, for the fins to follow
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
 // the user block of eeprom; only ui.c uses it so far
@@ -673,6 +675,47 @@ hsv_t ui_sparkle_colour(void) {
     return (hsv_t){colour.hue, colour.sat, 0};
 }
 
+// step 0..steps-1 of the current palette as a gradient, first colour to last. hues blend the short way round, and white
+// (sat 0) takes its neighbour's hue so red to white only desaturates. rainbow goes once round the wheel, and a
+// one-colour palette steps across its spread
+hsv_t ui_palette_step(uint8_t step, uint8_t steps) {
+    const sparkle_palette_t *palette = &sparkle_palettes[ui_state.sparkle_palette];
+    const uint8_t            last    = steps > 1 ? steps - 1 : 1;
+
+    if (!palette->colours) {
+        return (hsv_t){(uint16_t)step * 256 / steps, 255, 0};
+    }
+    if (palette->count == 1) {
+        const sparkle_colour_t c = palette->colours[0];
+        return (hsv_t){c.hue - palette->spread + 2 * palette->spread * step / last, c.sat, 0};
+    }
+    // position along the palette in 1/256ths of a colour
+    const uint16_t pos = (uint32_t)step * (palette->count - 1) * 256 / last;
+    const uint8_t  i   = pos >> 8;
+    if (i >= palette->count - 1) {
+        const sparkle_colour_t c = palette->colours[palette->count - 1];
+        return (hsv_t){c.hue, c.sat, 0};
+    }
+    const uint8_t          frac = pos & 0xFF;
+    const sparkle_colour_t a    = palette->colours[i], b = palette->colours[i + 1];
+    const uint8_t          ah = a.sat ? a.hue : b.hue, bh = b.sat ? b.hue : a.hue;
+    const int8_t           dh = (int8_t)(bh - ah);
+    return (hsv_t){ah + dh * frac / 256, a.sat + ((int16_t)b.sat - a.sat) * frac / 256, 0};
+}
+
+bool ui_bootloader(void) {
+    return ui_state.bootloader;
+}
+
+bool ui_startup_showing(uint32_t *elapsed, uint16_t *fade) {
+    if (!startup_up) {
+        return false;
+    }
+    *elapsed = timer_elapsed32(startup_drawn);
+    *fade    = startup_fade;
+    return true;
+}
+
 // repaints a few random cells per frame in shades of the palette (by default, around a slowly drifting hue), so the
 // colour changes by sparkling over rather than wiping. some flash white for a few frames first. faster typing repaints
 // more cells per frame, and so does switching palettes for a moment
@@ -962,6 +1005,11 @@ void housekeeping_task_user(void) {
 
     const screen_t wanted = wanted_screen();
     const uint16_t level  = fade_task(screen == wanted);
+    if (screen == SCREEN_STARTUP) {
+        // the fins follow the startup screen's fade out (and stay dark once it's done), but not its fade in: they charge up on their own
+        const bool leaving = fade == FADE_OUT || (fade == FADE_DARK && screen != wanted);
+        startup_fade       = leaving ? (uint32_t)level * 1000 / MAX(UI_BACKLIGHT_LEVEL, 1) : 1000;
+    }
     if (backlight != (screen_on ? level : 0)) {
         backlight = screen_on ? level : 0;
         display_backlight_set(backlight);
@@ -972,7 +1020,8 @@ void housekeeping_task_user(void) {
     last_draw = timer_read32();
 
     if (screen != wanted && fade == FADE_DARK) {
-        screen = wanted;
+        screen     = wanted;
+        startup_up = false; // never returned to
         switch (screen) {
             case SCREEN_FLASHING:
                 draw_flashing();
@@ -1024,6 +1073,9 @@ bool shutdown_user(bool jump_to_bootloader) {
         if (is_transport_connected()) {
             transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(ui_state), &ui_state);
         }
+#if defined(RGB_MATRIX_LEDMAPS_ENABLED)
+        rgb_boot_fins_show();
+#endif
         if (fade != FADE_DARK) {
             fade_blocking(false); // from full, even if it was mid-fade; close enough for a screen seen once
         }
