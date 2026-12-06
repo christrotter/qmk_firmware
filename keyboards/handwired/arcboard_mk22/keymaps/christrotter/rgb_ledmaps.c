@@ -196,16 +196,41 @@ static void set_boot_fins(uint16_t base) {
     write_fins(base, fin_rgb);
 }
 
-// startup: the fins charge up one after another, layer fin to mouse fin, each fading in over FIN_STARTUP_STEP_MS in its
-// step of the sparkle palette, then all fade out with the startup screen
-static void set_startup_fins(uint16_t base, uint32_t elapsed, uint16_t fade) {
+#define KEY_ROWS 4                             // the key rows above the thumbs, one led per column in each
+#define STARTUP_STAGES (KEY_ROWS + FIN_COUNT) // startup charges the key rows, then the fins
+
+// which key row a key led is in, 0 = the n row up to 3 = the top row. LEDMAP chains each column's four keys as the
+// y row, h row, n row, then the top row, on both halves
+static uint8_t key_row(uint8_t i) {
+    const uint8_t pos = i % KEY_ROWS;
+    return pos == KEY_ROWS - 1 ? KEY_ROWS - 1 : KEY_ROWS - 2 - pos;
+}
+
+// one stage of the startup charge: the startup screen's hold is split evenly between the stages, so the last one is lit
+// just as the screen starts to fade out. dark until its turn, fading in over its share in its step of the sparkle
+// palette, then dimmed with the startup screen's fade out
+static rgb_t startup_rgb(uint8_t stage, uint16_t progress, uint16_t fade, uint8_t brightness) {
+    const int32_t charge = MIN(MAX((int32_t)progress * STARTUP_STAGES - (int32_t)stage * 1000, 0), 1000);
+    hsv_t         hsv    = ui_palette_step(stage, STARTUP_STAGES);
+    hsv.v                = (uint32_t)brightness * charge / 1000 * fade / 1000;
+    return hsv_to_rgb(hsv);
+}
+
+// startup: the keyboard charges up from the n row through the h, y and top rows, then the fins from the layer fin to
+// the mouse fin, and everything fades out with the startup screen
+static void set_startup_leds(uint16_t base, uint16_t progress, uint16_t fade) {
+    rgb_t row_rgb[KEY_ROWS];
+    for (uint8_t row = 0; row < KEY_ROWS; row++) {
+        row_rgb[row] = startup_rgb(row, progress, fade, KEYS_BRIGHTNESS_STARTUP);
+    }
+    for (uint8_t i = 0; i < RGB_KEYS_COUNT; i++) {
+        const rgb_t rgb = row_rgb[key_row(i)];
+        rgb_matrix_set_color(base + RGB_KEYS_START + i, rgb.r, rgb.g, rgb.b);
+    }
+
     rgb_t fin_rgb[FIN_COUNT];
     for (uint8_t fin = 0; fin < FIN_COUNT; fin++) {
-        const uint32_t start  = (uint32_t)fin * FIN_STARTUP_STEP_MS;
-        const uint32_t charge = elapsed <= start ? 0 : MIN(elapsed - start, FIN_STARTUP_STEP_MS);
-        hsv_t          hsv    = ui_palette_step(fin, FIN_COUNT);
-        hsv.v                 = (uint32_t)FIN_BRIGHTNESS_STARTUP * charge / FIN_STARTUP_STEP_MS * fade / 1000;
-        fin_rgb[fin]          = hsv_to_rgb(hsv);
+        fin_rgb[fin] = startup_rgb(KEY_ROWS + fin, progress, fade, FIN_BRIGHTNESS_STARTUP);
     }
     write_fins(base, fin_rgb);
 }
@@ -280,12 +305,12 @@ bool rgb_matrix_indicators_user(void) {
     set_rgb_range(b + RGB_ENC2_START, RGB_ENC2_COUNT, is_keyboard_left() ? (hsv_t){LEFT_ENC2_COLOUR} : (hsv_t){RIGHT_ENC2_COLOUR}, ENCODER_BRIGHTNESS);
 
 #if defined(QUANTUM_PAINTER_ENABLE)
-    uint32_t startup_elapsed;
+    uint16_t startup_progress;
     uint16_t startup_fade;
     if (ui_bootloader()) {
         set_boot_fins(b); // slave: the master's in its bootloader
-    } else if (ui_startup_showing(&startup_elapsed, &startup_fade)) {
-        set_startup_fins(b, startup_elapsed, startup_fade);
+    } else if (ui_startup_showing(&startup_progress, &startup_fade)) {
+        set_startup_leds(b, startup_progress, startup_fade); // over the keys' ledmap colours, drawn above
     } else
 #endif
     {

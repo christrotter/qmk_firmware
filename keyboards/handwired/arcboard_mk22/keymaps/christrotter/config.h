@@ -109,9 +109,10 @@
     #define FIN_BRIGHTNESS_ONESHOT 150    // shift + cmd fins; a pending oneshot starts here and fades to 0 over ONESHOT_TIMEOUT
     #define FIN_BRIGHTNESS_MOUSE 90      // automouse fin
     #define FIN_BRIGHTNESS_BOOT 150      // all four fins on QK_BOOT, each a step through the sparkle palette
-    #define FIN_BRIGHTNESS_STARTUP 150   // fins at startup, each a step through the sparkle palette
-    #define FIN_STARTUP_STEP_MS 350      // startup: each fin fades in over this long, after the one before it; all four take 4x this,
-                                         // and should be lit before the startup screen fades out (UI_STARTUP_SCREEN_MS, 2000ms)
+    // startup: the n, h, y and top key rows, then the four fins, light up in turn, each a step through the sparkle palette.
+    // they share UI_STARTUP_SCREEN_MS evenly, so the last fin is lit just as the startup screen starts to fade out
+    #define KEYS_BRIGHTNESS_STARTUP 90   // key rows at startup
+    #define FIN_BRIGHTNESS_STARTUP 150   // fins at startup
     #define ENCODER_BRIGHTNESS 150        // enc1 + enc2
     // ring and encoder led colours per half (hsv initialisers); encoders are in chain order (enc1 then enc2)
     #define LEFT_RING_COLOUR HSV_GREEN

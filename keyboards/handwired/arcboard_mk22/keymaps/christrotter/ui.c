@@ -707,12 +707,12 @@ bool ui_bootloader(void) {
     return ui_state.bootloader;
 }
 
-bool ui_startup_showing(uint32_t *elapsed, uint16_t *fade) {
+bool ui_startup_showing(uint16_t *progress, uint16_t *fade) {
     if (!startup_up) {
         return false;
     }
-    *elapsed = timer_elapsed32(startup_drawn);
-    *fade    = startup_fade;
+    *progress = MIN(timer_elapsed32(startup_drawn) * 1000 / MAX(UI_STARTUP_SCREEN_MS, 1), 1000);
+    *fade     = startup_fade;
     return true;
 }
 

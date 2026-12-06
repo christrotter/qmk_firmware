@@ -15,6 +15,7 @@ hsv_t ui_sparkle_colour(void);
 hsv_t ui_palette_step(uint8_t step, uint8_t steps);
 // true once QK_BOOT has been pressed on the master (the slave learns it from the ui sync)
 bool ui_bootloader(void);
-// while this half's startup screen is up: ms since it was drawn, and how lit it is as it fades out (0-1000, 1000 until
-// the fade out starts). false once it's gone, and from then on costs no timer read
-bool ui_startup_showing(uint32_t *elapsed, uint16_t *fade);
+// while this half's startup screen is up: how far through its UI_STARTUP_SCREEN_MS hold it is (0-1000, staying at 1000
+// if it's held longer for the link), and how lit it is as it fades out (0-1000, 1000 until the fade out starts). false
+// once it's gone, and from then on costs no timer read
+bool ui_startup_showing(uint16_t *progress, uint16_t *fade);
