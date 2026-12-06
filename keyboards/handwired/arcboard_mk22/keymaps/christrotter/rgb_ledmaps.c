@@ -183,14 +183,30 @@ static void set_indicator_fins(uint16_t base) {
 
 #if defined(QUANTUM_PAINTER_ENABLE)
 #    include "ui.h"
+#    include "lib/lib8tion/lib8tion.h" // cos8, scale8 for the boot wave
 
 // QK_BOOT: the fins step through the sparkle palette, front to back. the slave shows them from its indicators for as
-// long as the master's in its bootloader; the master shows them until it jumps, when tinyuf2 lets the led power go
-static void set_boot_fins(uint16_t base) {
-    rgb_t fin_rgb[FIN_COUNT];
+// long as the master's in its bootloader, with a wave rolling through them front to back while it waits; the master
+// shows them steady until it jumps (its rgb task won't run again to animate them), when tinyuf2 lets the led power go
+static void set_boot_fins(uint16_t base, bool wave) {
+    // each fin pulses once, starting a step after the one in front and overlapping it by half, so the pulses span the
+    // whole sweep: a step plus a pulse per fin after the first. then they all rest until the next sweep
+    enum { STEP = 256 / (FIN_COUNT + 1), PULSE = 2 * STEP };
+    // one frame timer read: how far through the sweep, 0-255, or past it (resting) when the cycle's in its pause
+    const uint32_t t     = wave ? g_rgb_timer % (FIN_BOOT_WAVE_MS + FIN_BOOT_WAVE_PAUSE_MS) : 0;
+    const uint16_t sweep = t * 256 / FIN_BOOT_WAVE_MS;
+    rgb_t          fin_rgb[FIN_COUNT];
     for (uint8_t fin = 0; fin < FIN_COUNT; fin++) {
-        hsv_t hsv    = ui_palette_step(fin, FIN_COUNT);
-        hsv.v        = FIN_BRIGHTNESS_BOOT;
+        hsv_t hsv = ui_palette_step(fin, FIN_COUNT);
+        hsv.v     = FIN_BRIGHTNESS_BOOT;
+        if (wave) {
+            const uint16_t start = fin * STEP;
+            uint8_t        level = 0;
+            if (sweep >= start && sweep < start + PULSE) {
+                level = 255 - cos8((sweep - start) * 256 / PULSE); // raised cosine: 0 at the ends, 255 mid pulse
+            }
+            hsv.v = FIN_BRIGHTNESS_BOOT_WAVE_MIN + scale8(level, FIN_BRIGHTNESS_BOOT - FIN_BRIGHTNESS_BOOT_WAVE_MIN);
+        }
         fin_rgb[fin] = hsv_to_rgb(hsv);
     }
     write_fins(base, fin_rgb);
@@ -236,7 +252,7 @@ static void set_startup_leds(uint16_t base, uint16_t progress, uint16_t fade) {
 }
 
 void rgb_boot_fins_show(void) {
-    set_boot_fins(half_base());
+    set_boot_fins(half_base(), false);
     rgb_matrix_update_pwm_buffers();
 }
 #    ifndef SLEEP_RGB_MODE
@@ -308,7 +324,7 @@ bool rgb_matrix_indicators_user(void) {
     uint16_t startup_progress;
     uint16_t startup_fade;
     if (ui_bootloader()) {
-        set_boot_fins(b); // slave: the master's in its bootloader
+        set_boot_fins(b, true); // slave: the master's in its bootloader
     } else if (ui_startup_showing(&startup_progress, &startup_fade)) {
         set_startup_leds(b, startup_progress, startup_fade); // over the keys' ledmap colours, drawn above
     } else

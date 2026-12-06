@@ -68,6 +68,7 @@ Detail in `readme.md`, "display".
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
 - config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name
 - flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
+- the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
 - `SCANS` scan-rate label (`DEBUG_MATRIX_SCAN_RATE`)
 - VT323 font, logos and bongocat sprites converted with QP tools; text padded and only changed labels redrawn

@@ -115,6 +115,10 @@
     #define FIN_BRIGHTNESS_ONESHOT 150    // shift + cmd fins; a pending oneshot starts here and fades to 0 over ONESHOT_TIMEOUT
     #define FIN_BRIGHTNESS_MOUSE 90      // automouse fin
     #define FIN_BRIGHTNESS_BOOT 150      // all four fins on QK_BOOT, each a step through the sparkle palette
+    // while the master's in its bootloader, the slave's boot fins pulse in a wave rolling front to back, then rest
+    #define FIN_BOOT_WAVE_MS 1200            // ms for one wave to roll through all four fins, each pulsing once
+    #define FIN_BOOT_WAVE_PAUSE_MS 750       // ms resting at the trough after the last fin, before the next wave
+    #define FIN_BRIGHTNESS_BOOT_WAVE_MIN 20  // the wave's trough; its crest is FIN_BRIGHTNESS_BOOT
     // startup: the n, h, y and top key rows, then the four fins, light up in turn, each a step through the sparkle palette.
     // they share UI_STARTUP_SCREEN_MS evenly, so the last fin is lit just as the startup screen starts to fade out
     #define KEYS_BRIGHTNESS_STARTUP 90   // key rows at startup
