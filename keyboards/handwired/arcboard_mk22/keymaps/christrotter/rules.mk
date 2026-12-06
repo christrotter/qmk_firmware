@@ -7,6 +7,13 @@ ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	OPT_DEFS += -DRGB_MATRIX_LEDMAPS_ENABLED
 endif
 
+# the slave's clock, kept in the rtc and set from qmk-hid-host; see clock.c
+CLOCK_ENABLE = yes
+ifeq ($(strip $(CLOCK_ENABLE)), yes)
+	SRC += keymaps/christrotter/clock.c
+	OPT_DEFS += -DCLOCK_ENABLE
+endif
+
 # custom effects, incl. the sleep sparkle; see rgb_matrix_user.inc
 RGB_MATRIX_CUSTOM_USER = yes
 

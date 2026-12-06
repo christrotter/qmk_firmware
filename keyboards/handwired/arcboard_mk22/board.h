@@ -8,4 +8,8 @@
 #undef STM32_HSECLK
 #define STM32_HSECLK 12000000U
 
+// rtc crystal (U17, ABS07-120) on C14/C15
+#undef STM32_LSECLK
+#define STM32_LSECLK 32768U
+
 #undef STM32_HSE_BYPASS

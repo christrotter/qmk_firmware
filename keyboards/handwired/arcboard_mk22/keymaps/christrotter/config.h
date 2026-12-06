@@ -21,8 +21,11 @@
 
 #define DEBUG_MATRIX_SCAN_RATE // need this to show scan rate on display
 
-// split rpcs: piezo.c's chime sync, and ui.c's display state
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC
+// split rpcs: piezo.c's chime sync, ui.c's display state, and clock.c's time
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC
+
+// clock.c: the slave shows the host's time (24h) in the appsense cell, kept in the rtc while the host is away
+#define CLOCK_SYNC_TOLERANCE_S 2 // seconds the rtc may be off before a sync from the host or master rewrites it
 #define SPLIT_WPM_ENABLE // the slave's display shows wpm too
 
 #if defined(POINTING_DEVICE_ENABLE)

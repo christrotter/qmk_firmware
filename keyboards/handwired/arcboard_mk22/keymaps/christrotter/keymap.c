@@ -9,6 +9,10 @@
     #include "hid_functionality.h"
 #endif
 
+#if defined(CLOCK_ENABLE)
+    #include "clock.h"
+#endif
+
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
 #endif
@@ -39,6 +43,9 @@ void keyboard_post_init_user(void) {
 #endif
 #if defined(QUANTUM_PAINTER_ENABLE)
     ui_post_init();
+#endif
+#if defined(CLOCK_ENABLE)
+    clock_post_init();
 #endif
 }
 

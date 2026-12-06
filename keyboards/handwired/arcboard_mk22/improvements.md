@@ -63,6 +63,7 @@ Detail in `readme.md`, "display".
 - middle panel modes (`UI_MODE`): colour sparkle, bongocat with alternating paws (2026-11-29)
 - sparkle palettes (`UI_PALETTE`): seven, saved to EEPROM on both halves (2026-11-29)
 - `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
+- clock in the slave's appsense cell: `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold, twice the UI font size (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
 - config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name
 - flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
@@ -107,7 +108,7 @@ Detail in `keymaps/christrotter/haptics.md`.
 ### Split link
 
 - USART at 1.2 Mbaud; `FORCED_SYNC_THROTTLE_MS` 500
-- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, key count, config screen, sleep, bootloader, startup time), kb_config (automouse state)
+- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, key count, config screen, sleep, bootloader, startup time), clock sync (2026-12-06), kb_config (automouse state)
 - WPM synced for the slave's panel
 
 ### Performance
@@ -127,6 +128,7 @@ Detail and numbers in `performance.md`.
 - WLED layer segment set to the keyboard's layer colour (2026-12-05)
 - WLED mouse segment follows the automouse fin; pulses while the automouse is toggled on (2026-12-05/06)
 - screensaver packet runs `open -a ScreenSaverEngine` (2026-12-06)
+- time provider re-enabled on macOS, rewritten for this fork's packet layout (`_CLOCK`, `0x09`, with date and seconds): sent 1.5 s after connecting, then every minute (2026-12-06)
 - SwiftBar menu-bar app and `install.sh` (2026-12-01)
 - `apiEndpoint` and `chromeTabMappings` in config, added if missing (2026-02-14)
 
@@ -165,7 +167,7 @@ Detail and numbers in `performance.md`.
 | per-layer WLED presets | wled-pipeline | removed 2026-12-05 | colours had to be kept in step with firmware | keyboard sends the layer colour, host sets the segment |
 | WLED mouse state tied to layer state | all three | split 2026-12-05 | layer change mid-fade turned the mouse segment off (issue 21) | separate mouse segment calls |
 | WLED calls in qmk-hid-host (first round) | qmk-hid-host | removed 2025-04-26 | | re-added later via `apiEndpoint` |
-| Time, Volume, Layout providers on macOS | qmk-hid-host | commented out (date not checked) | not used by this keyboard | only Relay and AppSense run on macOS |
+| Volume, Layout providers on macOS | qmk-hid-host | commented out (date not checked) | not used by this keyboard | only Relay, AppSense and Time run on macOS (Time re-enabled 2026-12-06 for the clock) |
 | Windows and Linux releases | qmk-hid-host | removed 2025-06-16 | Mac only | |
 
 ## Ideas
@@ -181,6 +183,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | sparkle panel: spread cells across loop passes to cut stalls while typing | `performance.md` 5c | 2026-11-29 |
 | bigger QP pixdata buffer | `performance.md` 5d | 2026-11-29 |
 | heartbeat that shows providers are alive, not just that the host can write | qmk-hid-host issue 8 | 2026-12-01 |
+| low RTC battery warning: read VBAT on ADC1 channel 18 now and then | conversation | 2026-12-06 |
 
 ### RGB and sleep
 

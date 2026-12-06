@@ -19,6 +19,7 @@
         _HEARTBEAT  = 0x06,
         _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 2: toggled on, it pulses; 0: fade it out over payload[0..1] ms (big-endian)
         _SCREENSAVER = 0x08, // no data: UI_SLEEP was pressed, the host starts the macos screensaver
+        _CLOCK      = 0x09, // host to keyboard: the host's local time in payload, laid out as clock.h's CLOCK_PAYLOAD_LEN says
     } hid_types;
     
     typedef enum {

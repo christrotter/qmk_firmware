@@ -1,7 +1,8 @@
 // Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// included from keymap.c. both halves draw the same screens, except that only the master has the appsense cell; the
+// included from keymap.c. both halves draw the same screens, except that only the master has the appsense cell (the
+// slave shows clock.c's time there); the
 // state only the master knows (appsense, mouse lock, panel mode, config screen, entering the bootloader) is sent to the
 // slave over split rpc. spi writes block the matrix scan, so apart from the one-off full-screen draws, only what has
 // changed gets redrawn.
@@ -30,6 +31,9 @@
 #include "graphics/bongo-left-down.qgf.h"
 #include "graphics/bongo-right-up.qgf.h"
 #include "graphics/bongo-right-down.qgf.h"
+#if defined(CLOCK_ENABLE)
+#    include "graphics/clock-glyphs.h" // the slave's clock digits, from claude-tools/make-clock-glyphs.py
+#endif
 
 enum ui_panel_mode {
     UI_PANEL_SPARKLE,
@@ -202,6 +206,7 @@ static user_config_t user_config; // what this half's eeprom holds
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
     uint8_t  app, layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
+    char     clock[5]; // hh:mm
     uint32_t scans;
 } drawn;
 
@@ -529,6 +534,61 @@ static void draw_normal_frame(void) {
     memset(&drawn, 0xFF, sizeof(drawn)); // nothing drawn yet, so every label and the panel get drawn next
 }
 
+#if defined(CLOCK_ENABLE)
+// the clock is drawn twice the ui font's size and bold, from clock-glyphs.h rather than a qp font: a 48px font's line
+// box wouldn't fit the cell
+#    define CLOCK_CHARS ARRAY_SIZE(drawn.clock)
+#    define CLOCK_X (APPSENSE_X + (LCD_WIDTH - APPSENSE_X - CLOCK_CHARS * CLOCK_GLYPH_W) / 2)
+#    define CLOCK_Y (ROW_C_Y + (ROW_C_H - CLOCK_GLYPH_H) / 2)
+_Static_assert(CLOCK_GLYPH_H <= ROW_C_H && CLOCK_CHARS * CLOCK_GLYPH_W <= LCD_WIDTH - APPSENSE_X, "clock glyphs don't fit the cell");
+
+static bool clock_pixel(uint32_t row, uint8_t x) {
+    return (row >> (CLOCK_GLYPH_W - 1 - x)) & 1;
+}
+
+// one glyph at character position pos: each band of identical rows goes as runs of fg and bg, so every pixel is written
+// once in its final colour and the old glyph needs no clearing. about 20-50 small rects per glyph
+static void clock_glyph(uint8_t pos, char ch) {
+    const char     *found = strchr(CLOCK_GLYPHS, ch);
+    const uint32_t *rows  = clock_glyphs[found ? found - CLOCK_GLYPHS : strchr(CLOCK_GLYPHS, '-') - CLOCK_GLYPHS];
+    const uint16_t  x0    = CLOCK_X + pos * CLOCK_GLYPH_W;
+
+    for (uint8_t y = 0; y < CLOCK_GLYPH_H;) {
+        uint8_t ye = y + 1;
+        while (ye < CLOCK_GLYPH_H && rows[ye] == rows[y]) ye++;
+        for (uint8_t x = 0; x < CLOCK_GLYPH_W;) {
+            const bool lit = clock_pixel(rows[y], x);
+            uint8_t    xe  = x + 1;
+            while (xe < CLOCK_GLYPH_W && clock_pixel(rows[y], xe) == lit) xe++;
+            if (lit) {
+                fill(x0 + x, CLOCK_Y + y, xe - x, ye - y, UI_FG);
+            } else {
+                fill(x0 + x, CLOCK_Y + y, xe - x, ye - y, UI_BG);
+            }
+            x = xe;
+        }
+        y = ye;
+    }
+}
+
+// slave: hh:mm (24h) from this half's rtc, "--:--" until the rtc has been set; only the characters that changed are
+// redrawn, so usually one a minute. reading the rtc every frame costs a few register reads
+static void clock_label(void) {
+    uint8_t hour, minute;
+    char    text[8] = "--:--"; // room for any uint8_t, which the compiler insists on
+
+    if (clock_get(&hour, &minute)) {
+        snprintf(text, sizeof(text), "%02u:%02u", hour, minute);
+    }
+    for (uint8_t i = 0; i < CLOCK_CHARS; i++) {
+        if (drawn.clock[i] != text[i]) {
+            drawn.clock[i] = text[i];
+            clock_glyph(i, text[i]);
+        }
+    }
+}
+#endif
+
 static void labels_task(void) {
     // leaves out the mouse layer, like the layer fin: the mouse fin shows that
     const uint8_t  layer      = get_highest_layer((layer_state | default_layer_state) & ~((layer_state_t)1 << _MOUSE));
@@ -553,8 +613,11 @@ static void labels_task(void) {
         snprintf(buf, sizeof(buf), "%5lu", scans);
         text_centred(0, ROW_C_Y, SCANS_W, ROW_C_H, buf, 0, UI_FG, UI_BG);
     }
-    // the appsense cell is master only; on the slave it stays as blank as draw_normal_frame left it
+    // the appsense cell is master only; the slave shows the clock there instead (blank without CLOCK_ENABLE)
     if (!is_keyboard_master()) {
+#if defined(CLOCK_ENABLE)
+        clock_label();
+#endif
         return;
     }
     // connected: solid green. otherwise pulse orange -> dark orange -> dark grey -> black and back for a while,
@@ -1073,6 +1136,9 @@ void housekeeping_task_user(void) {
     }
     user_config_save_task();
     startup_task();
+#if defined(CLOCK_ENABLE)
+    clock_task(); // clock.c's; here because housekeeping_task_user can only be defined once
+#endif
 
     const screen_t wanted = wanted_screen();
     const uint16_t level  = fade_task(screen == wanted && startup_begun);

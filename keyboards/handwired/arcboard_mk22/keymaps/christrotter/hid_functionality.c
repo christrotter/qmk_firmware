@@ -5,6 +5,9 @@
 #include QMK_KEYBOARD_H
 #include "raw_hid.h"
 #include "hid_functionality.h"
+#if defined(CLOCK_ENABLE)
+#    include "clock.h"
+#endif
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
@@ -202,6 +205,11 @@ static void set_appsense_layer(uint8_t layer) {
                         set_oneshot_mods(MOD_LGUI);
                         break;
                 }
+                break;
+            case _CLOCK:
+#    if defined(CLOCK_ENABLE)
+                clock_set_from_host(msg->payload);
+#    endif
                 break;
             // case _DRAGSCROLL:
             //     kb_set_pointer_dragscroll_enabled(!kb_get_pointer_dragscroll_enabled());

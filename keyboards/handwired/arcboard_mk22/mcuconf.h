@@ -8,6 +8,14 @@
 #undef STM32_PLLM_VALUE
 #define STM32_PLLM_VALUE 12
 
+// rtc: clocked from the 32.768 kHz lse crystal on C14/C15, which keeps running from the cr2032 on vbat while unplugged.
+// chibios waits for the lse with no timeout before qmk starts, so a half whose crystal won't start hangs dark (reflash
+// from tinyuf2). the first boot after changing the rtc clock source resets the backup domain once, losing the time
+#undef STM32_LSE_ENABLED
+#define STM32_LSE_ENABLED TRUE
+#undef STM32_RTCSEL
+#define STM32_RTCSEL STM32_RTCSEL_LSE
+
 #undef STM32_SPI_USE_SPI1
 #define STM32_SPI_USE_SPI1 TRUE
 
