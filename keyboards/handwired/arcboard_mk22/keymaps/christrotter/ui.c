@@ -189,6 +189,7 @@ static uint32_t          startup_booted;       // when ui_post_init ran, for the
 static volatile uint32_t startup_at;           // when the startup sequence begins on this half
 static volatile bool     startup_timed;        // startup_at is set
 static volatile bool     startup_begun;        // startup_at has passed; the slave then ignores new start times
+static bool              startup_alone;        // master: started without reaching the slave, so the startup screen doesn't wait for the link
 static bool              startup_up = true;    // the startup screen is still showing, so the fins run their startup sequence
 static uint16_t   startup_fade = 1000;  // how lit the startup screen is while it fades out, 0-1000, for the fins to follow
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
@@ -821,10 +822,15 @@ static void startup_task(void) {
         }
         startup_at    = now;
         startup_timed = true;
+        startup_alone = is_keyboard_master();
     }
     if ((int32_t)(now - startup_at) >= 0) {
         startup_begun = true;
     }
+}
+
+bool ui_startup_alone(void) {
+    return startup_alone && startup_begun;
 }
 
 // repaints a few random cells per frame in shades of the palette (by default, around a slowly drifting hue), so the
@@ -1038,12 +1044,13 @@ static void ui_post_init(void) {
     startup_booted = timer_read32();
 }
 
-// the startup screen stays up until the split link is, and for at least UI_STARTUP_SCREEN_MS from the shared start so
-// the logo can be seen; once it's over, this costs nothing per scan
+// the startup screen stays up until the split link is (unless the master started alone, so a master booted without
+// its slave doesn't hold the logo and the charged-up lights forever), and for at least UI_STARTUP_SCREEN_MS from the
+// shared start so the logo can be seen; once it's over, this costs nothing per scan
 static bool startup_held(void) {
     static bool done;
 
-    if (!done && link_up && startup_begun && timer_elapsed32(startup_at) >= UI_STARTUP_SCREEN_MS) {
+    if (!done && (link_up || startup_alone) && startup_begun && timer_elapsed32(startup_at) >= UI_STARTUP_SCREEN_MS) {
         done = true;
     }
     return !done;

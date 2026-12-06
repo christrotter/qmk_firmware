@@ -59,6 +59,7 @@ Detail in `readme.md`, "display".
 - startup screen: version, build time, QMK logo, held until the link is up and at least 2 s (2026-12-05)
 - startup charge-up: key rows then fins light in turn, timed to the screen hold (2026-12-06)
 - startup sync: both halves start screen, lights and chime at one shared moment (2026-12-06)
+- startup alone: a master booted without the slave finishes the startup and plays its melody solo, instead of holding the logo until the slave connects (2026-12-06)
 - normal layout: app | layer, mouse lock | drag-scroll, middle panel, scan rate | `APPSENSE` heartbeat cell (2026-11-29)
 - middle panel modes (`UI_MODE`): colour sparkle, bongocat with alternating paws (2026-11-29)
 - sparkle palettes (`UI_PALETTE`): seven, saved to EEPROM on both halves (2026-11-29)

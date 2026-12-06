@@ -86,6 +86,15 @@ void piezo_task(void) {
     if (!is_keyboard_master()) {
         return;
     }
+#if defined(QUANTUM_PAINTER_ENABLE)
+    // booted without the slave: the melody alone, with the solo startup. master_fresh stays set, so both halves still
+    // chime when the slave connects
+    static bool solo_chimed = false;
+    if (!solo_chimed && ui_startup_alone()) {
+        solo_chimed = true;
+        PLAY_SONG(startup_melody);
+    }
+#endif
     if (!is_transport_connected()) {
         master_fresh = true;
         polled       = false;

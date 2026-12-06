@@ -25,3 +25,5 @@ bool ui_startup_showing(uint16_t *progress, uint16_t *fade);
 // ms until this half's startup sequence begins (the same moment on both halves): 0 once it has, UI_STARTUP_UNKNOWN
 // until the start time is set. costs no timer read once it has begun
 uint16_t ui_startup_in(void);
+// master: true once the startup sequence has begun without the slave (none reached by UI_STARTUP_WAIT_MS)
+bool ui_startup_alone(void);
