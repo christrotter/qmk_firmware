@@ -846,6 +846,9 @@ static void sleep_task(void) {
         sleep_requested = false;
         ui_state.sleep  = true;
         sleep_since     = last_input_activity_time();
+#if defined(RAW_ENABLE)
+        send_host_screensaver();
+#endif
     } else if (ui_state.sleep && last_input_activity_time() != sleep_since) {
         ui_state.sleep = false;
     }

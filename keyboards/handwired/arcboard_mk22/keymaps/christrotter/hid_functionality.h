@@ -18,6 +18,7 @@
         _WLED       = 0x05, // type_id: highest layer, never the mouse layer (that's _WLED_MOUSE); data[4..6] is its colour as rgb
         _HEARTBEAT  = 0x06,
         _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 2: toggled on, it pulses; 0: fade it out over payload[0..1] ms (big-endian)
+        _SCREENSAVER = 0x08, // no data: UI_SLEEP was pressed, the host starts the macos screensaver
     } hid_types;
     
     typedef enum {
@@ -49,6 +50,7 @@
 void cycle_pedal_layer(void);
 void send_wled_layer(layer_state_t layer);
 void wled_mouse_task(void);
+void send_host_screensaver(void);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;

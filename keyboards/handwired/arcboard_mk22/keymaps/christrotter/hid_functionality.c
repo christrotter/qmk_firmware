@@ -49,6 +49,17 @@ uint8_t appsense_app = _APP_NONE;
         raw_hid_send(data, 32);
     }
 
+    // master only: the manual sleep (UI_SLEEP) also starts the mac's screensaver; the SCREEN_TIMEOUT sleep doesn't,
+    // since macos has its own idle timer
+    void send_host_screensaver(void) {
+        uint8_t data[32];
+        memset(data, 0, 32);
+        data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
+        data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
+        data[2] = _SCREENSAVER;
+        raw_hid_send(data, 32);
+    }
+
     // wled's mouse segment follows the mouse fin: solid while the automouse is active (pulsing while toggled), then a fade over the rest of the
     // automouse timeout, and off if the layer drops. nothing else turns it on or off (the layer presets leave it alone),
     // so this sends every change.
