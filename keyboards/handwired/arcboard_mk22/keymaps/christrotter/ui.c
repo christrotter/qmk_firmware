@@ -443,15 +443,7 @@ static void draw_config(void) {
     memset(&drawn, 0xFF, sizeof(drawn)); // so the live lines get drawn next
 
     config_y = mid_y + (mid_h - CONFIG_LINES * font->line_height) / 2;
-    snprintf(buf, sizeof(buf), "R BALL  %u", PMW33XX_CPI);
-    config_line(buf);
-    snprintf(buf, sizeof(buf), "L BALL  %u", LEFT_SCROLL_CPI);
-    config_line(buf);
-    snprintf(buf, sizeof(buf), "DRAGSCRL %u", DRAGSCROLL_CPI);
-    config_line(buf);
-    const user_config_t eeprom = {.raw = eeconfig_read_user()};
-    snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
-    config_line(buf);
+    // haptic goes first: the top half stays readable on a cracked panel
 #if defined(HAPTIC_ENABLE)
     haptic_config_t haptic;
     eeconfig_read_haptic(&haptic);
@@ -471,6 +463,15 @@ static void draw_config(void) {
     }
     config_line(buf);
 #endif
+    snprintf(buf, sizeof(buf), "R BALL  %u", PMW33XX_CPI);
+    config_line(buf);
+    snprintf(buf, sizeof(buf), "L BALL  %u", LEFT_SCROLL_CPI);
+    config_line(buf);
+    snprintf(buf, sizeof(buf), "DRAGSCRL %u", DRAGSCROLL_CPI);
+    config_line(buf);
+    const user_config_t eeprom = {.raw = eeconfig_read_user()};
+    snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
+    config_line(buf);
     config_scans_y = config_y;
     config_y += font->line_height;
     config_appsense_y = config_y;

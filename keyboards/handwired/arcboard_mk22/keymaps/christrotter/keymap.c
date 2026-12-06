@@ -85,7 +85,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______
     ),
     [_NAV] = LAYOUT(
-        _______, _______, _______, _______, _______, _______,           _______, _______, KC_SFTARROW_U, _______, _______, OSL(_MGMT),
+        OSL(_MGMT), _______, _______, _______, _______, _______,        _______, _______, KC_SFTARROW_U, _______, _______, OSL(_MGMT),
         _______, _______, _______, _______, _______, LT(0,KC_YAY),      KC_HOME, KC_ITRMSPCE_L, KC_UP, KC_ITRMSPCE_R, KC_END, _______,
         _______, _______, _______, _______, _______, _______,           KC_ALTARROW_L, KC_LEFT, KC_DOWN, KC_RIGHT, KC_ALTARROW_R, _______,
         _______, _______, _______, _______, _______, _______,           KC_SFTGUIARROW_L, KC_SFTALTARROW_L, KC_SFTARROW_D, KC_SFTALTARROW_R, KC_SFTGUIARROW_R, _______,

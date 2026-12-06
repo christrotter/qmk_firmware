@@ -219,7 +219,19 @@ void keyboard_pre_init_kb(void) {
     // the load switch's CT cap gives a ~12ms ramp, well inside protocol_pre_init()'s 50ms wait.
     gpio_set_pin_output_push_pull(HAPTIC_TRIG_PIN);
     gpio_write_pin_low(HAPTIC_TRIG_PIN);
+    // the i2c pull-ups are on the always-on 3v3, so with only HAPTIC_ON low the drv is still fed through SDA/SCL and
+    // doesn't reset. a soft reset (EE_CLR) left the right half's drv half-powered and stuck (mode 0x03, ignoring writes)
+    // until the board was unplugged. holding SDA/SCL low too gives every boot a clean power-on; i2c_init() takes the
+    // pins back later
     gpio_set_pin_output_push_pull(HAPTIC_POWER_PIN);
+    gpio_write_pin_low(HAPTIC_POWER_PIN);
+    gpio_set_pin_output_push_pull(I2C1_SCL_PIN);
+    gpio_write_pin_low(I2C1_SCL_PIN);
+    gpio_set_pin_output_push_pull(I2C1_SDA_PIN);
+    gpio_write_pin_low(I2C1_SDA_PIN);
+    wait_ms(HAPTIC_POWER_OFF_MS);
+    gpio_set_pin_input(I2C1_SCL_PIN);
+    gpio_set_pin_input(I2C1_SDA_PIN);
     gpio_write_pin_high(HAPTIC_POWER_PIN);
 #endif  // HAPTIC_ENABLE
     keyboard_pre_init_user();

@@ -102,6 +102,7 @@
 #if defined(HAPTIC_ENABLE)
     // DRV2605L, one per half; its VDD and EN both sit behind the HAPTIC_ON load switch
     #define HAPTIC_POWER_PIN C8         // HAPTIC_ON, the TPS22918 load switch feeding the DRV2605L
+    #define HAPTIC_POWER_OFF_MS 100     // ms the DRV2605L is held off at boot with SDA/SCL low, for a clean reset; 50 was the shortest that worked
     #define HAPTIC_TRIG_PIN D14         // HAPTIC_PWM, the DRV2605L's IN/TRIG; unused in internal trigger mode, so held low
     #define SPLIT_HAPTIC_ENABLE
     // Vybronics VG0832012 LRA: 1.8 Vrms rated, 1.85 Vrms max, 235 Hz resonant

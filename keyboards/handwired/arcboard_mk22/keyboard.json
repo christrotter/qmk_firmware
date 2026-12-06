@@ -16,6 +16,9 @@
     },
     "split": {
         "enabled": true,
+        "bootmagic": {
+            "matrix": [11, 0]
+        },
         "handedness": {
           "pin": "B12"
         },

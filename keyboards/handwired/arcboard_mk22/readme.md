@@ -182,6 +182,8 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 
 - pins and the LRA tuning are in `config.h`; I2C2 is enabled in `halconf.h` / `mcuconf.h`, with its rx dma moved to DMA1 stream 3 (stream 2 is the ws2812's)
 - C8 is switched on in `keyboard_pre_init_kb` (`arcboard_mk22.c`), so the DRV2605L has power before `haptic_init()` sets it up over i2c
+  - first it's held off for `HAPTIC_POWER_OFF_MS` (100ms) with SDA/SCL driven low. the i2c pull-ups (R4/R7) are on the always-on +3V3, so with only C8 low the DRV2605L stays half-powered through the bus and doesn't reset: after a soft reset (`EE_CLR`) the right half's came back stuck in mode 0x03, ignoring writes, until the board was unplugged. 50ms was the shortest tested that worked; 800ms with the lines left high didn't (see `haptic-issue-24.md`)
+- debugging the DRV2605L by reading its registers onto the config screen (status, mode, write canary, power-cycle sweeps): `drv2605l-debugging.md`
   - not `HAPTIC_ENABLE_PIN`: the core only drives that pin after initialising the driver, and toggling it would wipe the DRV2605L's config
 - D14 is held low; the driver runs the DRV2605L in internal trigger mode, so IN/TRIG isn't used
 - `keyboard_post_init_kb` aborts the auto-calibration `drv2605l_init()` starts (standby, then back to internal trigger)
@@ -215,6 +217,7 @@ Every whole-screen change (startup to normal, normal to and from config, the fla
   - the usb half resets into tinyuf2, which leaves the display pins floating and the screen goes dark, so it only holds the screen for `UI_FLASH_SCREEN_MS` (1s) before jumping. keeping it lit through the bootloader would take tinyuf2 driving B14/B1 high, or pull-ups on them
   - the other half keeps running: it's told first, and shows the flashing screen until the usb half comes back
   - bootmagic and tinyuf2's double-tap reset go straight to the bootloader, without the screen
+  - bootmagic: hold the usb half's key while plugging in to clear its eeprom and enter the bootloader. left: Backspace, the first key of the left thumb row (matrix 0,0); right: Space, the first key of the right thumb row (matrix 11,0, `split.bootmagic` in `keyboard.json`)
 - the master sends what only it knows (appsense app + heartbeat, mouse lock, panel mode, sparkle palette, a key press count for bongocat, the config screen, `UI_SLEEP`, entering the bootloader) to the slave with a `RPC_ID_USER_UI_SYNC` split transaction; wpm goes over `SPLIT_WPM_ENABLE`
 - spi writes block the matrix scan (a full-screen fill is ~50ms), so only the one-off screens are drawn whole. after that, only the labels whose value changed are redrawn, text is padded so it overwrites the old value without clearing first, and the panel modes only draw small pieces per frame (a graph column, the paws, a few sparkle cells)
 - build-time settings (version string, colours + invert, default panel, sparkle palette) are the `UI_*` defines in the keymap's `config.h`
