@@ -11,4 +11,4 @@
 #include <qp.h>
 
 extern const uint32_t gfx_qmk_logo_mono_length;
-extern const uint8_t  gfx_qmk_logo_mono[3929];
+extern const uint8_t  gfx_qmk_logo_mono[2748];
