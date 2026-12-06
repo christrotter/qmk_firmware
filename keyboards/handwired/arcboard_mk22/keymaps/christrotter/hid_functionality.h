@@ -17,7 +17,7 @@
         _DRAGSCROLL = 0x04,
         _WLED       = 0x05, // type_id: highest layer, never the mouse layer (that's _WLED_MOUSE); data[4..6] is its colour as rgb
         _HEARTBEAT  = 0x06,
-        _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 0: fade it out over payload[0..1] ms (big-endian)
+        _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 2: toggled on, it pulses; 0: fade it out over payload[0..1] ms (big-endian)
     } hid_types;
     
     typedef enum {

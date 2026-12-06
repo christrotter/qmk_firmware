@@ -49,7 +49,7 @@ uint8_t appsense_app = _APP_NONE;
         raw_hid_send(data, 32);
     }
 
-    // wled's mouse segment follows the mouse fin: solid while the automouse is active, then a fade over the rest of the
+    // wled's mouse segment follows the mouse fin: solid while the automouse is active (pulsing while toggled), then a fade over the rest of the
     // automouse timeout, and off if the layer drops. nothing else turns it on or off (the layer presets leave it alone),
     // so this sends every change.
     // slow trackball movement flips active on and off every few reports, so the fade is only sent once activity has
@@ -57,13 +57,16 @@ uint8_t appsense_app = _APP_NONE;
     #    ifndef WLED_MOUSE_SETTLE_MS
     #        define WLED_MOUSE_SETTLE_MS 50
     #    endif
-    static void send_wled_mouse(bool active, uint16_t fade_ms) {
+    // type_id of a _WLED_MOUSE packet, i.e. what wled's mouse segment shows
+    typedef enum { MOUSE_OFF = 0, MOUSE_ON = 1, MOUSE_TOGGLED = 2 } wled_mouse_state_t;
+
+    static void send_wled_mouse(wled_mouse_state_t state, uint16_t fade_ms) {
         uint8_t data[32];
         memset(data, 0, 32);
         data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
         data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
         data[2] = _WLED_MOUSE;
-        data[3] = active;
+        data[3] = state;
         data[4] = fade_ms >> 8;
         data[5] = fade_ms & 0xFF;
         raw_hid_send(data, 32);
@@ -72,7 +75,8 @@ uint8_t appsense_app = _APP_NONE;
     // master only, called every scan. sends only when what wled should show changes
     void wled_mouse_task(void) {
     #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
-        static enum { MOUSE_OFF, MOUSE_ON, MOUSE_FADING } shown;
+        // MOUSE_FADING is only tracked here: on the wire it's MOUSE_OFF with a fade time
+        static enum { SHOWN_OFF, SHOWN_ON, SHOWN_TOGGLED, SHOWN_FADING } shown;
         static bool     was_active;
         static uint32_t idle_since;
 
@@ -81,16 +85,18 @@ uint8_t appsense_app = _APP_NONE;
         }
         if (!layer_state_is(get_auto_mouse_layer())) {
             was_active = false;
-            if (shown != MOUSE_OFF) {
-                send_wled_mouse(false, 0); // at once: the fade is over, or the layer dropped early (a non-mouse key)
-                shown = MOUSE_OFF;
+            if (shown != SHOWN_OFF) {
+                send_wled_mouse(MOUSE_OFF, 0); // at once: the fade is over, or the layer dropped early (a non-mouse key)
+                shown = SHOWN_OFF;
             }
             return;
         }
         if (is_auto_mouse_active()) {
-            if (shown != MOUSE_ON) {
-                send_wled_mouse(true, 0);
-                shown = MOUSE_ON;
+            // toggled (AM_Toggle) counts as active in core; wled pulses it instead of showing it solid
+            const bool toggled = get_auto_mouse_toggle();
+            if (shown != (toggled ? SHOWN_TOGGLED : SHOWN_ON)) {
+                send_wled_mouse(toggled ? MOUSE_TOGGLED : MOUSE_ON, 0);
+                shown = toggled ? SHOWN_TOGGLED : SHOWN_ON;
             }
             was_active = true;
             return;
@@ -99,12 +105,12 @@ uint8_t appsense_app = _APP_NONE;
             was_active = false;
             idle_since = timer_read32();
         }
-        if (shown == MOUSE_ON) {
+        if (shown == SHOWN_ON) {
             const uint32_t idle = timer_elapsed32(idle_since);
             if (idle >= WLED_MOUSE_SETTLE_MS) {
                 const uint16_t timeout = get_auto_mouse_timeout();
-                send_wled_mouse(false, idle < timeout ? timeout - idle : 0);
-                shown = MOUSE_FADING;
+                send_wled_mouse(MOUSE_OFF, idle < timeout ? timeout - idle : 0);
+                shown = SHOWN_FADING;
             }
         }
     #    endif
