@@ -354,6 +354,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     return true;
 }
 
+// the slave's only per-scan user hook: it plays its part of the chime
+void matrix_slave_scan_user(void) {
+#if defined(AUDIO_ENABLE)
+  piezo_task();
+#endif
+}
+
 void matrix_scan_user(void) {
 #if defined(AUDIO_ENABLE)
   piezo_task();

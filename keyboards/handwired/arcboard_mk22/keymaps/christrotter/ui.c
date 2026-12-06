@@ -106,6 +106,12 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 #ifndef UI_STARTUP_SCREEN_MS
 #    define UI_STARTUP_SCREEN_MS 2000 // the startup screen stays up at least this long after boot, even once the link is up
 #endif
+#ifndef UI_STARTUP_LEAD_MS
+#    define UI_STARTUP_LEAD_MS 150 // both halves start the startup sequence this long after the master first reaches the slave, so the start time gets across first
+#endif
+#ifndef UI_STARTUP_WAIT_MS
+#    define UI_STARTUP_WAIT_MS 1000 // the master starts the startup sequence alone if it hasn't reached the slave this long after boot
+#endif
 #ifndef UI_FADE_MS
 #    define UI_FADE_MS 400 // screen changes: the old screen fades out over this long, then the new one fades in over the same
 #endif
@@ -118,6 +124,8 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 
 #define UI_FRAME_MS 33              // ~30fps; nothing is drawn unless it changed
 #define UI_SYNC_MS 250              // master resends its state this often, even if unchanged
+#define UI_STARTUP_RETRY_MS 33      // master resends the start time this often until the slave has it, well inside UI_STARTUP_LEAD_MS
+#define UI_STARTUP_SLAVE_WAIT_MS (2 * UI_STARTUP_WAIT_MS) // slave: starts alone after this long without a start time; longer than the master's wait, as the master's start time can land after it
 #define UI_FLASH_SCREEN_MS 1000     // the usb half goes dark once it resets into the bootloader, so it holds the flashing screen this long first
 
 #define SPARKLE_CELL 8         // the panel is a grid of cells this size
@@ -162,12 +170,22 @@ typedef struct {
     bool    bootloader; // the master is about to jump to its bootloader
     bool    config;     // showing the config screen
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
+    // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
+    // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
+    // freshly booted slave. the master only fills it in the copy it sends, so it doesn't count as a change
+    uint16_t startup_in;
 } ui_state_t;
 
 static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
-static uint32_t   startup_drawn;        // when the startup screen went up; it holds for UI_STARTUP_SCREEN_MS from here
-static bool       startup_up = true;    // the startup screen is still showing, so the fins run their startup sequence
+// both halves start the startup sequence (screen fade in, key and fin charge up, chime) at the same moment, so they
+// stay in step even if one finished its init later. startup_at is in this half's own timer. the slave's are set from
+// the master's sync, on the serial thread
+static uint32_t          startup_booted;       // when ui_post_init ran, for the waits before starting alone
+static volatile uint32_t startup_at;           // when the startup sequence begins on this half
+static volatile bool     startup_timed;        // startup_at is set
+static volatile bool     startup_begun;        // startup_at has passed; the slave then ignores new start times
+static bool              startup_up = true;    // the startup screen is still showing, so the fins run their startup sequence
 static uint16_t   startup_fade = 1000;  // how lit the startup screen is while it fades out, 0-1000, for the fins to follow
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
@@ -711,9 +729,39 @@ bool ui_startup_showing(uint16_t *progress, uint16_t *fade) {
     if (!startup_up) {
         return false;
     }
-    *progress = MIN(timer_elapsed32(startup_drawn) * 1000 / MAX(UI_STARTUP_SCREEN_MS, 1), 1000);
+    *progress = startup_begun ? MIN(timer_elapsed32(startup_at) * 1000 / MAX(UI_STARTUP_SCREEN_MS, 1), 1000) : 0;
     *fade     = startup_fade;
     return true;
+}
+
+uint16_t ui_startup_in(void) {
+    if (!startup_timed) {
+        return UI_STARTUP_UNKNOWN;
+    }
+    if (startup_begun) {
+        return 0;
+    }
+    const int32_t in = (int32_t)(startup_at - timer_read32());
+    return in > 0 ? MIN(in, UI_STARTUP_UNKNOWN - 1) : 0;
+}
+
+// either half: starts the startup sequence once its start time comes, or alone if none has been set in time (the
+// master hasn't reached the slave, or the slave hasn't heard from the master). costs nothing once begun
+static void startup_task(void) {
+    if (startup_begun) {
+        return;
+    }
+    const uint32_t now = timer_read32();
+    if (!startup_timed) {
+        if (TIMER_DIFF_32(now, startup_booted) < (is_keyboard_master() ? UI_STARTUP_WAIT_MS : UI_STARTUP_SLAVE_WAIT_MS)) {
+            return;
+        }
+        startup_at    = now;
+        startup_timed = true;
+    }
+    if ((int32_t)(now - startup_at) >= 0) {
+        startup_begun = true;
+    }
 }
 
 // repaints a few random cells per frame in shades of the palette (by default, around a slowly drifting hue), so the
@@ -773,12 +821,17 @@ static void panel_task(void) {
     }
 }
 
-// slave: takes the master's state; the first one to arrive also ends the startup screen
+// slave: takes the master's state; the first one to arrive also lets the startup screen end, and the first with a
+// start time sets when the startup sequence begins
 static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
     if (in_len == sizeof(ui_state)) {
         memcpy(&ui_state, in_data, sizeof(ui_state));
         link_up = true;
         last_rx = timer_read32();
+        if (!startup_begun && ui_state.startup_in != UI_STARTUP_UNKNOWN) {
+            startup_at    = last_rx + ui_state.startup_in;
+            startup_timed = true;
+        }
     }
 }
 
@@ -804,10 +857,12 @@ bool ui_asleep(void) {
     return !ui_state.bootloader && (ui_state.sleep || last_input_activity_elapsed() >= SCREEN_TIMEOUT);
 }
 
-// master: gathers the state and keeps the slave's copy current; the first successful send ends the startup screen
+// master: gathers the state and keeps the slave's copy current. the first successful send lets the startup screen
+// end and picks the shared start time, which is then resent quickly until the slave has it
 static void ui_sync_task(void) {
     static ui_state_t last;
     static uint32_t   last_sync;
+    static bool       startup_sent; // the slave has a start time
 
     if (heartbeat_state && timer_elapsed32(heartbeat_timer) > UI_HEARTBEAT_TIMEOUT) {
         heartbeat_state = false;
@@ -817,14 +872,26 @@ static void ui_sync_task(void) {
     ui_state.mouse_lock = get_auto_mouse_toggle();
     sleep_task();
 
-    if (!memcmp(&ui_state, &last, sizeof(ui_state)) && timer_elapsed32(last_sync) < UI_SYNC_MS) {
+    const uint32_t resend = startup_timed && !startup_sent ? UI_STARTUP_RETRY_MS : UI_SYNC_MS;
+    if (!memcmp(&ui_state, &last, sizeof(ui_state)) && timer_elapsed32(last_sync) < resend) {
         return;
     }
     last      = ui_state;
     last_sync = timer_read32();
-    if (is_transport_connected() && transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(ui_state), &ui_state)) {
+
+    ui_state_t msg = ui_state;
+    msg.startup_in = ui_startup_in();
+    if (is_transport_connected() && transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(msg), &msg)) {
         link_up = true;
         last_rx = timer_read32();
+        if (msg.startup_in != UI_STARTUP_UNKNOWN) {
+            startup_sent = true;
+        } else if (!startup_timed) {
+            // first contact: start a little later on both halves, but not past the wait for starting alone
+            const uint32_t waited = TIMER_DIFF_32(last_rx, startup_booted);
+            startup_at            = last_rx + MIN(UI_STARTUP_LEAD_MS, waited < UI_STARTUP_WAIT_MS ? UI_STARTUP_WAIT_MS - waited : 0);
+            startup_timed         = true;
+        }
     }
 }
 
@@ -902,15 +969,15 @@ static void ui_post_init(void) {
     qp_init(display, QP_ROTATION_180);
     draw_startup();
     qp_flush(display);
-    startup_drawn = timer_read32();
+    startup_booted = timer_read32();
 }
 
-// the startup screen stays up until the split link is, and for at least UI_STARTUP_SCREEN_MS so the logo can be seen;
-// once it's over, this costs nothing per scan
+// the startup screen stays up until the split link is, and for at least UI_STARTUP_SCREEN_MS from the shared start so
+// the logo can be seen; once it's over, this costs nothing per scan
 static bool startup_held(void) {
     static bool done;
 
-    if (!done && link_up && timer_elapsed32(startup_drawn) >= UI_STARTUP_SCREEN_MS) {
+    if (!done && link_up && startup_begun && timer_elapsed32(startup_at) >= UI_STARTUP_SCREEN_MS) {
         done = true;
     }
     return !done;
@@ -941,7 +1008,7 @@ static uint16_t backlight_fade(uint32_t elapsed, bool rising) {
 // screen changes: the backlight fades out over the old screen (still live), the new one is drawn whole while it's dark,
 // then it fades back in. returns the backlight level. settled: the screen showing is the wanted one; checked at the start
 // of a pass, so in FADE_DARK the full-screen draw is over before the fade in starts. no timer reads while idle
-// starts dark: ui_post_init has drawn the startup screen with the backlight off, so the first pass fades it in
+// starts dark: ui_post_init has drawn the startup screen with the backlight off, and it fades in once the startup begins
 static enum { FADE_IDLE, FADE_OUT, FADE_DARK, FADE_IN } fade = FADE_DARK;
 
 static uint16_t fade_task(bool settled) {
@@ -1002,9 +1069,10 @@ void housekeeping_task_user(void) {
 #endif
     }
     user_config_save_task();
+    startup_task();
 
     const screen_t wanted = wanted_screen();
-    const uint16_t level  = fade_task(screen == wanted);
+    const uint16_t level  = fade_task(screen == wanted && startup_begun);
     if (screen == SCREEN_STARTUP) {
         // the fins follow the startup screen's fade out (and stay dark once it's done), but not its fade in: they charge up on their own
         const bool leaving = fade == FADE_OUT || (fade == FADE_DARK && screen != wanted);

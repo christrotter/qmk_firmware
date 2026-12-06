@@ -19,3 +19,9 @@ bool ui_bootloader(void);
 // if it's held longer for the link), and how lit it is as it fades out (0-1000, 1000 until the fade out starts). false
 // once it's gone, and from then on costs no timer read
 bool ui_startup_showing(uint16_t *progress, uint16_t *fade);
+
+// what ui.c shares with piezo.c, so the boot chime starts with the startup sequence
+#define UI_STARTUP_UNKNOWN UINT16_MAX
+// ms until this half's startup sequence begins (the same moment on both halves): 0 once it has, UI_STARTUP_UNKNOWN
+// until the start time is set. costs no timer read once it has begun
+uint16_t ui_startup_in(void);

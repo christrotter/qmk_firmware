@@ -49,6 +49,7 @@
 
 #if defined(AUDIO_ENABLE)
     #define STARTUP_SONG SONG(NO_SOUND) // piezo.c chimes both halves whenever the split link (re)connects
+    #define PIEZO_CHIME_LEAD_MS 20 // ms between the master asking for a reconnect chime and both halves starting it; the boot chime follows UI_STARTUP_LEAD_MS instead
 #endif
 
 #if defined(HAPTIC_ENABLE)
@@ -87,6 +88,8 @@
     #define UI_BG_COLOUR HSV_BLACK
     #define UI_INVERT_COLOURS 0                 // 1 swaps the two
     #define UI_STARTUP_SCREEN_MS 2000           // the startup screen (qmk logo) stays up at least this long on every boot or reset
+    #define UI_STARTUP_LEAD_MS 150             // both halves start the startup sequence (screen, key/fin charge up, chime) this many ms after the master first reaches the slave
+    #define UI_STARTUP_WAIT_MS 1000             // ms after boot the master waits for the slave before starting the sequence alone; caps the delay this adds
     #define UI_FADE_MS 400                      // screen changes (startup, config, flashing) fade out over this long, then back in
     #define UI_BACKLIGHT_LEVEL 1000             // display backlight while awake: 0 (off) to 1000 (full), pwm duty in 0.1% steps
     #define UI_NO_LINK_FLASH_MS 750             // slave no-connection panel: question mark blink period
