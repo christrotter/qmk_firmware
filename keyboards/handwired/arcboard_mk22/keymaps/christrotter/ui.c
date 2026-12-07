@@ -1,8 +1,8 @@
 // Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// included from keymap.c. both halves draw the same screens, except that only the master has the appsense cell (the
-// slave shows clock.c's time there); the
+// included from keymap.c. both halves draw the same screens, except that only the master has the appsense cell, and
+// only the slave shows clock.c's time, over the middle panel; the
 // state only the master knows (appsense, mouse lock, panel mode, config screen, entering the bootloader) is sent to the
 // slave over split rpc. spi writes block the matrix scan, so apart from the one-off full-screen draws, only what has
 // changed gets redrawn.
@@ -134,6 +134,7 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 #define UI_FLASH_SCREEN_MS 1000     // the usb half goes dark once it resets into the bootloader, so it holds the flashing screen this long first
 
 #define SPARKLE_CELL 8         // the panel is a grid of cells this size
+#define SPARKLE_COLS (LCD_WIDTH / SPARKLE_CELL)
 #define SPARKLE_MIN 2          // cells repainted per frame while idle
 #define SPARKLE_WPM_DIV 6      // plus one more per this many wpm
 #define SPARKLE_MAX 24         // up to this many
@@ -537,31 +538,124 @@ static void draw_normal_frame(void) {
 }
 
 #if defined(CLOCK_ENABLE)
-// the clock is drawn twice the ui font's size and bold, from clock-glyphs.h rather than a qp font: a 48px font's line
-// box wouldn't fit the cell
+// slave: the clock sits centred over the sparkle panel, white with a black outline so it reads over the bright cells.
+// it's hidden over bongocat, which it would cover. the glyphs are avenir next bold, from clock-glyphs.h rather than a
+// qp font: digits share one cell width so the time doesn't shift, and the colon's cell is narrower
 #    define CLOCK_CHARS ARRAY_SIZE(drawn.clock)
-#    define CLOCK_X (APPSENSE_X + (LCD_WIDTH - APPSENSE_X - CLOCK_CHARS * CLOCK_GLYPH_W) / 2)
-#    define CLOCK_Y (ROW_C_Y + (ROW_C_H - CLOCK_GLYPH_H) / 2)
-_Static_assert(CLOCK_GLYPH_H <= ROW_C_H && CLOCK_CHARS * CLOCK_GLYPH_W <= LCD_WIDTH - APPSENSE_X, "clock glyphs don't fit the cell");
+#    define CLOCK_OUTLINE 3 // px of outline around each stroke, rounded at the corners
+#    define CLOCK_COLON_POS 2 // hh:mm
+#    define CLOCK_W ((CLOCK_CHARS - 1) * CLOCK_GLYPH_W + CLOCK_COLON_W)
+#    define CLOCK_X ((LCD_WIDTH - CLOCK_W) / 2)
+#    define CLOCK_Y (PANEL_Y + (PANEL_H - CLOCK_GLYPH_H) / 2)
+#    define CLOCK_MASK_W (CLOCK_W + 2 * CLOCK_OUTLINE)
+#    define CLOCK_MASK_H (CLOCK_GLYPH_H + 2 * CLOCK_OUTLINE)
+_Static_assert(CLOCK_X >= CLOCK_OUTLINE && CLOCK_Y + CLOCK_GLYPH_H + CLOCK_OUTLINE <= PANEL_Y + (PANEL_H / SPARKLE_CELL) * SPARKLE_CELL, "the clock doesn't fit the panel");
 
-static bool clock_pixel(uint32_t row, uint8_t x) {
+static uint8_t clock_index[CLOCK_CHARS]; // the glyph drawn at each position, +1; 0 for none
+// what the clock puts at each pixel of its box (outline included): 2 a stroke, 1 its outline, 0 nothing. rebuilt
+// for a character's columns when it changes, so drawing a cell is a lookup per pixel
+static uint8_t clock_mask[CLOCK_MASK_H][CLOCK_MASK_W];
+
+static bool clock_pixel(clock_glyph_row_t row, uint8_t x) {
     return (row >> (CLOCK_GLYPH_W - 1 - x)) & 1;
 }
 
-// one glyph at character position pos: each band of identical rows goes as runs of fg and bg, so every pixel is written
-// once in its final colour and the old glyph needs no clearing. about 20-50 small rects per glyph
-static void clock_glyph(uint8_t pos, char ch) {
-    const char     *found = strchr(CLOCK_GLYPHS, ch);
-    const uint32_t *rows  = clock_glyphs[found ? found - CLOCK_GLYPHS : strchr(CLOCK_GLYPHS, '-') - CLOCK_GLYPHS];
-    const uint16_t  x0    = CLOCK_X + pos * CLOCK_GLYPH_W;
+// where character position pos starts, and how wide it is, from the clock's left edge
+static int16_t clock_char_x(uint8_t pos) {
+    return pos * CLOCK_GLYPH_W - (pos > CLOCK_COLON_POS ? CLOCK_GLYPH_W - CLOCK_COLON_W : 0);
+}
+
+static uint8_t clock_char_w(uint8_t pos) {
+    return pos == CLOCK_COLON_POS ? CLOCK_COLON_W : CLOCK_GLYPH_W;
+}
+
+static bool clock_lit(int16_t cx, int16_t cy) {
+    if (cx < 0 || cy < 0 || cx >= CLOCK_W || cy >= CLOCK_GLYPH_H) {
+        return false;
+    }
+    const int16_t colon = clock_char_x(CLOCK_COLON_POS);
+    const uint8_t pos   = cx < colon ? cx / CLOCK_GLYPH_W : cx < colon + CLOCK_COLON_W ? CLOCK_COLON_POS : CLOCK_COLON_POS + 1 + (cx - colon - CLOCK_COLON_W) / CLOCK_GLYPH_W;
+    const uint8_t g     = clock_index[pos];
+    return g && clock_pixel(clock_glyphs[g - 1][cy], cx - clock_char_x(pos));
+}
+
+// the mask for character position pos and the outline either side of it, once a minute. the outline is spread only
+// from the edges of the strokes in reach of the band, which keeps it to a fraction of a millisecond (estimated)
+static void clock_mask_build(uint8_t pos) {
+    const int16_t x0 = clock_char_x(pos), x1 = x0 + clock_char_w(pos) + 2 * CLOCK_OUTLINE; // the band, in mask columns
+
+    for (int16_t my = 0; my < CLOCK_MASK_H; my++) {
+        memset(&clock_mask[my][x0], 0, x1 - x0);
+    }
+    // in glyph coordinates, mask column = cx + CLOCK_OUTLINE
+    for (int16_t cy = 0; cy < CLOCK_GLYPH_H; cy++) {
+        for (int16_t cx = x0 - 2 * CLOCK_OUTLINE; cx < x1; cx++) {
+            if (!clock_lit(cx, cy)) {
+                continue;
+            }
+            const int16_t mx = cx + CLOCK_OUTLINE, my = cy + CLOCK_OUTLINE;
+            if (mx >= x0 && mx < x1) {
+                clock_mask[my][mx] = 2;
+            }
+            if (clock_lit(cx - 1, cy) && clock_lit(cx + 1, cy) && clock_lit(cx, cy - 1) && clock_lit(cx, cy + 1)) {
+                continue; // inside a stroke: its edges cover the outline
+            }
+            for (int8_t dy = -CLOCK_OUTLINE; dy <= CLOCK_OUTLINE; dy++) {
+                for (int8_t dx = -CLOCK_OUTLINE; dx <= CLOCK_OUTLINE; dx++) {
+                    if (mx + dx >= x0 && mx + dx < x1 && dx * dx + dy * dy <= CLOCK_OUTLINE * (CLOCK_OUTLINE + 1) && !clock_mask[my + dy][mx + dx]) {
+                        clock_mask[my + dy][mx + dx] = 1;
+                    }
+                }
+            }
+        }
+    }
+}
+
+static uint8_t clock_at(uint16_t x, uint16_t y) {
+    const int16_t mx = x - (CLOCK_X - CLOCK_OUTLINE), my = y - (CLOCK_Y - CLOCK_OUTLINE);
+    return mx >= 0 && my >= 0 && mx < CLOCK_MASK_W && my < CLOCK_MASK_H ? clock_mask[my][mx] : 0;
+}
+
+// the rect overlaps the clock and its outline
+static bool clock_over(uint16_t x, uint16_t y, uint16_t w, uint16_t h) {
+    return !is_keyboard_master() && x < CLOCK_X + CLOCK_W + CLOCK_OUTLINE && x + w > CLOCK_X - CLOCK_OUTLINE && y < CLOCK_Y + CLOCK_GLYPH_H + CLOCK_OUTLINE && y + h > CLOCK_Y - CLOCK_OUTLINE;
+}
+
+// the st7789's native pixel: rgb565, high byte first, converted the way quantum painter does it
+static uint16_t clock_rgb565(uint8_t hue, uint8_t sat, uint8_t val) {
+    const rgb_t rgb = hsv_to_rgb_nocie((hsv_t){hue, sat, val});
+    return __builtin_bswap16((uint16_t)(rgb.r >> 3) << 11 | (uint16_t)(rgb.g >> 2) << 5 | (rgb.b >> 3));
+}
+
+// one sparkle cell with the clock over it, sent as a single block of pixels so it costs one spi write like a plain cell
+static void clock_cell(uint16_t x, uint16_t y, uint8_t hue, uint8_t sat, uint8_t val) {
+    static uint16_t px[SPARKLE_CELL * SPARKLE_CELL];
+    const uint16_t  colours[3] = {clock_rgb565(hue, sat, val), clock_rgb565(UI_BG), clock_rgb565(UI_FG)};
+
+    for (uint8_t j = 0; j < SPARKLE_CELL; j++) {
+        for (uint8_t i = 0; i < SPARKLE_CELL; i++) {
+            px[j * SPARKLE_CELL + i] = colours[clock_at(x + i, y + j)];
+        }
+    }
+    qp_viewport(display, x, y, x + SPARKLE_CELL - 1, y + SPARKLE_CELL - 1);
+    qp_pixdata(display, px, ARRAY_SIZE(px));
+}
+
+// one glyph at character position pos, opaque on the background: for a panel that's plain background under the clock
+// (bongocat's top band, or any panel just cleared). each band of identical rows goes as runs of fg and bg, so every
+// pixel is written once in its final colour. about 20-50 small rects per glyph
+static void clock_glyph(uint8_t pos) {
+    const clock_glyph_row_t *rows = clock_glyphs[clock_index[pos] - 1];
+    const uint16_t           x0   = CLOCK_X + clock_char_x(pos);
+    const uint8_t            w    = clock_char_w(pos);
 
     for (uint8_t y = 0; y < CLOCK_GLYPH_H;) {
         uint8_t ye = y + 1;
         while (ye < CLOCK_GLYPH_H && rows[ye] == rows[y]) ye++;
-        for (uint8_t x = 0; x < CLOCK_GLYPH_W;) {
+        for (uint8_t x = 0; x < w;) {
             const bool lit = clock_pixel(rows[y], x);
             uint8_t    xe  = x + 1;
-            while (xe < CLOCK_GLYPH_W && clock_pixel(rows[y], xe) == lit) xe++;
+            while (xe < w && clock_pixel(rows[y], xe) == lit) xe++;
             if (lit) {
                 fill(x0 + x, CLOCK_Y + y, xe - x, ye - y, UI_FG);
             } else {
@@ -573,19 +667,46 @@ static void clock_glyph(uint8_t pos, char ch) {
     }
 }
 
+static void sparkle_paint(uint16_t cell, bool glint);
+
 // slave: hh:mm (24h) from this half's rtc, "--:--" until the rtc has been set; only the characters that changed are
-// redrawn, so usually one a minute. reading the rtc every frame costs a few register reads
-static void clock_label(void) {
+// redrawn, so usually one a minute. over sparkle, a changed character's cells are repainted (in fresh colours) with the
+// new glyph on them; anywhere else, or on a freshly cleared panel, the glyph is drawn opaque. reading the rtc every
+// frame costs a few register reads
+static void clock_overlay_task(bool enter) {
     uint8_t hour, minute;
     char    text[8] = "--:--"; // room for any uint8_t, which the compiler insists on
 
+    if (is_keyboard_master()) {
+        return;
+    }
+    if (enter) {
+        memset(drawn.clock, 0xFF, sizeof(drawn.clock));
+    }
+    if (ui_state.panel_mode != UI_PANEL_SPARKLE) {
+        return;
+    }
     if (clock_get(&hour, &minute)) {
         snprintf(text, sizeof(text), "%02u:%02u", hour, minute);
     }
     for (uint8_t i = 0; i < CLOCK_CHARS; i++) {
-        if (drawn.clock[i] != text[i]) {
-            drawn.clock[i] = text[i];
-            clock_glyph(i, text[i]);
+        if (drawn.clock[i] == text[i]) {
+            continue;
+        }
+        const char *found = strchr(CLOCK_GLYPHS, text[i]);
+        drawn.clock[i]    = text[i];
+        clock_index[i]    = (found ? found : strchr(CLOCK_GLYPHS, '-')) - CLOCK_GLYPHS + 1;
+        clock_mask_build(i);
+        if (enter) {
+            clock_glyph(i);
+            continue;
+        }
+        const uint16_t x0 = CLOCK_X + clock_char_x(i) - CLOCK_OUTLINE, x1 = x0 + clock_char_w(i) + 2 * CLOCK_OUTLINE;
+        const uint16_t y0 = CLOCK_Y - CLOCK_OUTLINE - PANEL_Y, y1 = y0 + CLOCK_GLYPH_H + 2 * CLOCK_OUTLINE;
+        for (uint16_t row = y0 / SPARKLE_CELL; row <= (y1 - 1) / SPARKLE_CELL; row++) {
+            for (uint16_t col = x0 / SPARKLE_CELL; col <= (x1 - 1) / SPARKLE_CELL; col++) {
+                sparkle_paint(row * SPARKLE_COLS + col, false);
+            }
         }
     }
 }
@@ -615,11 +736,8 @@ static void labels_task(void) {
         snprintf(buf, sizeof(buf), "%5lu", scans);
         text_centred(0, ROW_C_Y, SCANS_W, ROW_C_H, buf, 0, UI_FG, UI_BG);
     }
-    // the appsense cell is master only; the slave shows the clock there instead (blank without CLOCK_ENABLE)
+    // the appsense cell is master only; the slave leaves it blank (its clock is over the panel)
     if (!is_keyboard_master()) {
-#if defined(CLOCK_ENABLE)
-        clock_label();
-#endif
         return;
     }
     // connected: solid green. otherwise pulse orange -> dark orange -> dark grey -> black and back for a while,
@@ -690,8 +808,6 @@ static void panel_bongocat(bool enter) {
     }
 }
 
-#define SPARKLE_COLS (LCD_WIDTH / SPARKLE_CELL)
-
 typedef struct {
     uint8_t hue, sat; // the brightness is random per cell
 } sparkle_colour_t;
@@ -748,12 +864,19 @@ static void sparkle_paint(uint16_t cell, bool glint) {
     const uint16_t x = (cell % SPARKLE_COLS) * SPARKLE_CELL;
     const uint16_t y = PANEL_Y + (cell / SPARKLE_COLS) * SPARKLE_CELL;
 
-    if (glint) {
-        fill(x, y, SPARKLE_CELL, SPARKLE_CELL, HSV_WHITE);
+    sparkle_colour_t colour = {0, 0};
+    uint8_t          val    = 255; // a glint is white
+    if (!glint) {
+        colour = sparkle_pick();
+        val    = random8_min_max(40, 220);
+    }
+#if defined(CLOCK_ENABLE)
+    if (clock_over(x, y, SPARKLE_CELL, SPARKLE_CELL)) {
+        clock_cell(x, y, colour.hue, colour.sat, val);
         return;
     }
-    const sparkle_colour_t colour = sparkle_pick();
-    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, colour.hue, colour.sat, random8_min_max(40, 220));
+#endif
+    fill(x, y, SPARKLE_CELL, SPARKLE_CELL, colour.hue, colour.sat, val);
 }
 
 hsv_t ui_sparkle_colour(void) {
@@ -892,6 +1015,9 @@ static void panel_task(void) {
         default:
             break;
     }
+#if defined(CLOCK_ENABLE)
+    clock_overlay_task(enter);
+#endif
 }
 
 // slave: takes the master's state; the first one to arrive also lets the startup screen end, and the first with a

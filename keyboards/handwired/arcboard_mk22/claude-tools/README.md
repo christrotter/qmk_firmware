@@ -8,6 +8,6 @@ One job per script, named for what it does. Shared code goes in a `*-lib.sh` fil
 |---|---|---|---|
 | `firmware-baseline.sh` | builds the firmware and saves the binary; run before editing | `.build/` | 0 saved, 2 failed |
 | `firmware-compare.sh` | rebuilds and compares with the baseline; run after editing | `.build/` | 0 identical, 1 different, 2 failed |
-| `make-clock-glyphs.py` | regenerates the slave clock's bold 2x VT323 digits (`--scale`, `--bold`); run with qmk's python, which has Pillow (usage in the script) | `keymaps/christrotter/graphics/clock-glyphs.h` | 0 written, 1 failed |
+| `make-clock-glyphs.py` | regenerates the slave clock's digits from a vector font, Avenir Next Bold by default (`--height`, `--width`, `--index`); run with qmk's python, which has Pillow (usage in the script) | `keymaps/christrotter/graphics/clock-glyphs.h` | 0 written, 1 failed |
 
 Neither touches the normal build or the `.uf2` files. Their builds leave out the version info (it has a timestamp), so they aren't for flashing. A difference can be harmless, since link-time optimisation can reorder code that only moved.
