@@ -904,19 +904,37 @@ static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     }
 }
 
-static bool sleep_requested; // UI_SLEEP was released; taken up once its own release has counted as activity
+static bool sleep_requested;      // UI_SLEEP was released; taken up once its own release has counted as activity
+static bool sleep_screensaver;    // the request also starts the mac's screensaver (not for KC_MACLOCK, which locks it instead)
 
-// master: UI_SLEEP sleeps from the activity its release caused, and any input after that wakes. runs in housekeeping,
-// after keyboard_task has stamped the release (process_record runs before the stamp, so it can't be taken there)
+// master: the matrix holds both halves' keys
+static bool any_key_down(void) {
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        if (matrix_get_row(row)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// master: a sleep request waits until every key is up, since letting go of the layer key held to reach it would
+// otherwise wake it straight away; it then sleeps from the activity that last release caused, and any input after
+// that wakes. runs in housekeeping, after keyboard_task has stamped the release (process_record runs before the stamp,
+// so it can't be taken there)
 static void sleep_task(void) {
     static uint32_t sleep_since;
 
     if (sleep_requested) {
+        if (any_key_down()) {
+            return;
+        }
         sleep_requested = false;
         ui_state.sleep  = true;
         sleep_since     = last_input_activity_time();
 #if defined(RAW_ENABLE)
-        send_host_screensaver();
+        if (sleep_screensaver) {
+            send_host_screensaver();
+        }
 #endif
     } else if (ui_state.sleep && last_input_activity_time() != sleep_since) {
         ui_state.sleep = false;
@@ -988,9 +1006,11 @@ void ui_toggle_config(void) {
     ui_state.config = !ui_state.config;
 }
 
-// bound to UI_SLEEP, on release so the key coming back up doesn't wake it straight away; the sync carries it over
-void ui_sleep(void) {
-    sleep_requested = true;
+// bound to UI_SLEEP and KC_MACLOCK, on release so the key coming back up doesn't wake it straight away; the sync
+// carries it over
+void ui_sleep(bool screensaver) {
+    sleep_requested   = true;
+    sleep_screensaver = screensaver;
 }
 
 // bound to UI_PALETTE; runs on the master, and the sync carries the new palette over to the slave

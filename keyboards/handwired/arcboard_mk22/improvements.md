@@ -90,6 +90,7 @@ Detail in `keymaps/christrotter/sleep-mode.md`.
 - sleep after `SCREEN_TIMEOUT` (15 min) or at once on `UI_SLEEP` (2026-12-05)
 - whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
 - `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
+- `KC_MACLOCK` (`_NAV`) also sleeps the keyboard, without the screensaver (2026-12-06)
 
 ### Audio
 

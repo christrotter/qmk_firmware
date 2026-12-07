@@ -1,6 +1,6 @@
 # sleep mode
 
-While the displays sleep (after `SCREEN_TIMEOUT` with no input, or on releasing `UI_SLEEP` on `_MGMT`), every led on both halves switches to a sleep pattern: keys, thumbs, ring, encoders, dpad, fins and panel. Any input wakes it and puts the normal lighting back. `UI_SLEEP` (not the timeout) also starts the macos screensaver through qmk-hid-host; the same input that wakes the keyboard ends it.
+While the displays sleep (after `SCREEN_TIMEOUT` with no input, or on releasing `UI_SLEEP` on `_MGMT` or `KC_MACLOCK` on `_NAV`, once every key is up so letting go of the layer key doesn't wake it), every led on both halves switches to a sleep pattern: keys, thumbs, ring, encoders, dpad, fins and panel. Any input wakes it and puts the normal lighting back. `UI_SLEEP` (not the timeout or `KC_MACLOCK`, which locks the mac instead) also starts the macos screensaver through qmk-hid-host; the same input that wakes the keyboard ends it.
 
 The pattern is an rgb matrix effect: either the custom sleep sparkle, or one of QMK's built-ins. The master switches to it on sleep and back on waking, and the slave follows through QMK's own rgb config sync. None of it is saved to EEPROM, so a reset while asleep comes back with the normal lighting.
 
