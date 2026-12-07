@@ -62,7 +62,7 @@ Detail in `readme.md`, "display".
 - startup alone: a master booted without the slave finishes the startup and plays its melody solo, instead of holding the logo until the slave connects (2026-12-06)
 - normal layout: app | layer, mouse lock | drag-scroll, middle panel, scan rate | `APPSENSE` heartbeat cell (2026-11-29)
 - middle panel modes (`UI_MODE`): colour sparkle, bongocat with alternating paws (2026-11-29)
-- sparkle palettes (`UI_PALETTE`): seven, saved to EEPROM on both halves (2026-11-29)
+- sparkle palettes (`UI_PALETTE`): eight, saved to EEPROM on both halves (2026-11-29, blue/grey added 2026-12-07)
 - `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
 - clock in the slave's appsense cell: `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold, twice the UI font size (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)

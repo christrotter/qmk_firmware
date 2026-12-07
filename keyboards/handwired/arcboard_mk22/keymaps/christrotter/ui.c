@@ -49,12 +49,13 @@ enum ui_sparkle_palette {
     UI_SPARKLE_REDS,
     UI_SPARKLE_BLUES,
     UI_SPARKLE_GREENS,
+    UI_SPARKLE_BLUE_GREY,
     UI_SPARKLE_COUNT,
 };
 
 static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
     [UI_SPARKLE_RAINBOW] = "rainbow", [UI_SPARKLE_BLUE_PURPLE_RED] = "blue/purp/red", [UI_SPARKLE_RED_GREEN_BLUE] = "red/grn/blu", [UI_SPARKLE_RED_WHITE_BLUE] = "red/wht/blu",
-    [UI_SPARKLE_REDS] = "reds", [UI_SPARKLE_BLUES] = "blues", [UI_SPARKLE_GREENS] = "greens",
+    [UI_SPARKLE_REDS] = "reds", [UI_SPARKLE_BLUES] = "blues", [UI_SPARKLE_GREENS] = "greens", [UI_SPARKLE_BLUE_GREY] = "blue/grey",
 };
 
 #ifndef UI_FW_VERSION
@@ -707,6 +708,8 @@ static const sparkle_colour_t sparkle_red_white_blue[]  = {{0, 255}, {0, 0}, {17
 static const sparkle_colour_t sparkle_reds[]            = {{0, 255}};
 static const sparkle_colour_t sparkle_blues[]           = {{160, 255}};
 static const sparkle_colour_t sparkle_greens[]          = {{85, 255}};
+// deep blue through steel blue to slate, then a neutral grey (sat 0; the cell's random brightness makes it grey)
+static const sparkle_colour_t sparkle_blue_grey[] = {{165, 255}, {155, 150}, {150, 70}, {0, 0}};
 
 #define SPARKLE_PALETTE(colours, spread) {colours, ARRAY_SIZE(colours), spread}
 static const sparkle_palette_t sparkle_palettes[UI_SPARKLE_COUNT] = {
@@ -717,6 +720,7 @@ static const sparkle_palette_t sparkle_palettes[UI_SPARKLE_COUNT] = {
     [UI_SPARKLE_REDS]            = SPARKLE_PALETTE(sparkle_reds, 8),
     [UI_SPARKLE_BLUES]           = SPARKLE_PALETTE(sparkle_blues, 14),
     [UI_SPARKLE_GREENS]          = SPARKLE_PALETTE(sparkle_greens, 12),
+    [UI_SPARKLE_BLUE_GREY]       = SPARKLE_PALETTE(sparkle_blue_grey, 6),
 };
 _Static_assert(UI_SPARKLE_PALETTE < UI_SPARKLE_COUNT, "UI_SPARKLE_PALETTE must be one of the UI_SPARKLE_* palettes");
 

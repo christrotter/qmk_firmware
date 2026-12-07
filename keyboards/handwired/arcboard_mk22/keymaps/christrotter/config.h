@@ -102,7 +102,7 @@
     #define UI_APPSENSE_PULSE_TIMEOUT_MS 5000   // appsense cell pulses orange this long after losing qmk-hid-host, then stays red
     #define UI_PANEL_DEFAULT UI_PANEL_SPARKLE   // middle panel at boot: UI_PANEL_SPARKLE or _BONGOCAT; UI_MODE cycles it
     // sparkle colours: UI_SPARKLE_RAINBOW (drifts round the hue wheel), _BLUE_PURPLE_RED, _RED_GREEN_BLUE,
-    // _RED_WHITE_BLUE, _REDS, _BLUES or _GREENS. UI_PALETTE cycles them and saves the choice to eeprom, so this
+    // _RED_WHITE_BLUE, _REDS, _BLUES, _GREENS or _BLUE_GREY. UI_PALETTE cycles them and saves the choice to eeprom, so this
     // only applies after an eeprom reset (EE_CLR)
     #define UI_SPARKLE_PALETTE UI_SPARKLE_RAINBOW
 #endif
