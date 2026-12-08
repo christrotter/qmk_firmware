@@ -16,3 +16,8 @@ HAPTIC_DRIVER = drv2605l
 # FLASH_DRIVER = spi
 
 OPT = 2
+
+# firmware version (semver), shown on the startup, flashing and config screens. bump it with
+# claude-tools/bump-version.sh and log the release in release.md
+ARCBOARD_VERSION := $(strip $(shell cat $(KEYBOARD_PATH_1)/VERSION))
+OPT_DEFS += -DARCBOARD_VERSION=\"$(ARCBOARD_VERSION)\"

@@ -15,6 +15,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
   - a feature added, changed or removed (in any of the three repos) updates its entry
   - an idea the user mentions, or one you suggest that they don't reject, goes under Ideas right away, even mid-task and even if half-formed, so it isn't lost
   - check Ideas before proposing a feature, and move an idea to the feature set when it's done
+- `release.md`: firmware versions (semver, in `VERSION`) and what counts as major, minor or patch here. A change that alters the firmware bumps `VERSION` with `claude-tools/bump-version.sh` and adds its release entry, in the same change; docs and tooling changes don't.
 - `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.
 - `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
 - `keymaps/christrotter/haptics.md`: the haptic settings worth tuning; keep it in step with the keymap `config.h`'s haptic block.

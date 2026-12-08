@@ -58,8 +58,8 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
     [UI_SPARKLE_REDS] = "reds", [UI_SPARKLE_BLUES] = "blues", [UI_SPARKLE_GREENS] = "greens", [UI_SPARKLE_BLUE_GREY] = "blue/grey",
 };
 
-#ifndef UI_FW_VERSION
-#    define UI_FW_VERSION "v0.0"
+#ifndef ARCBOARD_VERSION
+#    define ARCBOARD_VERSION "0.0.0" // set from the keyboard's VERSION file in its rules.mk
 #endif
 #ifndef UI_KEYBOARD_NAME
 #    define UI_KEYBOARD_NAME "ARCBOARD MK22"
@@ -287,13 +287,14 @@ static void draw_static_frame(void) {
 }
 
 static void draw_version(uint16_t y, uint16_t h) {
+    // semver build metadata: the git hash tells apart builds of one version. its first 6 digits, which git can look up
+    // (a suffix can't be), and without qmk's trailing * for uncommitted changes
     char version[24];
-    // build date is yyyy-mm-dd-hh:mm:ss, shown to the minute: the seconds don't fit. +11 skips to the time
-    snprintf(version, sizeof(version), "%s %.10s %.5s", UI_FW_VERSION, QMK_BUILDDATE, QMK_BUILDDATE + 11);
+    snprintf(version, sizeof(version), "v%s+%.6s", ARCBOARD_VERSION, QMK_GIT_HASH);
     text_centred(0, y, LCD_WIDTH, h, version, 0, UI_FG, UI_BG);
 }
 
-// the startup and flashing screens: version + build date | logo | one or two lines of text
+// the startup and flashing screens: version | logo | one or two lines of text
 static void draw_static_screen(painter_image_handle_t image, const char *line1, const char *line2) {
     const uint16_t mid_y = ROW_A_H + BORDER;
     const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;

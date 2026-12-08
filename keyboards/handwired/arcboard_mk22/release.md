@@ -1,0 +1,238 @@
+# Releases
+
+Firmware versions for the mk22, newest first. The version is in `VERSION`, shown on the startup, flashing and config screens as `v<version>+<git hash>`, the hash cut to its first 6 digits (`git show <hash>` finds the commit; uncommitted changes aren't shown).
+
+Everything before 2.7.0 was worked out afterwards from git history on 2026-12-08. The screen only ever said `v1.0`, from the UI rework on 2026-11-29. Each version is a range of commits ending at the commit named, so any of them can be tagged later (as `mk22-v<version>`, since this fork already carries upstream tags like `v4.0`).
+
+## What the numbers mean
+
+A keyboard has no API, so semver is judged by what else has to change for the new firmware to work:
+
+- **major**: something outside this firmware has to change in step: qmk-hid-host or wled-pipeline (an existing HID packet changes meaning), the PCB or loom, or saved EEPROM settings get reset or read differently.
+- **minor**: a new feature, or a visible change in behaviour, that works with the current host, hardware and saved settings. A new HID packet the old host ignores is minor.
+- **patch**: bug fixes, tuning values, cosmetic tweaks.
+- no version: docs, tooling and `claude-tools/` changes that don't change the firmware.
+- **0.x**: bring-up, before the firmware was a daily driver and called itself v1.0.
+
+Two flags are separate from the number:
+
+- **both halves**: a synced struct, RPC or serial setting changed, so a half on the older version won't talk to the new one. Flash both. (The same build goes on both halves anyway; the flag says when skipping one breaks the link rather than just leaving it behind.)
+- **host**: needs a qmk-hid-host (or wled-pipeline) update to get the feature. Breaking host changes are major; this flag on a minor means the feature just doesn't show up until the host is updated.
+
+To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its section here, commit both with the change.
+
+## Summary
+
+| Version | Date | Last commit | Kind | Both halves | Host | Headline |
+|---|---|---|---|---|---|---|
+| 2.7.0 | 2026-12-08 | adds `VERSION` | minor | | | semver: `VERSION` file, git hash on screen instead of build date |
+| 2.6.0 | 2026-12-07 | `7df46d8eb2` | minor | | | maclock sleeps the keyboard, blue/grey palette, big slave clock |
+| 2.5.0 | 2026-12-06 | `2270e69767` | minor | | | boot wave on the slave's fins |
+| 2.4.1 | 2026-12-06 | `ff62f25db9` | patch | | | master without the slave finishes its startup (issue 28) |
+| 2.4.0 | 2026-12-06 | `469b3fa6c0` | minor | yes | yes | clock on the slave, from the RTC, set by the host |
+| 2.3.0 | 2026-12-06 | `5319bea2a0` | minor | | yes | `UI_SLEEP` starts the macOS screensaver |
+| 2.2.0 | 2026-12-06 | `0e9e8ae226` | minor | yes | | startup charge-up and synced startup |
+| 2.1.0 | 2026-12-06 | `86ede7a99b` | minor | | yes | WLED pulses while the automouse is toggled on |
+| 2.0.1 | 2026-12-05 | `e986643815` | patch | | | right-half haptics stuck after soft reset (issue 24) |
+| **2.0.0** | 2026-12-05 | `c94eb491ff` | **major** | | **yes, required** | WLED rework: separate mouse packet, layer colours, layers renumbered |
+| 1.4.0 | 2026-12-05 | `6309b8464f` | minor | yes | | sleep mode, screen fades |
+| 1.3.0 | 2026-12-03 | `2fd0fee9b5` | minor | | | automouse manual toggle |
+| 1.2.0 | 2026-12-01 | `624ab4d230` | minor | | | haptics only on the half pressed |
+| 1.1.2 | 2026-12-01 | `a55ba5ba16` | patch | yes | | serial back to 1.2 Mbaud, CPI 500, fixes |
+| 1.1.1 | 2026-11-29 | `d82707e30a` | patch | | | UI layout tweaks |
+| 1.1.0 | 2026-11-29 | `355245ffe1` | minor | yes | | scan rate ~1,900 → ~4,100 |
+| **1.0.0** | 2026-11-29 | `e08c2696f3` | **major** | yes | | Quantum Painter UI, palettes in EEPROM, config screen |
+| 0.6.0 | 2026-11-28 | `e09ce08d47` | minor | yes | | piezo chime, haptics |
+| 0.5.0 | 2026-11-27 | `1a509215af` | minor | | | dpad lights, oneshot fades, per-side ring colours |
+| 0.4.0 | 2026-11-24 | `861a43d689` | minor | | | indicator fins, left trackball scroll |
+| 0.3.1 | 2026-11-24 | `4fe119a4f3` | patch | | | indicator and logo LED fixes |
+| 0.3.0 | 2026-11-23 | `ee72f1d3c6` | minor | | | working config, keymap rework |
+| 0.2.1 | 2026-08-04 | `25016e97c6` | patch | | | right-half RGB fixed |
+| 0.2.0 | 2026-08-03 | `60b3519502` | minor | yes | | matrix, encoders, ledmaps, split serial |
+| 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
+
+## 2.x: the WLED rework onward
+
+### 2.7.0 (2026-12-08, the commit that adds `VERSION`)
+
+minor: the screen shows something new.
+
+- the version is semver, kept in `VERSION` and bumped with `claude-tools/bump-version.sh`; this file logs releases
+- the version line reads `v2.7.0+<first 6 of the git hash>` instead of `v1.0` and the build date and time
+
+### 2.6.0 (2026-12-07, `45318db9f5`..`7df46d8eb2`)
+
+minor: three features, none needing other changes.
+
+- `KC_MACLOCK` also puts the keyboard to sleep (no screensaver); sleep requests wait until every key is up, so the release doesn't wake it
+- blue/grey sparkle palette, added last in the `UI_PALETTE` cycle so saved palettes keep their meaning (EEPROM-compatible, so not major)
+- slave clock moved from the appsense cell to an overlay on the sparkle panel, in Avenir Next Bold with an outline; hidden on bongocat
+
+### 2.5.0 (2026-12-06, `2270e69767`)
+
+minor.
+
+- while the master is in its bootloader, the slave's fins pulse in a wave front to back, with a pause between waves
+
+### 2.4.1 (2026-12-06, `ff62f25db9`)
+
+patch: fixes issue 28. the hold came in with 1.4.0's logo hold during boot.
+
+- a master booted or reset without the slave held the startup screen forever and never chimed. it now finishes the startup alone and plays its melody; both halves still chime when the slave connects
+
+### 2.4.0 (2026-12-06, `469b3fa6c0`)
+
+minor. **both halves** (new clock sync RPC). **host**: the time comes from qmk-hid-host's `_CLOCK` (`0x09`) packet; without it the clock runs from the RTC but is never set.
+
+- `HH:MM` clock on the slave, kept in each half's RTC (LSE + CR2032), set from the host and synced master to slave
+
+### 2.3.0 (2026-12-06, `5319bea2a0`)
+
+minor. **host**: new `_SCREENSAVER` (`0x08`) packet; an older host ignores it.
+
+- `UI_SLEEP` also starts the macOS screensaver
+
+### 2.2.0 (2026-12-06, `516bf56624`..`0e9e8ae226`)
+
+minor. **both halves**: the startup time was added to the UI sync struct.
+
+- startup charge-up: key rows then fins light in turn, timed to the startup screen hold
+- both halves start the startup screen, lights and chime at one shared moment
+
+### 2.1.0 (2026-12-06, `dc3fa45e7a`..`86ede7a99b`)
+
+minor. **host**: `_WLED_MOUSE` gains a third state (2, toggled on), which the host turns into a pulse.
+
+- the WLED mouse segment pulses while the automouse is toggled on
+- startup and flashing logos 20% smaller so they clear the layout border
+- `SUP_ALT_TAB` temporarily also on the right hand, until the left paddle's FFC is replaced (issue 25)
+
+### 2.0.1 (2026-12-05, `e986643815`)
+
+patch: fixes issue 24.
+
+- after `EE_CLR` or a soft reset, the right half's DRV2605L could come back stuck. `keyboard_pre_init_kb` now holds the haptic rail and SDA/SCL low before powering it
+- right-half bootmagic (right Space), which the investigation needed
+
+### 2.0.0 (2026-12-05, `3318ded480`..`c94eb491ff`)
+
+**major**: qmk-hid-host and wled-pipeline had to change with it. Against a 1.x host and WLED presets, the layer numbers point at the wrong presets and the mouse segment is driven wrongly.
+
+- new `_WLED_MOUSE` (`0x07`) packet: the mouse segment snaps on with the automouse and fades out with the fin
+- the `_WLED` layer packet no longer reports the mouse layer (it has its own packet), and carries the layer's RGB colour, so WLED no longer needs a preset per layer. **Breaking**: the same packet means something different. Fixes issue 21
+- layers renumbered: the app layers sit just above `_QWERTY`, below the held layers, so holding nav or symbols in an app wins. **Breaking**: the layer number sent to WLED changed. Fixes issue 23
+- fixed WLED flashing between layers during app switches
+
+### 1.4.0 (2026-12-05, `3e5fdf6c91`..`6309b8464f`)
+
+minor. **both halves**: sleep state added to the UI sync.
+
+- sleep on `UI_SLEEP` or after `SCREEN_TIMEOUT`, with a whole-board sparkle effect
+- every whole-screen change fades through the backlight; the QMK logo is held during boot
+- better disconnected-state animation
+- fixed sleep-mode flicker at low brightness
+
+## 1.x: the Quantum Painter UI
+
+### 1.3.0 (2026-12-03, `2fd0fee9b5`)
+
+minor.
+
+- `AM_Toggle`: automouse manual toggle
+- the alt-tab keys no longer end or extend the automouse
+
+### 1.2.0 (2026-12-01, `624ab4d230`)
+
+minor.
+
+- haptics only fire on the half the key is on (`HAPTICS_PER_HALF`), with no extra serial traffic; haptic setup moved to its own file
+
+### 1.1.2 (2026-12-01, `3d55d42f85`..`a55ba5ba16`)
+
+patch. **both halves**: the serial speed changed back.
+
+- split serial back from 2 Mbaud to 1.2 Mbaud: 2 Mbaud made the slave flicker and send stray commands
+- trackball `PMW33XX_CPI` 600 → 500, for cursor overshoot
+- issue 2: a keymap can add mouse keycodes (`is_mouse_record_user` was unreachable)
+- issue 10: raw HID rebroadcast filter used mk19's product ID
+- appsense cell blanked on the slave, which has no host state; layer text centred
+- build time added to the version line
+- unused LVGL config removed
+
+### 1.1.1 (2026-11-29, `c820e3f2d2`..`d82707e30a`)
+
+patch: cosmetic.
+
+- app name taken out of the top row, layer label bigger, bottom row moved clear of the bezel
+
+### 1.1.0 (2026-11-29, `355245ffe1`)
+
+minor: no new features, but a large measured gain (scan rate ~1,900 → ~4,100/s, on the `SCANS` label). **both halves**: matrix state sync off and serial at 2 Mbaud.
+
+- settle delay only after columns with a key down, `-O2`, forced resync throttle, matrix mirroring off, display SPI at 42 MHz
+
+### 1.0.0 (2026-11-29, `0de480a284`..`e08c2696f3`)
+
+**major**: the first build that called itself v1.0, and the first with user EEPROM settings (a fresh layout; nothing earlier was saved). **both halves**: new UI sync RPC.
+
+- Quantum Painter UI rebuilt: app | layer, mouse lock | drag-scroll, middle panel, scans | appsense heartbeat
+- panel modes: colour sparkle and bongocat (the wpm graph and blank panel were tried and removed the same day)
+- sparkle palettes, saved to EEPROM on both halves
+- config screen showing this half's EEPROM
+- no-connection panel when the split link is down
+
+## 0.x: bring-up
+
+### 0.6.0 (2026-11-28, `48f1fff823`..`e09ce08d47`)
+
+minor. **both halves**: piezo sync RPC.
+
+- piezo startup chime as a duet (master melody, slave harmony), with `song_tool.py`
+- DRV2605L haptics
+- the automouse fin fades out
+- encoder filter work against phantom steps on the long loom
+
+### 0.5.0 (2026-11-25..27, `531258b62f`..`1a509215af`)
+
+minor.
+
+- dpad brightness and per-layer dpad ledmaps
+- oneshot fins fade out over the oneshot timeout; separate fin brightness
+- per-side ring colours
+- drashna drag-scroll module removed, own `DRG_TOG` kept
+
+### 0.4.0 (2026-11-24, `d90561ca7a`..`861a43d689`)
+
+minor.
+
+- LED code reorganised; encoder brightness and per-segment brightness in the keymap
+- left trackball: always scroll, own CPI, doesn't trigger the automouse
+- indicator fins (layer, shift, cmd, mouse) with pulsing
+
+### 0.3.1 (2026-11-23..24, `0e37d7ad08`..`4fe119a4f3`)
+
+patch.
+
+- indicator LED fix; missing logo LEDs added
+
+### 0.3.0 (2026-11-23, `241c81d11a`..`ee72f1d3c6`)
+
+minor.
+
+- keymap rework and a working LED layout in `keyboard.json`
+
+### 0.2.1 (2026-08-04, `25016e97c6`)
+
+patch.
+
+- right-half RGB matrix fixed (the total LED count was wrong)
+
+### 0.2.0 (2026-08-03, `b8f3738411`..`60b3519502`)
+
+minor. **both halves**: split serial set up.
+
+- matrix, encoders and ledmaps working; raw HID (appsense, heartbeat, WLED layer); split serial and the right half's RGB in progress
+
+### 0.1.0 (2026-07-06, `1388867c15`)
+
+- first commit: pins, `keyboard.json`, keymap skeleton, ported from mk20

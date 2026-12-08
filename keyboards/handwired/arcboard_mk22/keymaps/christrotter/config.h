@@ -86,7 +86,6 @@
     #define QUANTUM_PAINTER_NUM_IMAGES 32
     #define SCREEN_TIMEOUT (900 * 1000) // shut off the displays after 15 minutes
     // ui.c
-    #define UI_FW_VERSION "v1.0"                // shown on the startup screen with the build date and time; bump it per release
     #define UI_FG_COLOUR HSV_WHITE              // borders + text
     #define UI_BG_COLOUR HSV_BLACK
     #define UI_INVERT_COLOURS 0                 // 1 swaps the two
