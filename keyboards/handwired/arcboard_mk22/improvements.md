@@ -147,6 +147,7 @@ Detail and numbers in `performance.md`.
 ### Tooling and process
 
 - `build.sh` lint + compile, uf2 copies to the userspace repo
+- firmware history and revert (2026-12-08): each good build is archived (last 20) in `qmk_userspace/firmware-history/`; `./build.sh revert` steps the root `.uf2` back one build, `flash` then flashes it without rebuilding, `build` returns to the latest, `history` lists them. `flash` now deploys the root `.uf2` with `util/uf2conv.py` instead of `qmk flash`
 - semver in `VERSION`, bumped with `claude-tools/bump-version.sh`; `release.md` logs releases, back-filled from git to 0.1.0 (2026-12-08)
 - `CLAUDE.md`, `issues.md` / `issues-fixed.md` / `wont-do.md` in both firmware and qmk-hid-host (2026-12-01); `CLAUDE.md` in wled-pipeline (2026-12-06)
 - `claude-tools/firmware-baseline.sh` and `firmware-compare.sh` for no-behaviour-change edits (2026-12-01)

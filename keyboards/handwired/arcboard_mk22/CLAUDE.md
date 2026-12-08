@@ -25,6 +25,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 
 - `./build.sh build` lints and compiles in seconds. Run it after every code change.
 - Don't run `./build.sh flash` unless asked. It needs the board in its bootloader.
+- `./build.sh revert` puts the previous archived build in the root `.uf2`, and `flash` then flashes it without building; `build` returns to the latest; `history` lists the archive (in `~/git/keyboards/qmk_userspace/firmware-history/`). Don't revert unless asked.
 - Lint should pass; report any lint error. The script carries on to compile even if lint fails, so check both results.
 - For changes that shouldn't alter behaviour (comments, renames, moving code), run `claude-tools/firmware-baseline.sh` before editing and `claude-tools/firmware-compare.sh` after. Identical means no flashing or board check is needed. A difference isn't necessarily a bug, but explain it or report it. Skip this for behaviour changes.
 - The script's `.uf2` outputs (repo root and `~/git/keyboards/qmk_userspace`) are build products; don't edit or commit them.
