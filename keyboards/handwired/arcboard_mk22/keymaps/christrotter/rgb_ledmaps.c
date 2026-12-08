@@ -5,6 +5,9 @@
 #include "rgb_ledmaps.h"
 #include "arcboard_mk22.h"
 #include "keymap.h"
+#if defined(APP_PROFILE_ENABLE)
+#    include "app_profile.h"
+#endif
 
 _Static_assert(RGB_LEDS_PER_HALF * 2 == RGB_MATRIX_LED_COUNT, "RGB_LEDS_PER_HALF does not match the rgb_matrix layout in keyboard.json");
 _Static_assert(ONESHOT_TIMEOUT > 0, "ONESHOT_TIMEOUT must be positive");
@@ -18,8 +21,9 @@ static uint16_t half_base(void) {
     return is_keyboard_left() ? 0 : RGB_LEDS_PER_HALF;
 }
 
-// Get color from the layer stack; map is a per-layer table of {h, s, unused} entries, layer_entries long per layer
-static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, uint16_t map_index) {
+// Get color from the layer stack; map is a per-layer table of {h, s, unused} entries, layer_entries long per layer.
+// dpad: map is dpadmaps[], whose _APP entries come from the app profile instead
+static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, uint16_t map_index, bool dpad) {
     const uint8_t highest_layer = get_highest_layer(layer_state | default_layer_state);
 
     // Start from highest active layer and work down
@@ -29,8 +33,13 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
             continue;
         }
 
-        const uint8_t h = map[layer * layer_entries + map_index][0];
-        const uint8_t s = map[layer * layer_entries + map_index][1];
+        uint8_t h = map[layer * layer_entries + map_index][0];
+        uint8_t s = map[layer * layer_entries + map_index][1];
+#if defined(APP_PROFILE_ENABLE)
+        if (dpad && layer == _APP && !app_profile_dpad_colour(map_index, &h, &s)) {
+            continue; // the profile leaves this led alone
+        }
+#endif
 
         // If this key has a defined color on this layer (not transparent)
         if (!is_transparent_color(h, s)) {
@@ -57,7 +66,7 @@ void set_rgb_ledmap(uint16_t start, uint16_t count, uint8_t val) {
     const uint16_t half_offset = is_keyboard_left() ? 0 : RGB_LEDMAP_PER_HALF;
 
     for (uint16_t i = start; i < start + count; i++) {
-        set_rgb_from_layer_stack(i, layer_stack_color(&ledmaps[0][0], RGB_MATRIX_LED_COUNT, half_offset + (i - half_base())), val);
+        set_rgb_from_layer_stack(i, layer_stack_color(&ledmaps[0][0], RGB_MATRIX_LED_COUNT, half_offset + (i - half_base()), false), val);
     }
 }
 
@@ -66,7 +75,7 @@ void set_rgb_dpadmap(uint16_t start, uint16_t count, uint8_t val) {
     const uint16_t half_offset = is_keyboard_left() ? 0 : RGB_DPAD_COUNT;
 
     for (uint16_t i = start; i < start + count; i++) {
-        set_rgb_from_layer_stack(i, layer_stack_color(&dpadmaps[0][0], RGB_DPAD_COUNT * 2, half_offset + (i - start)), val);
+        set_rgb_from_layer_stack(i, layer_stack_color(&dpadmaps[0][0], RGB_DPAD_COUNT * 2, half_offset + (i - start), true), val);
     }
 }
 
@@ -101,13 +110,20 @@ static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightn
 }
 
 // a layer's colour (LAYER_<name>_COLOUR), the one source for both the layer fin and wled's layer segment
-// (send_wled_layer). keyed by layer name, so reordering the layer enum keeps each layer's colour
+// (send_wled_layer). keyed by layer name, so reordering the layer enum keeps each layer's colour. _APP takes the app
+// profile's colour when it has one
 hsv_t layer_colour(uint8_t layer) {
+#if defined(APP_PROFILE_ENABLE)
+    hsv_t app;
+    if (layer == _APP && app_profile_colour(&app)) {
+        return app;
+    }
+#endif
     static const hsv_t layer_colors[] = {
         [_QWERTY] = {LAYER_QWERTY_COLOUR}, [_VSCODE] = {LAYER_VSCODE_COLOUR},   [_FUSION] = {LAYER_FUSION_COLOUR},
         [_CHROME] = {LAYER_CHROME_COLOUR}, [_KICAD] = {LAYER_KICAD_COLOUR},     [_MOUSE] = {LAYER_MOUSE_COLOUR},
         [_SYMBOLS] = {LAYER_SYMBOLS_COLOUR}, [_NAV] = {LAYER_NAV_COLOUR},       [_RECT] = {LAYER_RECT_COLOUR},
-        [_MGMT] = {LAYER_MGMT_COLOUR},
+        [_MGMT] = {LAYER_MGMT_COLOUR},     [_APP] = {LAYER_APP_COLOUR},
     };
     return layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE};
 }

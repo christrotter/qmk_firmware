@@ -14,6 +14,15 @@ ifeq ($(strip $(CLOCK_ENABLE)), yes)
 	OPT_DEFS += -DCLOCK_ENABLE
 endif
 
+# app profiles: the _APP layer, pushed by qmk-hid-host over raw hid; see app_profile.c and app-profiles.md
+APP_PROFILE_ENABLE = yes
+ifeq ($(strip $(RAW_ENABLE)), yes)
+ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
+	SRC += keymaps/christrotter/app_profile.c
+	OPT_DEFS += -DAPP_PROFILE_ENABLE
+endif
+endif
+
 # custom effects, incl. the sleep sparkle; see rgb_matrix_user.inc
 RGB_MATRIX_CUSTOM_USER = yes
 

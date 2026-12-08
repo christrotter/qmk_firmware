@@ -17,17 +17,26 @@ UF2=$HOME_DIR/$UF2_NAME
 HISTORY_DIR=$USERSPACE_DIR/firmware-history
 CURRENT_FILE=$HISTORY_DIR/current
 HISTORY_KEEP=20 # archived builds kept; older ones are deleted
+# known-good builds are copied here by `keep` and never pruned; `restore` brings one back
+KNOWN_GOOD_SUB=known-good
+KNOWN_GOOD_DIR=$HISTORY_DIR/$KNOWN_GOOD_SUB
 
 usage() {
-    echo "usage: $0 build|flash|revert|history"
+    echo "usage: $0 build|flash|revert|history|keep [label]|restore [name]"
     echo "  build    lint, compile and archive the firmware"
     echo "  flash    build and flash; after a revert, flashes the reverted file without building"
     echo "  revert   put the previous archived firmware in place (repeat to go further back)"
-    echo "  history  list archived firmware; * marks the one flash will use"
+    echo "  history  list archived and known-good firmware; * marks the one flash will use"
+    echo "  keep     copy the firmware flash would use into known-good, which is never pruned"
+    echo "  restore  put a known-good firmware in place (newest if no name); flash then flashes it"
 }
 
 history_list() {
     ls -1 "$HISTORY_DIR" 2>/dev/null | grep '\.uf2$' | sort
+}
+
+known_good_list() {
+    ls -1 "$KNOWN_GOOD_DIR" 2>/dev/null | grep '\.uf2$' | sort
 }
 
 current_name() {
@@ -132,6 +141,10 @@ elif [ "$1" == "revert" ];then
         echo "ERROR: No firmware history yet; it starts with the next build"
         exit 1
     fi
+    if [[ "$cur" == "$KNOWN_GOOD_SUB/"* ]]; then
+        echo "ERROR: $cur is a restored known-good firmware; ./build.sh build returns to the latest"
+        exit 1
+    fi
     prev=$(history_list | awk -v cur="$cur" '$0 == cur { print last; exit } { last = $0 }')
     if [ -z "$prev" ]; then
         echo "ERROR: $cur is the oldest archived firmware; nothing earlier to revert to"
@@ -145,6 +158,35 @@ elif [ "$1" == "history" ];then
     history_list | while read -r f; do
         if [ "$f" == "$cur" ]; then echo "* $f"; else echo "  $f"; fi
     done
+    if [ -n "$(known_good_list)" ]; then
+        echo "known-good:"
+        known_good_list | while read -r f; do
+            if [ "$KNOWN_GOOD_SUB/$f" == "$cur" ]; then echo "* $f"; else echo "  $f"; fi
+        done
+    fi
+elif [ "$1" == "keep" ];then
+    cur=$(current_name)
+    if [ -z "$cur" ] || [ ! -f "$HISTORY_DIR/$cur" ]; then
+        echo "ERROR: No archived firmware to keep; run ./build.sh build first"
+        exit 1
+    fi
+    base=$(basename "$cur" .uf2)
+    # labels go in the filename, so keep them to safe characters
+    label=$(echo "$2" | tr -c 'A-Za-z0-9._-' '-' | sed 's/-*$//')
+    name="${base}${label:+_$label}.uf2"
+    mkdir -p "$KNOWN_GOOD_DIR"
+    cp "$HISTORY_DIR/$cur" "$KNOWN_GOOD_DIR/$name" || exit 2
+    echo "INFO: Kept $cur as known-good $name"
+elif [ "$1" == "restore" ];then
+    name=$2
+    [ -z "$name" ] && name=$(known_good_list | tail -n 1)
+    if [ -z "$name" ] || [ ! -f "$KNOWN_GOOD_DIR/$name" ]; then
+        echo "ERROR: No known-good firmware ${2:+named $2 }to restore; ./build.sh history lists them"
+        exit 1
+    fi
+    use_archived "$KNOWN_GOOD_SUB/$name"
+    echo "INFO: Restored known-good $name"
+    echo "INFO: ./build.sh flash will now flash it without building"
 else
     usage
     exit 1

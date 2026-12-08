@@ -209,6 +209,7 @@ static user_config_t user_config; // what this half's eeprom holds
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
     uint8_t  app, layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
+    uint16_t app_generation; // app profile last drawn in the layer cell
     char     clock[5]; // hh:mm
     uint32_t scans;
 } drawn;
@@ -225,6 +226,7 @@ static painter_image_handle_t bongo_right[2];
 static const char *const layer_names[] = {
     [_QWERTY] = "QWERTY", [_MOUSE] = "MOUSE",   [_SYMBOLS] = "SYMBOLS", [_NAV] = "NAV",     [_RECT] = "RECT",
     [_VSCODE] = "VSCODE", [_FUSION] = "FUSION", [_CHROME] = "CHROME",   [_KICAD] = "KICAD", [_MGMT] = "MGMT",
+    [_APP] = "APP", // shown when the app profile has no label
 };
 
 static const char *app_name(uint8_t app) {
@@ -719,9 +721,21 @@ static void labels_task(void) {
     const bool     dragscroll = kb_get_pointer_dragscroll_enabled();
     const uint32_t scans      = get_matrix_scan_rate();
 
+    const char *layer_name = layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?";
+#if defined(APP_PROFILE_ENABLE)
+    // _APP shows the profile's label, so a new profile redraws the cell even though the layer hasn't changed
+    const uint16_t app_generation = app_profile_generation();
+    if (layer == _APP && app_profile_label()[0] != '\0') {
+        layer_name = app_profile_label();
+    }
+    if (layer == _APP && drawn.app_generation != app_generation) {
+        drawn.app_generation = app_generation;
+        drawn.layer          = UINT8_MAX;
+    }
+#endif
     if (drawn.layer != layer) {
         drawn.layer = layer;
-        text_centred_font(layer_font, 0, 0, LCD_WIDTH, ROW_A_H, layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?", 8, UI_FG, UI_BG);
+        text_centred_font(layer_font, 0, 0, LCD_WIDTH, ROW_A_H, layer_name, 8, UI_FG, UI_BG);
     }
     if (drawn.mouse_lock != ui_state.mouse_lock) {
         drawn.mouse_lock = ui_state.mouse_lock;
@@ -1296,6 +1310,9 @@ void housekeeping_task_user(void) {
     startup_task();
 #if defined(CLOCK_ENABLE)
     clock_task(); // clock.c's; here because housekeeping_task_user can only be defined once
+#endif
+#if defined(APP_PROFILE_ENABLE)
+    app_profile_task(); // app_profile.c's, for the same reason
 #endif
 
     const screen_t wanted = wanted_screen();

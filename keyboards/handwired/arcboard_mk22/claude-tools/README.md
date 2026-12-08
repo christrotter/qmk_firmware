@@ -6,6 +6,7 @@ One job per script, named for what it does. Shared code goes in a `*-lib.sh` fil
 
 | Script | What it does | Writes to | Exit codes |
 |---|---|---|---|
+| `app-profile-push.swift` | pushes one app profile to the keyboard over raw HID, as qmk-hid-host will, and prints the ack (`swift claude-tools/app-profile-push.swift --label TEST 'L_DPAD_LEFT=KC_A@RED'`; `--clear`, `--dry-run`; usage in the script). For testing `_APP` before the host sends profiles | the keyboard (raw HID) | 0 applied or staged, 1 bad argument, 2 keyboard not found or send failed, 3 no ack, incomplete or unsupported |
 | `bump-version.sh` | bumps `major`, `minor` or `patch` in `VERSION` and prints old -> new; `release.md` says which, and gets the release's entry in the same change | `VERSION` | 0 bumped, 1 bad argument, 2 bad or missing `VERSION` |
 | `firmware-baseline.sh` | builds the firmware and saves the binary; run before editing | `.build/` | 0 saved, 2 failed |
 | `firmware-compare.sh` | rebuilds and compares with the baseline; run after editing | `.build/` | 0 identical, 1 different, 2 failed |

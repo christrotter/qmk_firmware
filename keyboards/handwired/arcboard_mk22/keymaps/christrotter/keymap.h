@@ -132,6 +132,7 @@ enum custom_keycodes {
 #define LAYER_FUSION_COLOUR  HSV_ORANGE
 #define LAYER_CHROME_COLOUR  HSV_CYAN
 #define LAYER_KICAD_COLOUR   HSV_PINK
+#define LAYER_APP_COLOUR     HSV_WHITE // _APP when the profile has no colour of its own
 #define LAYER_MOUSE_COLOUR   HSV_ORANGE
 #define LAYER_SYMBOLS_COLOUR HSV_PINK
 #define LAYER_NAV_COLOUR     HSV_CHARTREUSE

@@ -1,0 +1,31 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// app profiles: the _APP layer takes on the focused app's controls, pushed by qmk-hid-host over raw hid. formats and
+// design in app-profiles.md ("Formats (phase 0)")
+
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "color.h"
+
+#define APP_PROFILE_LABEL_LEN 8 // label bytes on the wire and in the sync; not NUL-terminated when full
+
+// both halves: registers the slave sync rpc
+void app_profile_post_init(void);
+// both halves, every housekeeping pass: the master swaps a staged profile in once every key is up and keeps the slave
+// current; the slave takes what the master sent
+void app_profile_task(void);
+// master: a raw hid packet of type _PROFILE (hid_functionality.c)
+void app_profile_receive(const uint8_t *data);
+
+// both halves. a change counter for the label, colour and leds, so the display redraws when the profile changes
+// while _APP stays on
+uint16_t app_profile_generation(void);
+// the label, NUL-terminated; empty when the profile has none
+const char *app_profile_label(void);
+// the profile's colour for the layer fin and wled; false when it has none
+bool app_profile_colour(hsv_t *hsv);
+// a dpad led's override (index as in DPADMAP: left half's four, then the right's); false when it has none
+bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s);

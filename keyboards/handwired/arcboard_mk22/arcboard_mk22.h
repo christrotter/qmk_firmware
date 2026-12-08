@@ -18,6 +18,7 @@ enum userspace_layers {
     _FUSION,
     _CHROME,
     _KICAD,
+    _APP, // app profiles: takes on the focused app's controls from qmk-hid-host (app_profile.c); replaces the app layers above
     _MOUSE,
     _SYMBOLS,
     _NAV,

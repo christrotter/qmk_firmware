@@ -89,6 +89,14 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
         ENCODER_CCW_CW(_______, _______),
         ENCODER_CCW_CW(_______, _______)
     },
+    [_APP] =  { // from the profile, in app_profile.c
+        ENCODER_CCW_CW(_______, _______),
+        ENCODER_CCW_CW(_______, _______),
+        ENCODER_CCW_CW(_______, _______),
+        ENCODER_CCW_CW(_______, _______),
+        ENCODER_CCW_CW(_______, _______),
+        ENCODER_CCW_CW(_______, _______)
+    },
     [_MGMT] =  {
         ENCODER_CCW_CW(_______, _______),
         ENCODER_CCW_CW(_______, _______),

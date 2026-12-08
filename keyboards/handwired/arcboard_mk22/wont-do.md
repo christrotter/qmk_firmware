@@ -46,3 +46,19 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - **Performance (estimated, not measured):** the skip saves ~20 µs per RGB frame (~4 of ~3,500 master scans/s), so it isn't the main reason. The base effect has already written those LEDs, and the flush re-encodes every LED regardless.
 - **Not tried:** the change itself.
 - **Look again if:** the panel's brightness should be independent of the base effect, or a ledmap needs an explicit white or black. Keep transparent LEDs falling through.
+
+## App profiles compiled into the firmware
+
+- **Change:** keep app profiles in a host-side JSON file, but generate them into a C table at build time, so the host only sends an app ID. Proposed 2026-12-07 alongside the host-push design; never built.
+- **Why it looked worth doing:** almost no new protocol or split traffic (both halves share the table, only the ID is synced), bad entries caught at build time, and profiles keep working without the host.
+- **Why we won't:** every new or changed profile means building and flashing both halves, which the user finds too intrusive. Profiles have to change live from the host.
+- **Not tried:** any of it.
+- **Look again if:** pushing profiles over raw HID proves unreliable or too slow, or profiles are needed with no host running. Even then, only as a fallback under host-pushed profiles, never as the only way to change one.
+
+## Whole keymap on the host
+
+- **Change:** the keyboard only sends key positions over raw HID, and qmk-hid-host turns them into keystrokes for the focused app, with a QMK keymap as the fallback when the host isn't running. Discussed 2026-12-07; never built.
+- **Why it looked worth doing:** no layer limit, and a key could do anything the Mac can (scripts, menu items, snippets), not just send keycodes.
+- **Why we won't:** typing would depend on a user-space app. The host would have to reimplement home-row mods, oneshots, layers and key repeat. It needs Accessibility permission or a virtual keyboard driver to type. It breaks at login, FileVault and on other machines, and keys are lost in the gap before the fallback kicks in. Mouse buttons and the automouse have to stay on the keyboard anyway. The host would also see every keystroke.
+- **Not tried:** any of it. The design and its problems are in `app-profiles.md`.
+- **Look again if:** never as the whole keymap. Forwarding only a few chosen keys to the host ("host actions") is kept as an extension in `app-profiles.md`.

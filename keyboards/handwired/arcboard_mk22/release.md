@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 2.8.0 | 2026-12-08 | adds `app_profile.c` | minor | yes | yes | app profiles phase 1: `_APP` layer pushed over raw HID |
 | 2.7.0 | 2026-12-08 | adds `VERSION` | minor | | | semver: `VERSION` file, git hash on screen instead of build date |
 | 2.6.0 | 2026-12-07 | `7df46d8eb2` | minor | | | maclock sleeps the keyboard, blue/grey palette, big slave clock |
 | 2.5.0 | 2026-12-06 | `2270e69767` | minor | | | boot wave on the slave's fins |
@@ -52,6 +53,13 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 2.x: the WLED rework onward
+
+### 2.8.0 (2026-12-08, the commit that adds `app_profile.c`)
+
+minor: a new HID packet the current host doesn't send, so nothing changes until a profile is pushed. Both halves: new split RPC (`RPC_ID_USER_APP_SYNC`). Host: qmk-hid-host needs phase 2 of `app-profiles.md` to send profiles; until then `claude-tools/app-profile-push.swift` does.
+
+- `_APP` layer (app profiles, phase 1): keycodes for any key or encoder direction, dpad led colours, a label and a colour, pushed over raw HID type `_PROFILE` (`0x0A`) and acked; swapped in once every key is up; synced to the slave
+- layers from `_MOUSE` up move one higher (`_MOUSE` is 6, `AUTO_MOUSE_DEFAULT_LAYER` with it); the old app layers stay, and WLED only uses the layer colour, so the current host is unaffected
 
 ### 2.7.0 (2026-12-08, the commit that adds `VERSION`)
 

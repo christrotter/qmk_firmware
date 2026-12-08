@@ -21,8 +21,8 @@
 
 #define DEBUG_MATRIX_SCAN_RATE // need this to show scan rate on display
 
-// split rpcs: piezo.c's chime sync, ui.c's display state, and clock.c's time
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC
+// split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, and app_profile.c's label, colour and dpad leds
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC
 
 // clock.c: the slave shows the host's time (24h) in the appsense cell, kept in the rtc while the host is away
 #define CLOCK_SYNC_TOLERANCE_S 2 // seconds the rtc may be off before a sync from the host or master rewrites it
@@ -41,7 +41,7 @@
     #define LEFT_SCROLL_CPI 100
     #undef LEFT_SCROLL_DIVISOR
     #define LEFT_SCROLL_DIVISOR 8   // sensor counts per scroll step on the left trackball; higher = slower
-    #define AUTO_MOUSE_DEFAULT_LAYER 5 // _MOUSE; a number because qmk core expands it without the layer enum. pointing.c checks it
+    #define AUTO_MOUSE_DEFAULT_LAYER 6 // _MOUSE; a number because qmk core expands it without the layer enum. pointing.c checks it
     #define AUTO_MOUSE_DEBOUNCE 25
     // tuning the scroll responsiveness
     #define MOUSEKEY_WHEEL_INTERVAL 1      // Time between wheel movements

@@ -8,6 +8,9 @@
 #if defined(CLOCK_ENABLE)
 #    include "clock.h"
 #endif
+#if defined(APP_PROFILE_ENABLE)
+#    include "app_profile.h"
+#endif
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
@@ -209,6 +212,11 @@ static void set_appsense_layer(uint8_t layer) {
             case _CLOCK:
 #    if defined(CLOCK_ENABLE)
                 clock_set_from_host(msg->payload);
+#    endif
+                break;
+            case _PROFILE:
+#    if defined(APP_PROFILE_ENABLE)
+                app_profile_receive(data);
 #    endif
                 break;
             // case _DRAGSCROLL:

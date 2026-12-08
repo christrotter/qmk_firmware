@@ -1,0 +1,339 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// app profiles: one _APP layer that takes on the focused app's controls. qmk-hid-host pushes a profile as raw hid
+// packets (begin, entries, commit), the master stages it and swaps it in once every key is up, so a key held across
+// the swap can't come back up as a different keycode and stick. _APP's keycodes come from the live profile through
+// keymap_key_to_keycode; anything the profile doesn't set is KC_TRNS and falls through to the layers below. the slave
+// only needs what it shows (label, colour, dpad leds), which the master syncs over an rpc. formats: app-profiles.md
+
+#include QMK_KEYBOARD_H
+#include <string.h>
+#include "arcboard_mk22.h"
+#include "keymap.h"
+#include "raw_hid.h"
+#include "transactions.h"
+#include "keymap_introspection.h"
+#include "hid_functionality.h"
+#include "app_profile.h"
+
+#ifndef APP_PROFILE_SYNC_MS
+#    define APP_PROFILE_SYNC_MS 1000 // master resends the profile's display state to the slave this often, even if unchanged
+#endif
+#ifndef APP_PROFILE_SYNC_RETRY_MS
+#    define APP_PROFILE_SYNC_RETRY_MS 100 // after a failed send; each one can block a scan for the 20ms rpc timeout
+#endif
+
+// the sync is looked at once per this many housekeeping passes (~16ms at 4,000 scans/s), so it costs no timer read per scan
+#define SYNC_CHECK_PASSES 64
+
+// wire format (app-profiles.md, "Raw HID packets")
+#define PROTOCOL_VERSION 1
+enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04 };
+enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 };
+enum { ENTRY_KEYCODE = 1 };
+#define ENTRY_SIZE 8
+#define ENTRIES_PER_PACKET 3
+#define NO_COLOUR 255 // h and s both 255: no override, like ___t___
+
+// slot ids: key positions are row * MATRIX_COLS + col, encoder directions follow from SLOT_ENCODER_FIRST
+#define SLOT_KEYS_END (MATRIX_ROWS * MATRIX_COLS)
+#define SLOT_ENCODER_FIRST 0x90
+#define SLOT_ENCODER_END (SLOT_ENCODER_FIRST + NUM_ENCODERS * NUM_DIRECTIONS)
+_Static_assert(SLOT_KEYS_END <= SLOT_ENCODER_FIRST, "key slots overlap the encoder slots");
+_Static_assert(SLOT_ENCODER_END <= 0xA0, "encoder slots overlap the reserved slots");
+
+// the dpads' matrix rows (keyboard.json), and each column's led in DPADMAP order, which runs counter-clockwise from
+// 12 o'clock: up, left, down, right. the press (column 4) has no led
+#define DPAD_ROW_LEFT 10
+#define DPAD_ROW_RIGHT 21
+#define DPAD_NO_LED 0xFF
+static const uint8_t dpad_led_for_col[MATRIX_COLS] = {1, 0, 2, 3, DPAD_NO_LED, DPAD_NO_LED}; // left, up, down, right, press
+
+// what both halves show; the master syncs it to the slave
+typedef struct PACKED {
+    uint16_t generation; // counts swaps on the master, so the display can tell a new profile from the old one
+    bool     active;     // _APP is on
+    uint8_t  colour[2];  // h, s
+    char     label[APP_PROFILE_LABEL_LEN];
+    uint8_t  dpad[RGB_DPAD_COUNT * 2][2]; // h, s per dpad led, left half's first
+} app_view_t;
+_Static_assert(sizeof(app_view_t) <= RPC_M2S_BUFFER_SIZE, "app_view_t doesn't fit the split rpc buffer");
+
+typedef struct {
+    uint16_t   keys[SLOT_KEYS_END];
+    uint16_t   encoders[NUM_ENCODERS * NUM_DIRECTIONS];
+    app_view_t view;
+} app_profile_t;
+
+static app_profile_t live;   // both halves; the slave only fills in view
+static app_profile_t staged; // master: the one being received, then waiting for keys up
+
+static struct {
+    uint16_t generation; // the host's, echoed in the ack
+    uint8_t  count;
+    uint8_t  ignored; // entries with a slot or type this firmware doesn't know
+    bool     begun;   // a begin arrived and its commit hasn't
+    bool     ready;   // committed and complete, waiting for every key to be up
+    uint8_t  received[256 / 8];
+} stage;
+
+static app_view_t    incoming; // slave: the master's latest, copied in on the serial thread
+static volatile bool incoming_ready;
+
+static void clear_profile(app_profile_t *p) {
+    for (uint16_t i = 0; i < SLOT_KEYS_END; i++) {
+        p->keys[i] = KC_TRNS;
+    }
+    for (uint8_t i = 0; i < NUM_ENCODERS * NUM_DIRECTIONS; i++) {
+        p->encoders[i] = KC_TRNS;
+    }
+    memset(&p->view, 0, sizeof(p->view));
+    memset(p->view.colour, NO_COLOUR, sizeof(p->view.colour));
+    memset(p->view.dpad, NO_COLOUR, sizeof(p->view.dpad));
+}
+
+static void send_ack(uint16_t generation, uint8_t status, uint8_t ignored) {
+    uint8_t data[32] = {0};
+    data[0]          = (uint8_t)(PRODUCT_ID >> 8);
+    data[1]          = (uint8_t)(PRODUCT_ID & 0xFF);
+    data[2]          = _PROFILE;
+    data[3]          = PROFILE_ACK;
+    data[4]          = generation >> 8;
+    data[5]          = generation & 0xFF;
+    data[6]          = status;
+    data[7]          = PROTOCOL_VERSION;
+    data[8]          = ignored;
+    raw_hid_send(data, sizeof(data));
+}
+
+// master: the matrix holds both halves' keys
+static bool any_key_down(void) {
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        if (matrix_get_row(row)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// one 8-byte entry into the staged profile; false if this firmware can't use it
+static bool stage_entry(const uint8_t *e) {
+    const uint8_t  slot    = e[0];
+    const uint16_t keycode = (uint16_t)e[2] << 8 | e[3];
+    if (e[1] != ENTRY_KEYCODE) {
+        return false;
+    }
+    if (slot < SLOT_KEYS_END) {
+        staged.keys[slot] = keycode;
+        // only the dpads' leds can be overridden so far; other keys' led colours are left alone
+        const uint8_t row = slot / MATRIX_COLS;
+        const uint8_t led = dpad_led_for_col[slot % MATRIX_COLS];
+        if ((row == DPAD_ROW_LEFT || row == DPAD_ROW_RIGHT) && led != DPAD_NO_LED) {
+            const uint8_t index            = (row == DPAD_ROW_RIGHT ? RGB_DPAD_COUNT : 0) + led;
+            staged.view.dpad[index][0] = e[6];
+            staged.view.dpad[index][1] = e[7];
+        }
+        return true;
+    }
+    if (slot >= SLOT_ENCODER_FIRST && slot < SLOT_ENCODER_END) {
+        // encoder leds light the whole encoder, not a direction, so an entry's led is ignored here
+        staged.encoders[slot - SLOT_ENCODER_FIRST] = keycode;
+        return true;
+    }
+    return false;
+}
+
+// master: the staged profile goes live, if every key is up. _APP is on while the profile has a label or any entry
+static bool try_apply(void) {
+    if (!stage.ready || any_key_down()) {
+        return false;
+    }
+    stage.ready                 = false;
+    const uint16_t generation   = live.view.generation + 1;
+    memcpy(&live, &staged, sizeof(live));
+    live.view.generation = generation;
+
+    const layer_state_t app_bit = (layer_state_t)1 << _APP;
+    if (live.view.active != layer_state_is(_APP)) {
+        layer_state_set(live.view.active ? layer_state | app_bit : layer_state & ~app_bit); // wled follows the layer change
+    } else if (live.view.active) {
+        send_wled_layer(layer_state); // same layer, maybe a new colour
+    }
+    return true;
+}
+
+static void receive_begin(const uint8_t *data, uint16_t generation) {
+    if (data[6] != PROTOCOL_VERSION) {
+        stage.begun = false;
+        send_ack(generation, ACK_UNSUPPORTED, 0);
+        return;
+    }
+    clear_profile(&staged);
+    memset(&stage, 0, sizeof(stage));
+    stage.generation = generation;
+    stage.count      = data[7];
+    stage.begun      = true;
+    staged.view.colour[0] = data[8];
+    staged.view.colour[1] = data[9];
+    memcpy(staged.view.label, &data[12], APP_PROFILE_LABEL_LEN);
+}
+
+static void receive_entries(const uint8_t *data, uint16_t generation) {
+    if (!stage.begun || generation != stage.generation) {
+        return;
+    }
+    const uint8_t first = data[6];
+    const uint8_t n     = MIN(data[7], ENTRIES_PER_PACKET);
+    for (uint8_t i = 0; i < n; i++) {
+        const uint16_t index = first + i;
+        if (index >= stage.count) {
+            break;
+        }
+        const uint8_t bit = 1 << (index % 8);
+        if (stage.received[index / 8] & bit) {
+            continue; // a resent packet
+        }
+        stage.received[index / 8] |= bit;
+        if (!stage_entry(&data[8 + i * ENTRY_SIZE])) {
+            stage.ignored++;
+        }
+    }
+}
+
+static void receive_commit(const uint8_t *data, uint16_t generation) {
+    bool complete = stage.begun && generation == stage.generation && data[6] == stage.count;
+    for (uint16_t i = 0; complete && i < stage.count; i++) {
+        complete = stage.received[i / 8] & (1 << (i % 8));
+    }
+    if (!complete) {
+        send_ack(generation, ACK_INCOMPLETE, 0);
+        return;
+    }
+    stage.begun             = false;
+    stage.ready             = true;
+    staged.view.active      = stage.count > 0 || staged.view.label[0] != '\0';
+    send_ack(generation, try_apply() ? ACK_APPLIED : ACK_STAGED, stage.ignored);
+}
+
+void app_profile_receive(const uint8_t *data) {
+    const uint16_t generation = (uint16_t)data[4] << 8 | data[5];
+    switch (data[3]) {
+        case PROFILE_BEGIN:
+            receive_begin(data, generation);
+            break;
+        case PROFILE_ENTRIES:
+            receive_entries(data, generation);
+            break;
+        case PROFILE_COMMIT:
+            receive_commit(data, generation);
+            break;
+        default:
+            break;
+    }
+}
+
+// slave, on the serial thread mid-transaction: only copies; app_profile_task takes it
+static void app_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+    if (in_len == sizeof(incoming)) {
+        memcpy(&incoming, in_data, sizeof(incoming));
+        incoming_ready = true;
+    }
+}
+
+// master: sends the view on a change, and again every APP_PROFILE_SYNC_MS in case the slave missed it or restarted
+static void sync_task(void) {
+    static uint16_t sent_generation;
+    static bool     sent, failed;
+    static uint8_t  passes;
+    static uint32_t last_try;
+
+    if (++passes % SYNC_CHECK_PASSES) {
+        return;
+    }
+    const bool     changed = !sent || live.view.generation != sent_generation;
+    const uint32_t wait    = failed ? APP_PROFILE_SYNC_RETRY_MS : changed ? 0 : APP_PROFILE_SYNC_MS;
+    if (wait && timer_elapsed32(last_try) < wait) {
+        return;
+    }
+    last_try = timer_read32();
+    failed   = !transaction_rpc_send(RPC_ID_USER_APP_SYNC, sizeof(live.view), &live.view);
+    if (!failed) {
+        sent_generation = live.view.generation;
+        sent            = true;
+    }
+}
+
+void app_profile_post_init(void) {
+    clear_profile(&live);
+    transaction_register_rpc(RPC_ID_USER_APP_SYNC, app_sync_handler);
+}
+
+void app_profile_task(void) {
+    if (is_keyboard_master()) {
+        try_apply();
+        sync_task();
+    } else if (incoming_ready) {
+        incoming_ready = false;
+        memcpy(&live.view, &incoming, sizeof(live.view));
+    }
+}
+
+uint16_t app_profile_generation(void) {
+    return live.view.generation;
+}
+
+const char *app_profile_label(void) {
+    static char label[APP_PROFILE_LABEL_LEN + 1];
+    memcpy(label, live.view.label, APP_PROFILE_LABEL_LEN);
+    label[APP_PROFILE_LABEL_LEN] = '\0';
+    return label;
+}
+
+bool app_profile_colour(hsv_t *hsv) {
+    if (!live.view.active || (live.view.colour[0] == NO_COLOUR && live.view.colour[1] == NO_COLOUR)) {
+        return false;
+    }
+    *hsv = (hsv_t){live.view.colour[0], live.view.colour[1], 255};
+    return true;
+}
+
+bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s) {
+    if (!live.view.active || index >= RGB_DPAD_COUNT * 2) {
+        return false;
+    }
+    *h = live.view.dpad[index][0];
+    *s = live.view.dpad[index][1];
+    return !(*h == NO_COLOUR && *s == NO_COLOUR);
+}
+
+// _APP's keycodes come from the live profile; every other layer is looked up as qmk core does (keymap_common.c)
+uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
+    if (layer == _APP) {
+        if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
+            return live.keys[key.row * MATRIX_COLS + key.col];
+        }
+        if ((key.row == KEYLOC_ENCODER_CW || key.row == KEYLOC_ENCODER_CCW) && key.col < NUM_ENCODERS) {
+            return live.encoders[key.col * NUM_DIRECTIONS + (key.row == KEYLOC_ENCODER_CW ? 1 : 0)];
+        }
+        return KC_TRNS;
+    }
+    if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
+        return keycode_at_keymap_location(layer, key.row, key.col);
+    }
+#ifdef ENCODER_MAP_ENABLE
+    else if (key.row == KEYLOC_ENCODER_CW && key.col < NUM_ENCODERS) {
+        return keycode_at_encodermap_location(layer, key.col, true);
+    } else if (key.row == KEYLOC_ENCODER_CCW && key.col < NUM_ENCODERS) {
+        return keycode_at_encodermap_location(layer, key.col, false);
+    }
+#endif // ENCODER_MAP_ENABLE
+#ifdef DIP_SWITCH_MAP_ENABLE
+    else if (key.row == KEYLOC_DIP_SWITCH_ON && key.col < NUM_DIP_SWITCHES) {
+        return keycode_at_dip_switch_map_location(key.col, true);
+    } else if (key.row == KEYLOC_DIP_SWITCH_OFF && key.col < NUM_DIP_SWITCHES) {
+        return keycode_at_dip_switch_map_location(key.col, false);
+    }
+#endif // DIP_SWITCH_MAP_ENABLE
+    return KC_NO;
+}

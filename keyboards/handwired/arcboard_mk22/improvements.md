@@ -32,7 +32,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 
 ### Keymap and input
 
-- layers: `_QWERTY`, app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`), `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`. App layers sit just above the base so held layers win (2026-12-05, issue 23)
+- layers: `_QWERTY`, app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`), `_APP` (app profiles, below), `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`. App layers sit just above the base so held layers win (2026-12-05, issue 23)
 - home row mods (`HOME_*`), oneshot shift/cmd with `ONESHOT_TAP_TOGGLE`
 - tap-hold keys: `n` hold = cmd+shift+n, play hold = next track, `KC_YAY` types `\o/`
 - `ALT_TAB` / `SFT_ALT_TAB` / `SUP_ALT_TAB` hold cmd for 1 s so repeated taps walk the app switcher; they don't end or extend the automouse (2026-12-03)
@@ -126,6 +126,7 @@ Detail and numbers in `performance.md`.
 ### Host integration (qmk-hid-host)
 
 - AppSense: the focused macOS app picks the app layer (VS Code, Chrome, Fusion, KiCad) (2025-05, KiCad 2025-07)
+- app profiles, firmware side (phase 1 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the board): the `_APP` layer takes a profile pushed over raw HID (`_PROFILE`, `0x0A`: begin, entries, commit, ack): keycodes for any key or encoder direction, dpad led colours, a label for the layer cell, and a colour for the layer fin and WLED. Swapped in once every key is up, synced to the slave. `claude-tools/app-profile-push.swift` pushes test profiles; the host doesn't send them yet
 - Chrome tab detection: a mapped domain (e.g. `cad.onshape.com` → Fusion) switches like an app, by AppleScript polling (2026-02-14)
 - relay: packets between devices, used for the foot pedals' layer (2025-01 upstream; layer control moved from pedals to keyboard 2025-11-30)
 - 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01)
@@ -147,7 +148,7 @@ Detail and numbers in `performance.md`.
 ### Tooling and process
 
 - `build.sh` lint + compile, uf2 copies to the userspace repo
-- firmware history and revert (2026-12-08): each good build is archived (last 20) in `qmk_userspace/firmware-history/`; `./build.sh revert` steps the root `.uf2` back one build, `flash` then flashes it without rebuilding, `build` returns to the latest, `history` lists them. `flash` now deploys the root `.uf2` with `util/uf2conv.py` instead of `qmk flash`
+- firmware history and revert (2026-12-08): each good build is archived (last 20) in `qmk_userspace/firmware-history/`; `./build.sh revert` steps the root `.uf2` back one build, `flash` then flashes it without rebuilding, `build` returns to the latest, `history` lists them; `./build.sh keep [label]` copies the current build into `firmware-history/known-good/`, which is never pruned, and `restore [name]` puts one back for `flash`. `flash` now deploys the root `.uf2` with `util/uf2conv.py` instead of `qmk flash`
 - semver in `VERSION`, bumped with `claude-tools/bump-version.sh`; `release.md` logs releases, back-filled from git to 0.1.0 (2026-12-08)
 - `CLAUDE.md`, `issues.md` / `issues-fixed.md` / `wont-do.md` in both firmware and qmk-hid-host (2026-12-01); `CLAUDE.md` in wled-pipeline (2026-12-06)
 - `claude-tools/firmware-baseline.sh` and `firmware-compare.sh` for no-behaviour-change edits (2026-12-01)
@@ -230,6 +231,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | Chrome tab detection by extension or Accessibility API, for lower latency than 250 ms polling | qmk-hid-host `CHROME_TAB_DETECTION_OPTIONS.md` | 2026-02-14 |
 | send the focused app on start/reconnect, not only on the next switch | qmk-hid-host issue 16 | 2026-12-01 |
 | resend WLED layer and mouse state periodically or on host/WLED restart | firmware issue 22 | 2026-12-05 |
+| app profiles: one chameleon `_APP` layer that takes on the focused app's or tab's controls from a host-side file, edited in the menu-bar app, with a bypass for typing, and actions (zoom, pan, back, …) that feel the same in every app while each app supplies how it's done; replaces the per-app layers (all three repos) | [`app-profiles.md`](app-profiles.md) | 2026-12-07 |
 
 ### Hardware (next revision)
 
