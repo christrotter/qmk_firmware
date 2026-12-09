@@ -1,6 +1,6 @@
 # App profiles: the chameleon layer
 
-**Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) and phase 2 (host) passed their checks on 2026-12-08. Phase 3 (firmware 3.0.0, plus the host asking for custom keycodes) passed its checks the same day, which meets the first success criterion. Phase 4 (the editor) is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
+**Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) and phase 2 (host) passed their checks on 2026-12-08. Phase 3 (firmware 3.0.0, plus the host asking for custom keycodes) passed its checks the same day, which meets the first success criterion. Phase 4 (the editor, grown into the App Profiles window) passed its checks on 2026-12-08. Phase 5 (two new apps from scratch) is what's left of the first iteration. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
 
 One keymap layer, `_APP`, that takes on the controls of whichever app or browser tab is focused. The profiles live in a file on the Mac, are edited from the menu-bar app, and are pushed to the keyboard over raw HID. Adding or changing a profile never means flashing.
 
@@ -584,6 +584,21 @@ Check: everything from phase 2 behaves the same, and the automouse still works.
   - slot list (left dpad, encoders) with dropdowns and record
   - shortcuts URL
   - OK writes the file and brings the app back to the front
+
+Built 2026-12-08 in qmk-hid-host's menu-bar app, and checked the same day. As built:
+- "Customize an App…" in the menu (crosshair icon) starts the picker: a dimmed overlay with a crosshair and `App?` on every screen; the window clicked gives the app through the window list. Esc cancels. For Chrome it then shows `Tab?` and lets the click through, and reads the active tab's site over AppleScript.
+- The editor lists the left dpad's five directions and the six encoders (both directions), each with a menu: keep the base function, the app's menu-bar shortcuts (Accessibility; looked up in the background), the keyboard's custom keycodes, or one recorded from the keyboard. Keys also get an LED colour. Plus profile name, display label, layer colour, the shortcuts page (saved as `shortcutsUrl`, opened beside the editor, not parsed), and for a site, "only this site" or "all of Chrome".
+- Save keeps everything else in the file, including fields the editor doesn't know; it rewrites the file sorted and pretty-printed, with a `.bak`. Then it brings the app back, and the host reloads and pushes on that switch.
+- No `./build.sh` export: the editor's slot list is fixed (as the host's is), and custom keycodes come from the keyboard, which the host saves as `keyboard-keycodes.json` for the editor.
+- The app is ad-hoc signed, so Accessibility probably has to be granted again after each reinstall (host issue 21).
+- After the first check (2026-12-08), the editor became the right pane of an **App Profiles** window ("App Profiles…" in the menu; "Customize an App…" opens it on the picked app):
+  - the list has Apps then Sites; within each, running apps first and the rest dimmed and marked "not running" at the bottom; the profile the keyboard is using now has an accent stripe and an IN USE pill
+  - search, `+` (crosshair), `−` (delete), right-click Duplicate and Show in Finder, Edit as JSON…
+  - Save, Discard Changes, and Revert to Previous, which puts back the version saved before the current one (up to 20 kept per profile in `profiles-history.json`)
+  - no dialogs while working (second round, after the user found the pop-ups slow on a 4k screen): unsaved edits stay with their profile while you look at others, marked with a dot; delete, revert and discard happen at once and can be undone (⌘Z or the Undo button in the message bar under the editor); messages go in that bar. Only quitting with unsaved edits asks (Save All / Discard / Cancel)
+  - shortcuts: ⌘N new, ⌘S save, ⌘. discard, ⌘⌥R revert, ⌘D duplicate, ⌘⌫ delete (from the list), ⌘Z undo, ⌘F search, ↓ from search into the list
+  - an app's menu shortcuts are cached (`shortcuts-cache.json`) so an app that isn't running can still be edited, with a Launch button to refresh them
+  - "Change…" re-points a profile at another app or site with the crosshair
 
 **Phase 5: two new apps from scratch.** This is success criterion 2. Pick:
 - **one native app**, to test menu discovery: e.g. iTerm2, which the keymap already has space and pane shortcuts for
