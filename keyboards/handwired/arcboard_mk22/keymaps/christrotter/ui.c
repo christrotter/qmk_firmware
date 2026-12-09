@@ -918,6 +918,10 @@ hsv_t ui_palette_step(uint8_t step, uint8_t steps) {
     return (hsv_t){ah + dh * frac / 256, a.sat + ((int16_t)b.sat - a.sat) * frac / 256, 0};
 }
 
+bool ui_palette_rainbow(void) {
+    return !sparkle_palettes[ui_state.sparkle_palette].colours;
+}
+
 bool ui_bootloader(void) {
     return ui_state.bootloader;
 }
@@ -1042,6 +1046,7 @@ static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
 
 static bool sleep_requested;      // UI_SLEEP was released; taken up once its own release has counted as activity
 static bool sleep_screensaver;    // the request also starts the mac's screensaver (not for KC_MACLOCK, which locks it instead)
+static bool sleep_wled;           // the request also puts wled's strip to sleep (KC_MACLOCK)
 
 // master: the matrix holds both halves' keys
 static bool any_key_down(void) {
@@ -1059,6 +1064,7 @@ static bool any_key_down(void) {
 // so it can't be taken there)
 static void sleep_task(void) {
     static uint32_t sleep_since;
+    static bool     wled_asleep; // woken with the keyboard
 
     if (sleep_requested) {
         if (any_key_down()) {
@@ -1071,9 +1077,19 @@ static void sleep_task(void) {
         if (sleep_screensaver) {
             send_host_screensaver();
         }
+        if (sleep_wled) {
+            send_wled_sleep(true);
+            wled_asleep = true;
+        }
 #endif
     } else if (ui_state.sleep && last_input_activity_time() != sleep_since) {
         ui_state.sleep = false;
+#if defined(RAW_ENABLE)
+        if (wled_asleep) {
+            send_wled_sleep(false);
+            wled_asleep = false;
+        }
+#endif
     }
 }
 
@@ -1142,10 +1158,11 @@ void ui_toggle_config(void) {
 }
 
 // bound to UI_SLEEP and KC_MACLOCK, on release so the key coming back up doesn't wake it straight away; the sync
-// carries it over
-void ui_sleep(bool screensaver) {
+// carries it over. screensaver also starts the mac's screensaver, wled also puts the strip to sleep until the keyboard wakes
+void ui_sleep(bool screensaver, bool wled) {
     sleep_requested   = true;
     sleep_screensaver = screensaver;
+    sleep_wled        = wled;
 }
 
 // bound to UI_PALETTE; runs on the master, and the sync carries the new palette over to the slave

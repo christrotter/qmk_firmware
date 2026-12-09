@@ -92,6 +92,7 @@ Detail in `keymaps/christrotter/sleep-mode.md`.
 - whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
 - `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
 - `KC_MACLOCK` (`_NAV`) also sleeps the keyboard, without the screensaver (2026-12-06)
+- `KC_MACLOCK` also sleeps the WLED strip: the whole strip twinkles (Colortwinkles) in the sparkle palette until the keyboard wakes, then goes back to how it was (2026-12-09, firmware 3.1.0 and qmk-hid-host)
 
 ### Audio
 
@@ -135,6 +136,7 @@ Detail and numbers in `performance.md`.
 - WLED layer segment set to the keyboard's layer colour (2026-12-05)
 - WLED mouse segment follows the automouse fin; pulses while the automouse is toggled on (2026-12-05/06)
 - screensaver packet runs `open -a ScreenSaverEngine` (2026-12-06)
+- WLED sleep packet (`_WLED_SLEEP`, `0x0B`): saves the three segments' state to `wled-sleep.json` next to the config, runs Colortwinkles on the whole strip in the keyboard's palette colours, ignores layer and mouse packets while asleep, and puts the saved state back on wake (2026-12-09)
 - time provider re-enabled on macOS, rewritten for this fork's packet layout (`_CLOCK`, `0x09`, with date and seconds): sent 1.5 s after connecting, then every minute (2026-12-06)
 - SwiftBar menu-bar app and `install.sh` (2026-12-01)
 - `apiEndpoint` and `chromeTabMappings` in config, added if missing (2026-02-14)

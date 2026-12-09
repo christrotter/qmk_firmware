@@ -11,6 +11,9 @@
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 #endif
+#if defined(QUANTUM_PAINTER_ENABLE)
+#    include "ui.h"
+#endif
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
@@ -65,6 +68,48 @@ uint32_t heartbeat_timer = 0; // add this line
         raw_hid_send(data, 32);
     }
 
+    // set on waking from a wled sleep: the host has put back what wled showed before, so wled_mouse_task resends what
+    // the mouse fin shows now
+    #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+    static bool wled_mouse_resend;
+    #    endif
+
+    // wled segments hold three colours, and the host's sleep sparkle twinkles in those
+    #    define WLED_SLEEP_COLOURS 3
+
+    // master only, from ui.c's sleep_task, for a KC_MACLOCK sleep. asleep: the host saves wled's state and sparkles the
+    // whole strip in the sparkle palette, sent as ui_palette_step's gradient (the boot fins' colours) at full
+    // brightness, or flagged as rainbow, which wled has its own palette for. awake: the host puts the saved state back.
+    // it ignores layer and mouse packets while asleep, so waking resends both, after the wake so they land on top
+    void send_wled_sleep(bool asleep) {
+        uint8_t data[32];
+        memset(data, 0, 32);
+        data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
+        data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
+        data[2] = _WLED_SLEEP;
+        data[3] = asleep;
+    #    if defined(QUANTUM_PAINTER_ENABLE)
+        if (asleep) {
+            data[4] = ui_palette_rainbow();
+            for (uint8_t i = 0; i < WLED_SLEEP_COLOURS; i++) {
+                hsv_t hsv = ui_palette_step(i, WLED_SLEEP_COLOURS);
+                hsv.v     = 255;
+                const rgb_t rgb = hsv_to_rgb(hsv);
+                data[5 + 3 * i] = rgb.r;
+                data[6 + 3 * i] = rgb.g;
+                data[7 + 3 * i] = rgb.b;
+            }
+        }
+    #    endif
+        raw_hid_send(data, 32);
+        if (!asleep) {
+            send_wled_layer(layer_state);
+    #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+            wled_mouse_resend = true;
+    #    endif
+        }
+    }
+
     // wled's mouse segment follows the mouse fin: solid while the automouse is active (pulsing while toggled), then a fade over the rest of the
     // automouse timeout, and off if the layer drops. nothing else turns it on or off (the layer presets leave it alone),
     // so this sends every change.
@@ -98,6 +143,11 @@ uint32_t heartbeat_timer = 0; // add this line
 
         if (!is_keyboard_master()) {
             return;
+        }
+        if (wled_mouse_resend) {
+            // a fade in progress is cut short to off: rare, and it's ending anyway
+            wled_mouse_resend = false;
+            send_wled_mouse(shown == SHOWN_TOGGLED ? MOUSE_TOGGLED : shown == SHOWN_ON ? MOUSE_ON : MOUSE_OFF, 0);
         }
         if (!layer_state_is(get_auto_mouse_layer())) {
             was_active = false;

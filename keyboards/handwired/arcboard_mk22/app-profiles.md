@@ -219,7 +219,7 @@ What goes over raw HID today (`hid_functionality.h`), and what this adds:
 | Direction | Today | New |
 |---|---|---|
 | host → keyboard | app ID (`_APPSENSE`), heartbeat, clock, oneshot/rect commands | profile begin / entries / commit, bypass |
-| keyboard → host | WLED layer colour, WLED mouse state, screensaver, pedal layer cycle (relayed) | profile ack (generation), identify (key position, editor only) |
+| keyboard → host | WLED layer colour, WLED mouse state, WLED sleep, screensaver, pedal layer cycle (relayed) | profile ack (generation), identify (key position, editor only) |
 
 ### Where each part runs
 

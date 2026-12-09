@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.1.0 | 2026-12-09 | adds `_WLED_SLEEP` | minor | | yes | `KC_MACLOCK` sleeps the WLED strip in the sparkle palette |
 | **3.0.0** | 2026-12-08 | removes the per-app layers | **major** | yes | **yes, required** | app profiles phase 3: per-app layers removed |
 | 2.8.0 | 2026-12-08 | adds `app_profile.c` | minor | yes | yes | app profiles phase 1: `_APP` layer pushed over raw HID |
 | 2.7.0 | 2026-12-08 | adds `VERSION` | minor | | | semver: `VERSION` file, git hash on screen instead of build date |
@@ -54,6 +55,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.1.0 (2026-12-09, the commit that adds `_WLED_SLEEP`)
+
+minor: `KC_MACLOCK`'s sleep also sends `_WLED_SLEEP` (`0x0B`) with the sparkle palette as three rgb colours, and a wake packet when the keyboard wakes, after which it resends the WLED layer colour and mouse state. Host: needs qmk-hid-host with `_WLED_SLEEP` handling for the strip to sleep; an older host ignores the packet. One half is enough (no synced struct changed), but flash the master.
 
 ### 3.0.0 (2026-12-08, the commit that removes the per-app layers)
 
