@@ -31,6 +31,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 - foaming TPU palm rest and feet; no heat-set inserts
 - SPI flash self-test (W25Q128, `storage.c`): each half checks its chip after boot, result on the config screen; phase 1 of [`keyboard-files.md`](keyboard-files.md) (2026-12-09, 3.2.0; both halves pass, erase 45–46 ms)
 - LittleFS on the SPI flash, on its own thread: mounts, counts boots, writes and checks a test file, `FILES` line on the config screen; phase 2 (2026-12-09, 3.3.0)
+- raw HID file protocol (`_FILES`, `0x0C`): list, meta, write with checked commit, read, delete, format, 5 older versions per file; `claude-tools/keyboard-files.swift`; phase 3 (2026-12-09, 3.4.0)
 
 ### Keymap and input
 

@@ -5,6 +5,9 @@
 #include QMK_KEYBOARD_H
 #include "raw_hid.h"
 #include "hid_functionality.h"
+#if defined(STORAGE_ENABLE)
+#    include "storage_fs.h"
+#endif
 #if defined(CLOCK_ENABLE)
 #    include "clock.h"
 #endif
@@ -225,6 +228,11 @@ uint32_t heartbeat_timer = 0; // add this line
             case _PROFILE:
 #    if defined(APP_PROFILE_ENABLE)
                 app_profile_receive(data);
+#    endif
+                break;
+            case _FILES:
+#    if defined(STORAGE_ENABLE)
+                storage_hid_receive(data);
 #    endif
                 break;
             // case _DRAGSCROLL:

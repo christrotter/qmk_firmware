@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.4.0 | 2026-12-09 | adds `storage_files.c` | minor | | | raw HID file protocol for the host's files (keyboard files phase 3) |
 | 3.3.0 | 2026-12-09 | adds `storage_fs.c` | minor | | | LittleFS on the SPI flash, on its own thread (keyboard files phase 2) |
 | 3.2.0 | 2026-12-09 | adds `storage.c` | minor | | | SPI flash self-test on the config page (keyboard files phase 1) |
 | 3.1.0 | 2026-12-09 | adds `_WLED_SLEEP` | minor | | yes | `KC_MACLOCK` sleeps the WLED strip in the sparkle palette |
@@ -57,6 +58,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.4.0 (2026-12-09, the commit that adds `storage_files.c`)
+
+minor: phase 3 of `keyboard-files.md`. The half with USB answers raw HID `_FILES` (`0x0C`) requests: info, list, meta, write (begin, data, commit, abort), read, delete and format, for files in `/host`, keeping 5 older versions of each. `claude-tools/keyboard-files.swift` drives it from the terminal. A chip that has LittleFS on it but won't mount is no longer formatted automatically: it's reported, and only `format` wipes it. Host: qmk-hid-host doesn't use it yet and ignores the new type. No synced struct changed: halves can be flashed one at a time. Checked on the board 2026-12-09: put, ls, get (byte-identical), versions; ~6.5-8 KB/s writing, ~10 KB/s reading; a cable pull mid-write left the old version intact.
 
 ### 3.3.0 (2026-12-09, the commit that adds `storage_fs.c`)
 

@@ -50,6 +50,7 @@ void storage_task(void) {
     static uint8_t  seed;
     bool            busy;
 
+    storage_fs_task(); // replies from the file thread go out from here, the main loop
     if (step == STEP_DONE) return;
     const uint16_t now = timer_read();
 

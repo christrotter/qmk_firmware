@@ -1,6 +1,6 @@
 # Keyboard files: host files that travel with the board
 
-**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 (LittleFS on its own thread, 3.3.0) works on both halves 2026-12-09: mounts, counts boots across a power cycle, writes and checks 8 KB in ~253 ms, no trackball or display trouble. Its scan-rate cost is logged in `performance.md` item 8 (idle drop parked as negligible). Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
+**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 (LittleFS on its own thread, 3.3.0) works on both halves 2026-12-09: mounts, counts boots across a power cycle, writes and checks 8 KB in ~253 ms, no trackball or display trouble. Its scan-rate cost is logged in `performance.md` item 8 (idle drop parked as negligible). Phase 3 (the raw HID file protocol, 3.4.0) works on the board 2026-12-09: put, ls, get (byte-identical) and versions; ~6.5-8 KB/s writing, ~10 KB/s reading, no resends. Power-cut test passed once (cable pulled mid-put of a 100 KB file: the old version stayed, byte-identical, and the half-written one was cleaned up). Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
 
 The host's files (`profiles.json`, its history, `qmk-hid-host.json`) live on the Mac, so moving the keyboard to another Mac leaves the profiles behind. This puts a filesystem on each half's SPI flash chip. The host backs its files up to the keyboard after each change, and a host on another Mac sees that it's behind and pulls them. The board shows each sync on its four fins as a progress bar.
 
@@ -47,6 +47,7 @@ QMK's SPI layer already takes the bus lock in `spi_start` (`SPI_USE_MUTUAL_EXCLU
 ### LittleFS
 
 - **Source:** a copy of LittleFS pinned to a release, in this folder, so nothing outside it changes. tzarc's `qmk_modules/experimental/filesystem` is the model for the API (`fs_open`, `fs_read`, …), but isn't used as is, because its `rules.mk` also moves QMK's EEPROM into the filesystem.
+- **Mounting:** three tries. A chip with no LittleFS on it at all (no `littlefs` magic in block 0 or 1) is formatted; one that has LittleFS but won't mount is reported as failed and left alone, since formatting would throw the host's files away over what might be a passing read error. Only `FORMAT` from the host wipes it.
 - **Partition:** the first part of the chip for files (a few MB is plenty); the rest is reserved, with a fixed block set aside for EEPROM.
 - **Layout:** `/host/` for the host's files, plus a small `/host/.meta` per file (hash, timestamp, the Mac that wrote it, generation).
 
@@ -60,19 +61,36 @@ The firmware's first ChibiOS thread, one priority above the main loop. ChibiOS d
 
 ### Raw HID file protocol
 
-A new packet type, the next free one (`0x0C` as of 3.1.0), with the usual 32-byte framing:
+Built in 3.4.0 (`storage_fs.c`, `storage_files.c`); `claude-tools/keyboard-files.swift` speaks it. Packet type `_FILES` (`0x0C`), 32 bytes, numbers big-endian:
 
-| Subtype | Direction | What |
+| Bytes | Field |
+|---|---|
+| 0-1 | source: the host's `0xBACE`, or the keyboard's product ID in a reply |
+| 2 | type `0x0C`, echoed |
+| 3 | subtype (the request), echoed |
+| 4 | request ID, chosen by the host and echoed |
+| 5 | status, in replies: 0 ok, 1 not found, 2 busy, 3 bad request, 4 io error, 5 no storage, 6 checksum mismatch, 7 size mismatch, 8 out of order, 9 no space |
+| 6-31 | by subtype, below. A name is bytes 10-31: 1-21 of `A-Z a-z 0-9 . _ -`, not starting with `.`, NUL-padded |
+
+| Subtype | Request | Reply |
 |---|---|---|
-| `STAT` | host → kb, reply | storage state (ok / no chip / error), free space, and per file: name, size, hash, timestamp, writer, generation |
-| `WRITE_BEGIN` | host → kb | file name, total size, hash; starts the progress bar |
-| `WRITE_DATA` | host → kb | offset + 24 bytes |
-| `WRITE_COMMIT` | host → kb | the keyboard checks the hash, then swaps the new file in; acks ok or failed |
-| `READ` | host → kb, reply | offset → 24 bytes, for a pull |
-| `DELETE` | host → kb | |
-| `VERSIONS` | host → kb, reply | the kept versions of a file, for a restore; reading one is a `READ` on its versioned name |
+| `0x01` INFO | | 6 protocol (1), 7 state (off, mounting, testing, ready, stress-testing, failed), 8-11 boots, 12-13 KB used, 14-15 KB total, 16 versions kept (5), 17 longest name (21), 18 failed step, 19-20 LittleFS error |
+| `0x02` LIST | 6 index | 6 index, 7 file count, 10-31 that file's name (empty past the end) |
+| `0x03` META | 9 version (0 current, 1-5 older), name | 6-9 size, 10-13 crc-32, 14-17 mtime (unix s), 18-21 generation, 22-29 writer (8 bytes) |
+| `0x04` BEGIN | 6-9 size, name | starts a write; replaces any unfinished one |
+| `0x05` DATA | 6-8 offset, 9 length (1-22), 10-31 data | 6-8 the next offset expected. A repeat of the last packet is accepted as is; any other wrong offset is "out of order", and the host resumes from 6-8 |
+| `0x06` COMMIT | 6-9 size, 10-13 crc-32, 14-17 mtime, 18-25 writer | 6-9 the new generation |
+| `0x07` ABORT | | drops the unfinished write |
+| `0x08` READ | 6-8 offset, 9 version, name | 6-8 offset, 9 length (0 at the end), 10-31 data |
+| `0x09` DELETE | name | removes the file and its older versions |
+| `0x0A` FORMAT | 6-9 `"WIPE"` | wipes and remounts |
 
-The host paces packets (the existing 10 ms write gap is fine). App-profile packets go ahead of file packets in the host's send queue.
+- **One request at a time.** The host waits for each reply. The main loop copies a request into a mailbox for the file thread and sends the thread's reply on a later pass; a request that arrives before the last one is answered gets "busy". The keyboard keeps its last reply, and a request repeated with the same ID and subtype gets that reply again instead of running twice, so resending after a lost reply is always safe.
+- **A write** goes to `/host/.tmp`, with a running crc-32. At commit, the size and crc must match what arrived. The file is closed (with its meta: crc, mtime, generation and writer, as a LittleFS attribute), read back from flash and checked again. Only then do the older versions shift down (`name~4` → `name~5`, …, `name` → `name~1`) and `.tmp` becomes `name`. A write left without a packet for `STORAGE_FILES_IDLE_TIMEOUT_MS` (10 s) is dropped.
+- **At mount,** a leftover `.tmp` is removed, and a commit cut off between its renames (`name~1` present, `name` missing) is undone by renaming `name~1` back. The keyboard then looks as it did before the write, so the host sends it again.
+- **crc-32** is zlib's (LittleFS's `lfs_crc` with the start and end inverted).
+- **The generation** is a commit counter kept in `/sys/generation`.
+- **Host side** (phase 4): qmk-hid-host relays packets from the keyboard to its other devices, so `_FILES` replies need to be handled and not relayed, as with the profile ACK. App-profile packets go ahead of file packets in its send queue. Its write thread also treats a single failed write as a disconnect (issue 33), which a sync must not trigger.
 
 ### Copy to the other half
 
@@ -80,7 +98,7 @@ The half with USB sends each committed file to the other half in RPC chunks, a f
 
 ### Without a working chip
 
-- At boot, each half reads the chip's ID. If that fails, files are off, `STAT` reports "no chip", and the host carries on with its own copies. Nothing is lost.
+- At boot, each half reads the chip's ID. If that fails, files are off, `INFO` reports "no storage", and the host carries on with its own copies. Nothing is lost.
 - Write errors mid-sync fail the sync (red fins).
 - Now and then, the file thread reads each stored file back and checks its hash. LittleFS also checksums its own records.
 - The config page shows a health line: chip ok or missing, error count, and the last check.
@@ -162,7 +180,7 @@ One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS
 
 1. **Chip test** (firmware only; 3.2.0, passed on both halves 2026-12-09: erase 46 ms right, 45 ms left). Read the ID and do a write/read-back on a scratch sector, and show the result on the config page. Fix the chip-select pin (issue 32). Check by flashing only the half with USB, then move the cable and flash the other half.
 2. **Flash driver, LittleFS and the thread** (3.3.0; works on both halves 2026-12-09: `1b 28K 252ms` → `2b` after a replug, right and left. Scan rate measured ~300-400 lower while writing, ~100 lower idle; `performance.md` item 8). Write, read and check a test file, show space used on the config page, and confirm the scan rate doesn't drop during a write (the user reads `SCANS`).
-3. **Raw HID file protocol**, with a test script in `claude-tools/`.
+3. **Raw HID file protocol**, with a test script in `claude-tools/` (3.4.0; works on the board 2026-12-09, power-cut test passed once). Also: only a chip with no LittleFS on it is formatted automatically.
 4. **Host sync**: watch, push, pull, merge, ask, history, and the menu-bar status.
 5. **Copy to the other half** (new RPC; flash both halves).
 6. **The board's UI:** fins, failure notice, slave message area, config page lines.
@@ -173,10 +191,10 @@ One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS
 The hardware is expected to be fine, so this is mostly about our code and QMK's handling. All on both halves, with 0 errors on the config page's health line throughout:
 - **Soak:** two weeks of daily use after phase 5, with at least 50 real syncs.
 - **Boots:** at least 100 clean mounts. The health line counts them.
-- **Power loss:** a `claude-tools/` script rewrites a file in a loop, and the cable is pulled mid-write 20 times. Each time, the filesystem mounts and the file is the old or the new version, never a mix.
+- **Power loss:** the cable is pulled mid-write 20 times (1 done 2026-12-09, mid-transfer; `claude-tools/keyboard-files.swift put` with a ~100 KB file). Each time, the filesystem mounts and the file is the old or the new version, never a mix.
 - **Sharing the chip:** palette changes (EEPROM writes) while a sync runs, once phase 7's shared driver exists, run on a test build first.
 - **Scan rate:** `SCANS` doesn't drop during writes (read by the user).
 
 ## Open questions
 
-- **Formatting on a failed mount.** 3.3.0 formats whenever the mount fails, which is right for a blank chip but would wipe the host's files after a one-off read error. Before phase 4 puts real files there: format only when there's no LittleFS superblock at all, retry the mount otherwise, and report the failure.
+None yet.

@@ -22,6 +22,7 @@
         _CLOCK      = 0x09, // host to keyboard: the host's local time in payload, laid out as clock.h's CLOCK_PAYLOAD_LEN says
         _PROFILE    = 0x0A, // app profiles, both ways: type_id is begin/entries/commit/ack; app_profile.c, app-profiles.md
         _WLED_SLEEP = 0x0B, // type_id 1: asleep (KC_MACLOCK), wled sparkles; payload[0] 1 = rainbow, payload[1..9] three palette colours as rgb. 0: awake, the host puts wled back
+        _FILES      = 0x0C, // host files on the spi flash, both ways: type_id is the request; storage_files.h, keyboard-files.md
     } hid_types;
     
     typedef enum {

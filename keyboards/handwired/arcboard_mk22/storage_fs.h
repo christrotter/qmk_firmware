@@ -1,8 +1,9 @@
 // Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// littlefs on the spi flash, run by its own thread (phase 2 of keyboard-files.md). for now it mounts, counts boots,
-// and writes and checks a test file; the main loop reads the status for the config page
+// littlefs on the spi flash, run by its own thread (keyboard-files.md). it mounts, counts boots, writes and checks a
+// test file, and answers the host's raw hid file requests (storage_files.c); the main loop reads the status for the
+// config page
 #pragma once
 
 #include <stdint.h>
@@ -27,6 +28,8 @@ typedef enum {
 
 void               storage_fs_start(void);  // from storage.c, once the chip has passed its self-test
 void               storage_fs_stress(void); // rewrite the test file for STORAGE_FS_STRESS_MS, to watch SCANS meanwhile
+void               storage_hid_receive(const uint8_t *data); // main loop: a raw hid _FILES packet (master only)
+void               storage_fs_task(void);   // main loop, every pass: sends the file thread's reply when it's ready
 storage_fs_state_t storage_fs_state(void);
 uint16_t           storage_fs_generation(void); // changes whenever anything below does, so the config page knows to redraw
 uint32_t           storage_fs_boots(void);      // mounts counted in /sys/boots, this one included

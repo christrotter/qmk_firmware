@@ -1,0 +1,50 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// the host's files in /host, and the raw hid file protocol that reads and writes them (phase 3 of keyboard-files.md,
+// "Raw HID file protocol"). everything here runs on the file thread; storage_fs.c hands it each request packet and
+// sends the reply it builds from the main loop
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "littlefs/lfs.h"
+
+#define STORAGE_FILES_PROTOCOL 1
+#define STORAGE_FILES_NAME_MAX 21 // characters; the name field is 22 bytes, NUL-padded
+#define STORAGE_FILES_VERSIONS 5  // older versions kept per file, as name~1 (newest) to name~5
+
+// request subtype, byte 3. INFO and FORMAT are about the whole file system, so storage_fs.c answers them
+enum {
+    FILES_INFO   = 0x01,
+    FILES_LIST   = 0x02,
+    FILES_META   = 0x03,
+    FILES_BEGIN  = 0x04,
+    FILES_DATA   = 0x05,
+    FILES_COMMIT = 0x06,
+    FILES_ABORT  = 0x07,
+    FILES_READ   = 0x08,
+    FILES_DELETE = 0x09,
+    FILES_FORMAT = 0x0A,
+};
+#define FILES_FORMAT_MAGIC 0x57495045 // "WIPE", bytes 6-9 of FORMAT, so it can't be sent by accident
+#define FILES_DATA_MAX 22             // bytes of file data per DATA or READ packet
+
+// reply status, byte 5
+enum {
+    FILES_OK,
+    FILES_NOT_FOUND,
+    FILES_BUSY,        // the previous request hasn't been answered yet (sent by the main loop)
+    FILES_BAD_REQUEST, // unknown subtype, bad name, version or length
+    FILES_IO_ERROR,
+    FILES_NO_STORAGE,  // no chip, or the file system isn't mounted
+    FILES_BAD_CRC,     // commit: the checksum didn't match what arrived, or what was read back from flash
+    FILES_BAD_SIZE,    // commit: the size didn't match what arrived
+    FILES_OUT_OF_ORDER, // data or commit without a write open, or at the wrong offset; bytes 6-8 say where to resume
+    FILES_NO_SPACE,
+};
+
+void storage_files_mounted(lfs_t *fs);                                     // after each mount: repair, then ready
+void storage_files_handle(lfs_t *fs, bool mounted, const uint8_t *request, uint8_t *reply); // one 32-byte packet
+void storage_files_idle(lfs_t *fs);                                        // drops a write or read left open too long
+void storage_files_reset(void);                                            // forget open files (before a format)

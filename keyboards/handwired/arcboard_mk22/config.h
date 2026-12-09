@@ -82,6 +82,8 @@
 #    define STORAGE_FS_IDLE_MS 50            // ms between the idle thread's checks for work
 #    define STORAGE_FS_TEST_SIZE 8192        // bytes in /sys/test, written and checked after each mount
 #    define STORAGE_FS_STRESS_MS 10000       // ms of back-to-back test-file rewrites after the config screen opens
+#    define STORAGE_FS_MOUNT_TRIES 3         // mount attempts before a chip with littlefs on it is reported as failed
+#    define STORAGE_FILES_IDLE_TIMEOUT_MS 10000 // ms without a packet before a half-sent write is dropped (or a read closed)
 #endif // STORAGE_ENABLE
 
 
