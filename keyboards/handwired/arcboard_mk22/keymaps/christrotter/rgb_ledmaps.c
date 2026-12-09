@@ -120,8 +120,7 @@ hsv_t layer_colour(uint8_t layer) {
     }
 #endif
     static const hsv_t layer_colors[] = {
-        [_QWERTY] = {LAYER_QWERTY_COLOUR}, [_VSCODE] = {LAYER_VSCODE_COLOUR},   [_FUSION] = {LAYER_FUSION_COLOUR},
-        [_CHROME] = {LAYER_CHROME_COLOUR}, [_KICAD] = {LAYER_KICAD_COLOUR},     [_MOUSE] = {LAYER_MOUSE_COLOUR},
+        [_QWERTY] = {LAYER_QWERTY_COLOUR}, [_MOUSE] = {LAYER_MOUSE_COLOUR},
         [_SYMBOLS] = {LAYER_SYMBOLS_COLOUR}, [_NAV] = {LAYER_NAV_COLOUR},       [_RECT] = {LAYER_RECT_COLOUR},
         [_MGMT] = {LAYER_MGMT_COLOUR},     [_APP] = {LAYER_APP_COLOUR},
     };

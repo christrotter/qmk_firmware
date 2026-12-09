@@ -11,14 +11,10 @@
 enum userspace_layers {
     _QWERTY             = 0,
     FIRST_DEFAULT_LAYER = 0,
-    // a higher layer wins for keys, the layer label, the layer fin and wled. the app layers sit just above the base
-    // and below everything else, because appsense leaves one on all the time: above them, held layers like nav
-    // would be hidden by it. mouse sits above them so it shows while the automouse is up
-    _VSCODE,
-    _FUSION,
-    _CHROME,
-    _KICAD,
-    _APP, // app profiles: takes on the focused app's controls from qmk-hid-host (app_profile.c); replaces the app layers above
+    // a higher layer wins for keys, the layer label, the layer fin and wled. the app layer sits just above the base
+    // and below everything else, because the host leaves it on whenever the focused app has a profile: above it, held
+    // layers like nav would be hidden by it. mouse sits above it so it shows while the automouse is up
+    _APP, // app profiles: takes on the focused app's controls from qmk-hid-host (app_profile.c)
     _MOUSE,
     _SYMBOLS,
     _NAV,

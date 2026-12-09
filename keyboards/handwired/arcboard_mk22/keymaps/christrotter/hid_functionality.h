@@ -11,7 +11,7 @@
     } hid_msg_t;
     
     typedef enum {
-        _APPSENSE   = 0x01,
+        // 0x01 was _APPSENSE, the app ids that picked the old per-app layers; retired in 3.0.0 for _PROFILE
         _LAYER      = 0x02,
         _ONESHOT    = 0x03,
         _DRAGSCROLL = 0x04,
@@ -31,15 +31,6 @@
     } hid_oneshot_ids;
     
     typedef enum {
-        _APP_OTHER  = 0x00,
-        _APP_VSCODE = 0x01,
-        _APP_CHROME = 0x02,
-        _APP_FUSION = 0x03,
-        _APP_KICAD = 0x04,
-        _APP_NONE   = 0xFF, // nothing received from appsense yet
-    } hid_appsense_apps;
-    
-    typedef enum {
         _CYCLE_PEDAL_LAYERS = 0xBA,
     } hid_commands;
     
@@ -56,4 +47,3 @@ void send_host_screensaver(void);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;
-extern uint8_t appsense_app; // last hid_appsense_apps id received, for the display

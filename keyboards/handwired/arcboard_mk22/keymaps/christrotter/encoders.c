@@ -57,38 +57,6 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
         ENCODER_CCW_CW(_______, _______),
         ENCODER_CCW_CW(_______, _______)
     },
-    [_VSCODE] =  {
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______)
-    },
-    [_FUSION] =  {
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______)
-    },
-    [_CHROME] =  {
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______)
-    },
-    [_KICAD] =  {
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______),
-        ENCODER_CCW_CW(_______, _______)
-    },
     [_APP] =  { // from the profile, in app_profile.c
         ENCODER_CCW_CW(_______, _______),
         ENCODER_CCW_CW(_______, _______),

@@ -167,7 +167,6 @@ static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
 #define APPSENSE_X (SCANS_W + BORDER)
 
 typedef struct {
-    uint8_t app;
     uint8_t panel_mode;
     uint8_t sparkle_palette;
     uint8_t taps; // keypresses, counted while bongocat is showing
@@ -182,7 +181,7 @@ typedef struct {
     uint16_t startup_in;
 } ui_state_t;
 
-static ui_state_t ui_state = {.app = _APP_NONE, .panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
+static ui_state_t ui_state = {.panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
 // both halves start the startup sequence (screen fade in, key and fin charge up, chime) at the same moment, so they
 // stay in step even if one finished its init later. startup_at is in this half's own timer. the slave's are set from
@@ -208,8 +207,9 @@ static user_config_t user_config; // what this half's eeprom holds
 
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
-    uint8_t  app, layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
-    uint16_t app_generation; // app profile last drawn in the layer cell
+    uint8_t  layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
+    uint16_t app_generation;        // app profile last drawn in the layer cell
+    uint16_t config_app_generation; // app profile last drawn on the config screen
     char     clock[5]; // hh:mm
     uint32_t scans;
 } drawn;
@@ -225,26 +225,10 @@ static painter_image_handle_t bongo_right[2];
 
 static const char *const layer_names[] = {
     [_QWERTY] = "QWERTY", [_MOUSE] = "MOUSE",   [_SYMBOLS] = "SYMBOLS", [_NAV] = "NAV",     [_RECT] = "RECT",
-    [_VSCODE] = "VSCODE", [_FUSION] = "FUSION", [_CHROME] = "CHROME",   [_KICAD] = "KICAD", [_MGMT] = "MGMT",
+    [_MGMT] = "MGMT",
     [_APP] = "APP", // shown when the app profile has no label
 };
 
-static const char *app_name(uint8_t app) {
-    switch (app) {
-        case _APP_VSCODE:
-            return "VSCODE";
-        case _APP_CHROME:
-            return "CHROME";
-        case _APP_FUSION:
-            return "FUSION";
-        case _APP_KICAD:
-            return "KICAD";
-        case _APP_NONE:
-            return "---";
-        default:
-            return "OTHER";
-    }
-}
 
 static void fill(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t hue, uint8_t sat, uint8_t val) {
     qp_rect(display, x, y, x + w - 1, y + h - 1, hue, sat, val, true);
@@ -517,11 +501,18 @@ static void config_live_task(void) {
         snprintf(buf, sizeof(buf), "SCANS    %-14lu", scans);
         qp_drawtext_recolor(display, CONFIG_X, config_scans_y, font, buf, UI_FG, UI_BG);
     }
-    if (drawn.app != ui_state.app || drawn.heartbeat != ui_state.heartbeat) {
-        drawn.app       = ui_state.app;
-        drawn.heartbeat = ui_state.heartbeat;
+#if defined(APP_PROFILE_ENABLE)
+    const uint16_t app_generation = app_profile_generation();
+    const char    *app            = layer_state_is(_APP) && app_profile_label()[0] ? app_profile_label() : "-";
+#else
+    const uint16_t app_generation = 0;
+    const char    *app            = "-";
+#endif
+    if (drawn.config_app_generation != app_generation || drawn.heartbeat != ui_state.heartbeat) {
+        drawn.config_app_generation = app_generation;
+        drawn.heartbeat             = ui_state.heartbeat;
         if (ui_state.heartbeat) {
-            snprintf(buf, sizeof(buf), "APPSENSE on %-9s", app_name(ui_state.app));
+            snprintf(buf, sizeof(buf), "APPSENSE on %-9s", app);
         } else {
             snprintf(buf, sizeof(buf), "APPSENSE %-14s", "off");
         }
@@ -1102,7 +1093,6 @@ static void ui_sync_task(void) {
     if (heartbeat_state && timer_elapsed32(heartbeat_timer) > UI_HEARTBEAT_TIMEOUT) {
         heartbeat_state = false;
     }
-    ui_state.app        = appsense_app;
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
     sleep_task();

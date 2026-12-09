@@ -14,7 +14,6 @@
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
-uint8_t appsense_app = _APP_NONE;
 
 
 #if defined(RAW_ENABLE)
@@ -136,17 +135,6 @@ uint8_t appsense_app = _APP_NONE;
 
 // probably should separate this out into another file
 #if defined(RAW_ENABLE)
-#define APPSENSE_LAYERS                                                                                              \
-    (((layer_state_t)1 << _VSCODE) | ((layer_state_t)1 << _FUSION) | ((layer_state_t)1 << _CHROME) |                    \
-     ((layer_state_t)1 << _KICAD))
-
-// swap the app layer in one layer_state_set, so layer_state_set_user (and wled) only sees the final state. a layer_off
-// then layer_on reported layer 0 in between, which flashed the base layer's colour on every app switch.
-// only the app layers are touched, so a held momentary layer stays on
-static void set_appsense_layer(uint8_t layer) {
-    layer_state_set((layer_state & ~APPSENSE_LAYERS) | ((layer_state_t)1 << layer));
-}
-
 // [2byte src identifier][1byte type][1byte type id][n bytes data]
     void raw_hid_receive(uint8_t *data, uint8_t length) {
         const hid_msg_t *msg = (hid_msg_t *)data;
@@ -163,36 +151,6 @@ static void set_appsense_layer(uint8_t layer) {
                 // xprintf("Raw-hid: received heartbeat.\n");
                 heartbeat_state = true;
                 heartbeat_timer = timer_read32(); // reset timer on heartbeat
-                break;
-            case _APPSENSE:
-                appsense_app = msg->type_id;
-                switch (msg->type_id) {
-                    case _APP_VSCODE:
-                        set_appsense_layer(_VSCODE);
-                        break;
-
-                    case _APP_FUSION:
-                        set_appsense_layer(_FUSION);
-                        break;
-
-                    case _APP_CHROME:
-                        set_appsense_layer(_CHROME);
-                        break;
-
-                    case _APP_KICAD:
-                        set_appsense_layer(_KICAD);
-                        break;
-                                
-                    case _APP_OTHER:
-                        // only the app layers, like set_appsense_layer: layer_move(0) also dropped the mouse layer
-                        layer_state_set(layer_state & ~APPSENSE_LAYERS);
-                        break;
-                    
-                    default:
-                        xprintf("Raw-hid: unknown app command: %02x \n", data[1]);
-                        xprintf("Raw-hid: 0x%02x 0x%02x 0x%02x 0x%02x 0x%02x \n", data[0], data[1], data[2], data[3], data[4]);
-                        break;
-                }
                 break;
             case _LAYER:
                 switch (msg->type_id) {

@@ -23,7 +23,6 @@
 #define KC_TAB_R	LGUI(LALT(KC_RIGHT))
 #define KC_CHROMEWIN LGUI(KC_TILD)
 
-#define KC_MULTILNE	LGUI(LALT(KC_LSFT))
 
 #define KC_CHRMBACK LGUI(KC_LBRC)
 #define KC_CHRMFWD  LGUI(KC_RBRC)
@@ -85,25 +84,33 @@
 #define MEET_MUTE   LGUI(KC_D)
 #define MEET_VID    LGUI(KC_E)
 
-#define KC_KICAD_INSPECT LGUI(LSFT(KC_M)) // kicad inspect
 
 // single button to reset layer
 #define KC_LAYRST TO(_QWERTY)
 
+// the keymap's own keycodes, numbered from SAFE_RANGE in this order. a list macro, so app_profile.c can report each
+// one's name and number to qmk-hid-host, and profiles can use them by name even after the order changes
+#define CUSTOM_KEYCODE_LIST(X) \
+    X(KC_YAY)                  \
+    X(DRAG_SCROLL)             \
+    X(ALT_TAB)                 \
+    X(SFT_ALT_TAB)             \
+    X(SUP_ALT_TAB)             \
+    X(KC_PD_LAYER)             \
+    X(KC_FINDER)               \
+    X(AM_Toggle)               \
+    X(UI_MODE)    /* cycles the display's middle panel */ \
+    X(UI_CONFIG)  /* shows the eeprom on the displays, until the next key press */ \
+    X(UI_PALETTE) /* cycles the sparkle panel's colour palette; saved to eeprom */ \
+    X(UI_SLEEP)   /* sleeps the displays now (fins sparkle) instead of waiting for SCREEN_TIMEOUT; any input wakes */
+
+#define CUSTOM_KEYCODE_ENUM(name) name,
 enum custom_keycodes {
-    KC_YAY = SAFE_RANGE,
-    DRAG_SCROLL,
-    ALT_TAB,
-    SFT_ALT_TAB,
-    SUP_ALT_TAB,
-    KC_PD_LAYER,
-    KC_FINDER,
-    AM_Toggle,
-    UI_MODE, // cycles the display's middle panel
-    UI_CONFIG, // shows the eeprom on the displays, until the next key press
-    UI_PALETTE, // cycles the sparkle panel's colour palette; saved to eeprom
-    UI_SLEEP, // sleeps the displays now (fins sparkle) instead of waiting for SCREEN_TIMEOUT; any input wakes
+    CUSTOM_KEYCODE_BEFORE_FIRST = SAFE_RANGE - 1, // so the first in the list is SAFE_RANGE
+    CUSTOM_KEYCODE_LIST(CUSTOM_KEYCODE_ENUM)
+    CUSTOM_KEYCODE_END
 };
+#undef CUSTOM_KEYCODE_ENUM
 
 // Left-hand home row mods
 #define HOME_E LCTL_T(KC_E)
@@ -128,10 +135,6 @@ enum custom_keycodes {
 
 #define BACKGROUND_SILVER 25, 25, 255
 #define LAYER_QWERTY_COLOUR  BACKGROUND_SILVER
-#define LAYER_VSCODE_COLOUR  HSV_PURPLE
-#define LAYER_FUSION_COLOUR  HSV_ORANGE
-#define LAYER_CHROME_COLOUR  HSV_CYAN
-#define LAYER_KICAD_COLOUR   HSV_PINK
 #define LAYER_APP_COLOUR     HSV_WHITE // _APP when the profile has no colour of its own
 #define LAYER_MOUSE_COLOUR   HSV_ORANGE
 #define LAYER_SYMBOLS_COLOUR HSV_PINK

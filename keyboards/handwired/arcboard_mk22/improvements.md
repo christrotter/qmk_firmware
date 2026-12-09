@@ -32,7 +32,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 
 ### Keymap and input
 
-- layers: `_QWERTY`, app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`), `_APP` (app profiles, below), `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`. App layers sit just above the base so held layers win (2026-12-05, issue 23)
+- layers: `_QWERTY`, `_APP` (app profiles, below; replaced the per-app layers in 3.0.0), `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`. App layers sit just above the base so held layers win (2026-12-05, issue 23)
 - home row mods (`HOME_*`), oneshot shift/cmd with `ONESHOT_TAP_TOGGLE`
 - tap-hold keys: `n` hold = cmd+shift+n, play hold = next track, `KC_YAY` types `\o/`
 - `ALT_TAB` / `SFT_ALT_TAB` / `SUP_ALT_TAB` hold cmd for 1 s so repeated taps walk the app switcher; they don't end or extend the automouse (2026-12-03)
@@ -127,7 +127,7 @@ Detail and numbers in `performance.md`.
 
 - AppSense: the focused macOS app picks the app layer (VS Code, Chrome, Fusion, KiCad) (2025-05, KiCad 2025-07); from 2026-12-08 it pushes the focused app's profile instead of an app ID (below)
 - app profiles, host side (phase 2 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the keyboard): `profiles.json` next to the config, matched by bundle id, app name or Chrome domain, pushed on each switch and on connect, acked and resent; reloaded when it changes. Channels hold 64 packets (host issue 2)
-- app profiles, firmware side (phase 1 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the board): the `_APP` layer takes a profile pushed over raw HID (`_PROFILE`, `0x0A`: begin, entries, commit, ack): keycodes for any key or encoder direction, dpad led colours, a label for the layer cell, and a colour for the layer fin and WLED. Swapped in once every key is up, synced to the slave. `claude-tools/app-profile-push.swift` pushes test profiles
+- app profiles, firmware side (phase 1 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the board): the `_APP` layer takes a profile pushed over raw HID (`_PROFILE`, `0x0A`: begin, entries, commit, ack): keycodes for any key or encoder direction, dpad led colours, a label for the layer cell, and a colour for the layer fin and WLED. Swapped in once every key is up, synced to the slave. `claude-tools/app-profile-push.swift` pushes test profiles; 3.0.0 (phase 3, confirmed on the board) removes the per-app layers, and lists the keymap's custom keycodes by name so profiles can use them
 - Chrome tab detection: a mapped domain (e.g. `cad.onshape.com` → Fusion) switches like an app, by AppleScript polling (2026-02-14); with app profiles, a profile's `match` names the domain instead of `chromeTabMappings`
 - relay: packets between devices, used for the foot pedals' layer (2025-01 upstream; layer control moved from pedals to keyboard 2025-11-30)
 - 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01)
@@ -159,6 +159,7 @@ Detail and numbers in `performance.md`.
 
 | What | Repo | When | Why it went | Replaced by / detail |
 |---|---|---|---|---|
+| per-app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`) and AppSense app IDs | firmware, qmk-hid-host | removed 2026-12-08 (3.0.0) | QMK's 32-layer cap, and each app needed a flash | app profiles (`_APP`, `profiles.json`) |
 | LVGL integration | firmware | removed 2026-12-01 | not used; UI is Quantum Painter | QP UI (`ui.c`) |
 | drashna `drag_scroll` community module | firmware | removed 2026-11-25 ("for now") | | own drag-scroll in `arcboard_mk22.c` (`DRG_TOG`) |
 | wpm graph panel mode | firmware | removed 2026-11-29 | | sparkle and bongocat (`readme.md` still lists it: issue 14) |

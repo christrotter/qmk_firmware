@@ -247,13 +247,15 @@ Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb
 
 Design, formats and the phased plan are in `app-profiles.md`; this is how the firmware side works (`app_profile.c`, `APP_PROFILE_ENABLE` in the keymap `rules.mk`).
 
-- `_APP` sits just above the old app layers and below `_MOUSE`, so held layers still win. Its `keymaps[]`, `encoder_map[]`, `ledmaps[]` and `dpadmaps[]` entries are all transparent; the profile fills it at run time
+- `_APP` sits just above the base layer and below `_MOUSE`, so held layers still win. Its `keymaps[]`, `encoder_map[]`, `ledmaps[]` and `dpadmaps[]` entries are all transparent; the profile fills it at run time
 - qmk-hid-host (or `claude-tools/app-profile-push.swift`) sends a profile as raw HID type `_PROFILE` (`0x0A`): begin (label, colour, entry count), entries (3 per packet: slot, keycode, led colour), commit. The master stages it and answers with an ack (applied, staged, incomplete, unsupported)
 - a staged profile goes live only once every key is up (`any_key_down`), so a key held across a swap can't come back up as a different keycode. `_APP` is switched on while the profile has a label or any entry; an empty profile switches it off
 - keycodes: `keymap_key_to_keycode` is overridden in `app_profile.c`. For `_APP` it returns the profile's keycode for that matrix position or encoder direction, `KC_TRNS` when unset; every other layer goes through the same lookups as QMK core's version
 - leds: only the dpads' leds take profile colours so far (`layer_stack_color` in `rgb_ledmaps.c` asks `app_profile_dpad_colour` for `_APP`). The layer fin and WLED use the profile colour through `layer_colour`, or `LAYER_APP_COLOUR` when it has none, and the layer cell shows the profile's label (or `APP`)
 - the slave gets the label, colour and dpad colours from the master over `RPC_ID_USER_APP_SYNC` on a change (looked at every 64 housekeeping passes, ~16ms), again every `APP_PROFILE_SYNC_MS` (1s), and `APP_PROFILE_SYNC_RETRY_MS` (100ms) after a failed send
-- the profile stays when the host goes away, as the app layers do
+- the profile stays when the host goes away
+- the keymap's custom keycodes are listed in `CUSTOM_KEYCODE_LIST` (`keymap.h`), which numbers them from `SAFE_RANGE`; `app_profile.c` reports each one's name and number when the host asks (`KEYCODE`, `0x06`), so profiles can use them by name
+- the config screen's `APPSENSE on …` line shows the profile's label, or `-` without one
 
 # Old notes below...
 Observe me thrashing to figure this out...getting a from-scratch firmware working is always an adventure.

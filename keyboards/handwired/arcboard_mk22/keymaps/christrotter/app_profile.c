@@ -29,12 +29,19 @@
 
 // wire format (app-profiles.md, "Raw HID packets")
 #define PROTOCOL_VERSION 1
-enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04 };
+enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04, PROFILE_KEYCODE = 0x06 };
 enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 };
 enum { ENTRY_KEYCODE = 1 };
 #define ENTRY_SIZE 8
 #define ENTRIES_PER_PACKET 3
 #define NO_COLOUR 255 // h and s both 255: no override, like ___t___
+#define KEYCODE_NAME_OFFSET 10 // a PROFILE_KEYCODE reply's name starts here and runs to the end of the packet
+
+// the keymap's custom keycodes by name, in enum order from SAFE_RANGE (keymap.h's CUSTOM_KEYCODE_LIST)
+#define CUSTOM_KEYCODE_NAME(name) #name,
+static const char *const custom_keycode_names[] = {CUSTOM_KEYCODE_LIST(CUSTOM_KEYCODE_NAME)};
+#undef CUSTOM_KEYCODE_NAME
+_Static_assert(ARRAY_SIZE(custom_keycode_names) == CUSTOM_KEYCODE_END - SAFE_RANGE, "custom keycode names don't match the enum");
 
 // slot ids: key positions are row * MATRIX_COLS + col, encoder directions follow from SLOT_ENCODER_FIRST
 #define SLOT_KEYS_END (MATRIX_ROWS * MATRIX_COLS)
@@ -216,6 +223,30 @@ static void receive_commit(const uint8_t *data, uint16_t generation) {
     send_ack(generation, try_apply() ? ACK_APPLIED : ACK_STAGED, stage.ignored);
 }
 
+// the host asks for one custom keycode at a time by index; the reply carries the count, so it knows when to stop. an
+// index past the end gets the count and an empty name
+static void reply_keycode(const uint8_t *data) {
+    const uint8_t index  = data[6];
+    uint8_t       out[32] = {0};
+    out[0]                = (uint8_t)(PRODUCT_ID >> 8);
+    out[1]                = (uint8_t)(PRODUCT_ID & 0xFF);
+    out[2]                = _PROFILE;
+    out[3]                = PROFILE_KEYCODE;
+    out[4]                = data[4]; // the request's id, echoed
+    out[5]                = data[5];
+    out[6]                = index;
+    out[7]                = ARRAY_SIZE(custom_keycode_names);
+    if (index < ARRAY_SIZE(custom_keycode_names)) {
+        const uint16_t keycode = SAFE_RANGE + index;
+        out[8]                 = keycode >> 8;
+        out[9]                 = keycode & 0xFF;
+        // NUL-padded; a name that fills the field isn't NUL-terminated
+        const char *name = custom_keycode_names[index];
+        memcpy(&out[KEYCODE_NAME_OFFSET], name, MIN(strlen(name), sizeof(out) - KEYCODE_NAME_OFFSET));
+    }
+    raw_hid_send(out, sizeof(out));
+}
+
 void app_profile_receive(const uint8_t *data) {
     const uint16_t generation = (uint16_t)data[4] << 8 | data[5];
     switch (data[3]) {
@@ -227,6 +258,9 @@ void app_profile_receive(const uint8_t *data) {
             break;
         case PROFILE_COMMIT:
             receive_commit(data, generation);
+            break;
+        case PROFILE_KEYCODE:
+            reply_keycode(data);
             break;
         default:
             break;

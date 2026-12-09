@@ -1,6 +1,6 @@
 # App profiles: the chameleon layer
 
-**Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) and phase 2 (host) passed their checks on 2026-12-08; phase 3 is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
+**Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) and phase 2 (host) passed their checks on 2026-12-08. Phase 3 (firmware 3.0.0, plus the host asking for custom keycodes) passed its checks the same day, which meets the first success criterion. Phase 4 (the editor) is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
 
 One keymap layer, `_APP`, that takes on the controls of whichever app or browser tab is focused. The profiles live in a file on the Mac, are edited from the menu-bar app, and are pushed to the keyboard over raw HID. Adding or changing a profile never means flashing.
 
@@ -567,6 +567,12 @@ Check: each app switches its profile, Onshape gets Fusion's, and a USB re-plug o
 - The layers renumber, so `AUTO_MOUSE_DEFAULT_LAYER` becomes 2.
 - The keyboard lists its custom keycodes by name over raw HID (see Formats: Keycodes), so the host can use them without a stale table.
 
+Built 2026-12-08 as 3.0.0; its checks all passed the same day, including a custom keycode (`UI_MODE`) used by name from a profile. As built:
+- `_APP` is layer 1; `_MOUSE` is 2 and the rest follow. The app ID packets (`0x01`) are no longer handled, so the firmware needs the phase 2 host.
+- The config screen's `APPSENSE on …` line shows the profile's label (or `-`).
+- `CUSTOM_KEYCODE_LIST` in `keymap.h` replaces the enum's body; `app_profile.c` answers `KEYCODE` requests from it. The host asks on every connect (before its first push), and reloads the profiles when the list changed.
+- `KC_MULTILNE` and `KC_KICAD_INSPECT` went with the layers that used them; the VS Code and KiCad profiles spell them out.
+
 Check: everything from phase 2 behaves the same, and the automouse still works.
 
 **Phase 4: editor in the menu-bar app.**
@@ -631,7 +637,7 @@ On the wire a colour is hue and saturation, one byte each, as in the ledmaps. Br
 
 On the wire a keycode is QMK's 16-bit value, big-endian. In the file it's QMK's name, with the modifier wrappers (`LGUI(LSFT(KC_P))`), and the host converts it using QMK's keycode tables (`data/constants/keycodes/`).
 
-The keymap's custom keycodes (`ALT_TAB`, `KC_FINDER`, …) are numbered from `SAFE_RANGE` in enum order, so their numbers move whenever the enum changes. None of the four current app layers use one, so phases 1–3 don't need them. Agreed: in phase 3 (already a flash), the keyboard learns to list its custom keycodes by name over raw HID, so the host's table always matches the firmware actually on the board, even after a revert or restore. Until then, a profile using a custom keycode is rejected by the host with a warning.
+The keymap's custom keycodes (`ALT_TAB`, `KC_FINDER`, …) are numbered from `SAFE_RANGE` in enum order, so their numbers move whenever the enum changes. None of the four current app layers use one, so phases 1–3 don't need them. From phase 3 (firmware 3.0.0) the keyboard lists its custom keycodes by name over raw HID (`KEYCODE`, below), and the host asks on every connect, so its table always matches the firmware actually on the board, even after a revert or restore. With older firmware, a profile using a custom keycode is rejected by the host with a warning.
 
 ### The profile file
 
@@ -720,7 +726,19 @@ Every packet keeps the existing 32-byte framing: `[0..1]` source ID (big-endian;
 | 7 | the keyboard's protocol version |
 | 8 | entries ignored (unknown slot or type) |
 
-Subtypes `0x05` (bypass) and `0x06` (custom keycode list) are reserved.
+**`KEYCODE`** (subtype `0x06`, added in phase 3): the host asks for the keyboard's custom keycodes one at a time.
+
+| Bytes | Request (host → keyboard) | Reply (keyboard → host) |
+|---|---|---|
+| 4–5 | request ID (the host's generation counter) | the same |
+| 6 | index, from 0 | the same |
+| 7 | | how many custom keycodes there are |
+| 8–9 | | the keycode (0 past the end) |
+| 10–31 | | its name, ASCII, NUL-padded (empty past the end) |
+
+The host asks for index 0, 1, … until it reaches the count. A keyboard that doesn't answer index 0 within 250 ms is taken to have none.
+
+Subtype `0x05` (bypass) is reserved.
 
 **Rules:**
 - **Empty profile:** count 0 and no label. `_APP` turns off, and the board behaves exactly like the base layer. That's what the host sends for an app with no profile.

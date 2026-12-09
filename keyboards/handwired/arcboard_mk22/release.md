@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| **3.0.0** | 2026-12-08 | removes the per-app layers | **major** | yes | **yes, required** | app profiles phase 3: per-app layers removed |
 | 2.8.0 | 2026-12-08 | adds `app_profile.c` | minor | yes | yes | app profiles phase 1: `_APP` layer pushed over raw HID |
 | 2.7.0 | 2026-12-08 | adds `VERSION` | minor | | | semver: `VERSION` file, git hash on screen instead of build date |
 | 2.6.0 | 2026-12-07 | `7df46d8eb2` | minor | | | maclock sleeps the keyboard, blue/grey palette, big slave clock |
@@ -51,6 +52,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.2.1 | 2026-08-04 | `25016e97c6` | patch | | | right-half RGB fixed |
 | 0.2.0 | 2026-08-03 | `60b3519502` | minor | yes | | matrix, encoders, ledmaps, split serial |
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
+
+## 3.x: app profiles
+
+### 3.0.0 (2026-12-08, the commit that removes the per-app layers)
+
+major: the AppSense app ID packets (`0x01`) are no longer handled, so the host must be the one that pushes app profiles (qmk-hid-host `499072c` or later). Both halves: the UI sync struct lost its app field.
+
+- per-app layers `_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD` removed, with their ledmaps, dpadmaps and encoder maps; their behaviour lives in qmk-hid-host's `profiles.json` (app profiles phase 3)
+- layers renumbered: `_APP` 1, `_MOUSE` 2 (`AUTO_MOUSE_DEFAULT_LAYER`), `_SYMBOLS` 3, `_NAV` 4, `_RECT` 5, `_MGMT` 6
+- the keyboard lists its custom keycodes by name when asked (`_PROFILE` subtype `KEYCODE`, `0x06`); the enum is now `CUSTOM_KEYCODE_LIST` in `keymap.h`, same order and values
+- the config screen shows the profile's label in place of the app ID
 
 ## 2.x: the WLED rework onward
 
