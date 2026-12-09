@@ -1,6 +1,6 @@
 # App profiles: the chameleon layer
 
-**Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) passed its board check on 2026-12-08; phase 2 (host) is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
+**Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) and phase 2 (host) passed their checks on 2026-12-08; phase 3 is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
 
 One keymap layer, `_APP`, that takes on the controls of whichever app or browser tab is focused. The profiles live in a file on the Mac, are edited from the menu-bar app, and are pushed to the keyboard over raw HID. Adding or changing a profile never means flashing.
 
@@ -350,7 +350,7 @@ The manual toggle stays as the override.
 
 ## The profile file
 
-On the Mac, next to the host's config (e.g. `~/.config/qmk-hid-host/profiles.json`). Names, not numbers:
+On the Mac, next to the host's config (`~/Documents/qmk-hid-host/profiles.json` for the installed host). Names, not numbers:
 
 ```jsonc
 {
@@ -552,6 +552,14 @@ Flash both halves (new RPC and sync fields). On the board, check:
 - The host stops sending app IDs.
 - The host's packet path gets a real queue first: today it drops packets sent back to back (see Formats: Host changes).
 
+Built 2026-12-08 in qmk-hid-host, and its checks all passed on the keyboard the same day. As built:
+- `src/profiles/`: loads `profiles.json` (reloaded on the next switch after it changes), resolves the focus, encodes the packets; unit tests check the bytes against the ones the firmware accepted in phase 1.
+- `src/profiles/pusher.rs`: its own thread; pushes on each app or tab change and whenever a keyboard connects, waits 250 ms for the ack, resends up to 3 times with a new generation, and skips a push when that profile is already on the keyboard.
+- Both broadcast channels hold 64 packets instead of 1 (host issue 2). The relay no longer forwards profile acks.
+- AppSense no longer sends app IDs or uses `chromeTabMappings`; a profile's `match` covers domains.
+- Keycode names come from a table generated from qmk_firmware (`tools/gen-keycodes.py`).
+- `dist/profiles.json` holds the four profiles; `install.sh` copies it next to the config if there isn't one.
+
 Check: each app switches its profile, Onshape gets Fusion's, and a USB re-plug or host restart brings the profile back.
 
 **Phase 3: firmware, remove the old layers.** This is success criterion 1.
@@ -627,7 +635,7 @@ The keymap's custom keycodes (`ALT_TAB`, `KC_FINDER`, …) are numbered from `SA
 
 ### The profile file
 
-`~/.config/qmk-hid-host/profiles.json`. The first iteration's subset:
+`profiles.json`, next to the host's config file (`~/Documents/qmk-hid-host/profiles.json` for the installed host; `dist/profiles.json` in the host repo is the default for new installs). Plain JSON: the comments below are for this doc only. The first iteration's subset:
 
 ```jsonc
 {

@@ -125,9 +125,10 @@ Detail and numbers in `performance.md`.
 
 ### Host integration (qmk-hid-host)
 
-- AppSense: the focused macOS app picks the app layer (VS Code, Chrome, Fusion, KiCad) (2025-05, KiCad 2025-07)
-- app profiles, firmware side (phase 1 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the board): the `_APP` layer takes a profile pushed over raw HID (`_PROFILE`, `0x0A`: begin, entries, commit, ack): keycodes for any key or encoder direction, dpad led colours, a label for the layer cell, and a colour for the layer fin and WLED. Swapped in once every key is up, synced to the slave. `claude-tools/app-profile-push.swift` pushes test profiles; the host doesn't send them yet
-- Chrome tab detection: a mapped domain (e.g. `cad.onshape.com` → Fusion) switches like an app, by AppleScript polling (2026-02-14)
+- AppSense: the focused macOS app picks the app layer (VS Code, Chrome, Fusion, KiCad) (2025-05, KiCad 2025-07); from 2026-12-08 it pushes the focused app's profile instead of an app ID (below)
+- app profiles, host side (phase 2 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the keyboard): `profiles.json` next to the config, matched by bundle id, app name or Chrome domain, pushed on each switch and on connect, acked and resent; reloaded when it changes. Channels hold 64 packets (host issue 2)
+- app profiles, firmware side (phase 1 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the board): the `_APP` layer takes a profile pushed over raw HID (`_PROFILE`, `0x0A`: begin, entries, commit, ack): keycodes for any key or encoder direction, dpad led colours, a label for the layer cell, and a colour for the layer fin and WLED. Swapped in once every key is up, synced to the slave. `claude-tools/app-profile-push.swift` pushes test profiles
+- Chrome tab detection: a mapped domain (e.g. `cad.onshape.com` → Fusion) switches like an app, by AppleScript polling (2026-02-14); with app profiles, a profile's `match` names the domain instead of `chromeTabMappings`
 - relay: packets between devices, used for the foot pedals' layer (2025-01 upstream; layer control moved from pedals to keyboard 2025-11-30)
 - 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01)
 - WLED layer segment set to the keyboard's layer colour (2026-12-05)
