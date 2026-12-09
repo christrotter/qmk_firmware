@@ -257,6 +257,16 @@ Design, formats and the phased plan are in `app-profiles.md`; this is how the fi
 - the keymap's custom keycodes are listed in `CUSTOM_KEYCODE_LIST` (`keymap.h`), which numbers them from `SAFE_RANGE`; `app_profile.c` reports each one's name and number when the host asks (`KEYCODE`, `0x06`), so profiles can use them by name
 - the config screen's `APPSENSE on …` line shows the profile's label, or `-` without one
 
+
+## spi flash storage
+
+Design and phases are in `keyboard-files.md`. So far it's only a self-test (`storage.c`, `STORAGE_ENABLE` in the keyboard `rules.mk`, settings in the keyboard `config.h`).
+
+- each half has a W25Q128JV (16 MB) on spi1, shared with the display and the trackball; chip select is `PB0` (U14 on the mainboard schematic). the board's default pull-up keeps it deselected until first use
+- `STORAGE_TEST_DELAY_MS` (5 s) after boot, `storage_task` (from `housekeeping_task_kb`, both halves) reads the jedec id, erases the last 4 KB sector, checks it reads blank, writes a 256-byte pattern that changes every boot, and reads it back. each step is one short spi transaction; while the chip is busy the task only reads its status every `STORAGE_POLL_MS`, so the main loop never waits on it (estimated ~0 scans, for a ~50 ms window once per boot)
+- if the display or trackball has the bus at that moment, the step is retried on the next pass
+- the config screen's `FLASH` line shows `testing`, `ok <erase ms>`, or what went wrong: `id <hex>` (wrong or no chip), `stuck busy`, `erase slow`, `not blank`, `write slow`, `verify bad`
+
 # Old notes below...
 Observe me thrashing to figure this out...getting a from-scratch firmware working is always an adventure.
 

@@ -62,3 +62,11 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - **Why we won't:** typing would depend on a user-space app. The host would have to reimplement home-row mods, oneshots, layers and key repeat. It needs Accessibility permission or a virtual keyboard driver to type. It breaks at login, FileVault and on other machines, and keys are lost in the gap before the fallback kicks in. Mouse buttons and the automouse have to stay on the keyboard anyway. The host would also see every keystroke.
 - **Not tried:** any of it. The design and its problems are in `app-profiles.md`.
 - **Look again if:** never as the whole keymap. Forwarding only a few chosen keys to the host ("host actions") is kept as an extension in `app-profiles.md`.
+
+## Different profile settings per computer
+
+- **Change:** profiles backed up to the keyboard carry per-computer overrides, so the same app can behave differently on each Mac. Proposed 2026-12-09 with the keyboard backup idea (`improvements.md`, Host and WLED); never built.
+- **Why it looked worth doing:** the keyboard moves between Macs, and each might be used differently.
+- **Why we won't:** no real case for it yet (the user, 2026-12-09: YAGNI). It adds a merge layer to the file format, the editor and the sync logic.
+- **Not tried:** any of it.
+- **Look again if:** a real app needs different controls on different Macs.

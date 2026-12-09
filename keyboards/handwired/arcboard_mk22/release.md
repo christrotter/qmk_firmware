@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.2.0 | 2026-12-09 | adds `storage.c` | minor | | | SPI flash self-test on the config page (keyboard files phase 1) |
 | 3.1.0 | 2026-12-09 | adds `_WLED_SLEEP` | minor | | yes | `KC_MACLOCK` sleeps the WLED strip in the sparkle palette |
 | **3.0.0** | 2026-12-08 | removes the per-app layers | **major** | yes | **yes, required** | app profiles phase 3: per-app layers removed |
 | 2.8.0 | 2026-12-08 | adds `app_profile.c` | minor | yes | yes | app profiles phase 1: `_APP` layer pushed over raw HID |
@@ -55,6 +56,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.2.0 (2026-12-09, the commit that adds `storage.c`)
+
+minor: phase 1 of `keyboard-files.md`. Each half tests its own W25Q128 SPI flash about 5 s after boot (id, erase, blank check, write, read back, on the chip's last sector) and the config screen shows the result on a new `FLASH` line. The three trackball CPI lines are gone from the config screen to make room. No synced struct changed, so the halves can be flashed one at a time; flash both to test both chips. Checked on the board 2026-12-09: right `ok 46ms`, left `ok 45ms`.
 
 ### 3.1.0 (2026-12-09, the commit that adds `_WLED_SLEEP`)
 

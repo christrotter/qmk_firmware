@@ -29,6 +29,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 - piezo with a tuned resonator chamber, PAM8302 amp off the DAC
 - DRV2605L + LRA haptics
 - foaming TPU palm rest and feet; no heat-set inserts
+- SPI flash self-test (W25Q128, `storage.c`): each half checks its chip after boot, result on the config screen; phase 1 of [`keyboard-files.md`](keyboard-files.md) (2026-12-09, 3.2.0; both halves pass, erase 45–46 ms)
 
 ### Keymap and input
 
@@ -192,6 +193,8 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 | Idea | Source | Added |
 |---|---|---|
+| config page: the right dpad's arrows become menu navigation keys while it's open | conversation | 2026-12-09 |
+| icons instead of text labels on the display, e.g. a mouse for mouse lock, a spinner for sync | conversation | 2026-12-09 |
 | keep the flashing screen lit through tinyuf2 (tinyuf2 drives B14/B1 high, or pull-ups on them next board rev) | `readme.md`, display | 2026-12-05 |
 | APPSENSE pulse: fill only around the text box | `performance.md` 5b | 2026-11-29 |
 | sparkle panel: spread cells across loop passes to cut stalls while typing | `performance.md` 5c | 2026-11-29 |
@@ -226,6 +229,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 | Idea | Source | Added |
 |---|---|---|
+| EEPROM on the W25Q128 SPI flash (QMK's `WEAR_LEVELING_DRIVER = spi_flash`) instead of the last 128 KB internal sector, whose erase freezes the MCU for ~1–2 s (estimated, datasheet from memory) each time the 2 KB wear-leveling log fills; settings reset once on the switch | conversation | 2026-12-09 |
 | split serial at 1.5 Mbaud (est. +200 scans), with a long soak test | `wont-do.md` | 2026-12-01 |
 | `indicators` sync off | `performance.md` 3c | 2026-11-29 |
 
@@ -237,6 +241,8 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | send the focused app on start/reconnect, not only on the next switch | qmk-hid-host issue 16 | 2026-12-01 |
 | resend WLED layer and mouse state periodically or on host/WLED restart | firmware issue 22 | 2026-12-05 |
 | app profiles: one chameleon `_APP` layer that takes on the focused app's or tab's controls from a host-side file, edited in the menu-bar app, with a bypass for typing, and actions (zoom, pan, back, …) that feel the same in every app while each app supplies how it's done; replaces the per-app layers (all three repos) | [`app-profiles.md`](app-profiles.md) | 2026-12-07 |
+| host files travel with the keyboard: LittleFS on the board's W25Q128 SPI flash, the host backs its files up after each change and pulls them automatically when it's behind, merges per profile when both sides changed and asks when the same profile changed on both, keeps a restorable history; progress on the board as the four fins filling in orange; design in [`keyboard-files.md`](keyboard-files.md) | conversation | 2026-12-09 |
+| licence compliance before selling boards: QMK is GPL-2.0-or-later, so tag each shipped firmware version and link its source; LittleFS (BSD-3-Clause, once added) needs its copyright notice and licence text in the docs or a licences page | conversation | 2026-12-09 |
 
 ### Hardware (next revision)
 

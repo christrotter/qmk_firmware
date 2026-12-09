@@ -1,0 +1,182 @@
+# Keyboard files: host files that travel with the board
+
+**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
+
+The host's files (`profiles.json`, its history, `qmk-hid-host.json`) live on the Mac, so moving the keyboard to another Mac leaves the profiles behind. This puts a filesystem on each half's SPI flash chip. The host backs its files up to the keyboard after each change, and a host on another Mac sees that it's behind and pulls them. The board shows each sync on its four fins as a progress bar.
+
+## Decisions so far (2026-12-09)
+
+- **LittleFS, not a single stored file.** More files are expected later, so prove a real filesystem now.
+- **Back up every host file** except ones the host rebuilds from the firmware (`keyboard-keycodes.json`).
+- **No per-computer settings.** Same files on every Mac. See `wont-do.md`, "Different profile settings per computer".
+- **The host pulls automatically when it's behind**, and snapshots its own files first.
+- **Both sides changed:** merge per profile; ask the user only when the same profile, or a non-profile file, changed on both. No silent "latest wins".
+- **Five versions of history.** The keyboard keeps the previous 5 versions of each file. Before an overwrite, it renames the current copy, so history costs no transfer. The host keeps its own 5 snapshots too, and `profiles-history.json` (the editor's per-profile history) is capped at 5 per profile. Space: about 6× each file's size on a 16 MB chip, e.g. 300 KB for a 50 KB `profiles.json`; RAM: none, since files stream through in chunks.
+- **Input never pauses.** File work runs on its own thread; the transfer is paced for the scan rate and mouse reports, not hurried.
+- **The fins tell the story,** with no display icon. Orange for a sync or a pull, red for a failure.
+- **Internal EEPROM stays usable** as the fallback until the SPI chip has proven itself (see "Settings storage").
+- **Licence compliance** is deferred (`improvements.md`, Host and WLED).
+
+## Hardware
+
+From the mainboard schematic (`~/git/kicad/arcboard-stm32-mk2`, U14), traced 2026-12-09:
+
+| Flash pin | Net | MCU |
+|---|---|---|
+| 1 CS# | `FLASH_CS` | **PB0** (U2 pin 35). The commented-out `B11` in `config.h` is wrong (issue 32) |
+| 2 DO, 5 DI, 6 CLK | `SPI1_MISO`, `SPI1_MOSI`, `SPI1_CLK` | shared with the display and the trackball; not traced pin by pin |
+| 3 IO2 (/WP), 7 IO3 (/HOLD), 8 VCC | `+3V3` | main rail, not switched, so powered from boot; 100 nF (C14) |
+
+- **Chip:** W25Q128JV, 16 MB, 4 KB sectors, 256-byte pages. Fitted on both halves. Both answer with the expected ID, erase, write and read back at 21 MHz; a 4 KB sector erase measured 45–46 ms (3.2.0 self-test, 2026-12-09).
+- **SPI clock:** start at divisor 4 (21 MHz); faster only once proven.
+- **MCU:** the schematic has an STM32F407**VG** (1 MB). The build links as `STM32F407xE` (512 KB), which is plenty.
+- **RAM:** about 80 KB free in main RAM, plus the 64 KB CCM, which is unused (from `arm-none-eabi-size`, 2026-12-09). The CCM can't feed DMA and SPI uses DMA, so **no flash buffers or the file thread's stack in CCM**.
+- **Program flash:** about 135 KB of about 320 KB used. LittleFS adds 10–20 KB (estimated).
+
+## Firmware
+
+### Flash driver
+
+One driver in this folder (`FLASH_DRIVER = custom`, which QMK supports), used by both LittleFS and (later) QMK's wear leveling:
+- It locks the chip for a whole operation (write-enable plus program or erase), not just per SPI transfer. Otherwise two users can interleave, and a write is silently dropped.
+- It releases the SPI bus while the chip is busy, so the display and trackball keep working through an erase.
+- From the file thread, "wait while busy" sleeps the thread. From the main loop (EEPROM writes), it still blocks, as QMK's own driver does.
+
+QMK's SPI layer already takes the bus lock in `spi_start` (`SPI_USE_MUTUAL_EXCLUSION` is `TRUE` by default; checked 2026-12-09).
+
+### LittleFS
+
+- **Source:** a copy of LittleFS pinned to a release, in this folder, so nothing outside it changes. tzarc's `qmk_modules/experimental/filesystem` is the model for the API (`fs_open`, `fs_read`, …), but isn't used as is, because its `rules.mk` also moves QMK's EEPROM into the filesystem.
+- **Partition:** the first part of the chip for files (a few MB is plenty); the rest is reserved, with a fixed block set aside for EEPROM.
+- **Layout:** `/host/` for the host's files, plus a small `/host/.meta` per file (hash, timestamp, the Mac that wrote it, generation).
+
+### File thread
+
+The firmware's first ChibiOS thread, at low priority:
+- It does all LittleFS work, so the main loop never waits on the chip. That's about 0 scans lost during a sync (estimated).
+- The main loop hands it work through a small queue and reads its progress through flags.
+- It calls nothing from QMK except the SPI and flash code.
+- Its stack and the LittleFS buffers go in main RAM, not CCM.
+
+### Raw HID file protocol
+
+A new packet type, the next free one (`0x0C` as of 3.1.0), with the usual 32-byte framing:
+
+| Subtype | Direction | What |
+|---|---|---|
+| `STAT` | host → kb, reply | storage state (ok / no chip / error), free space, and per file: name, size, hash, timestamp, writer, generation |
+| `WRITE_BEGIN` | host → kb | file name, total size, hash; starts the progress bar |
+| `WRITE_DATA` | host → kb | offset + 24 bytes |
+| `WRITE_COMMIT` | host → kb | the keyboard checks the hash, then swaps the new file in; acks ok or failed |
+| `READ` | host → kb, reply | offset → 24 bytes, for a pull |
+| `DELETE` | host → kb | |
+| `VERSIONS` | host → kb, reply | the kept versions of a file, for a restore; reading one is a `READ` on its versioned name |
+
+The host paces packets (the existing 10 ms write gap is fine). App-profile packets go ahead of file packets in the host's send queue.
+
+### Copy to the other half
+
+The half with USB sends each committed file to the other half in RPC chunks, a few per scan, and the other half's file thread writes it. Its own `STAT` generation is sent in the periodic resend, so a half that was unplugged catches up. A sync counts as done once the half with USB has the file. That needs a new RPC, so both halves need flashing.
+
+### Without a working chip
+
+- At boot, each half reads the chip's ID. If that fails, files are off, `STAT` reports "no chip", and the host carries on with its own copies. Nothing is lost.
+- Write errors mid-sync fail the sync (red fins).
+- Now and then, the file thread reads each stored file back and checks its hash. LittleFS also checksums its own records.
+- The config page shows a health line: chip ok or missing, error count, and the last check.
+
+## Settings storage (EEPROM)
+
+Today QMK keeps settings in a 2 KB wear-leveling log in the last 128 KB internal flash sector. When the log fills (roughly every 100–200 settings changes; inferred), that sector is erased. On the single-bank F407 that freezes the whole MCU for about 1–2 s (estimated, datasheet from memory). The freeze hasn't been looked for on the board.
+
+- **A build switch** in the keyboard's `rules.mk`, off by default, moves the settings onto the SPI flash with QMK's own wear leveling (`WEAR_LEVELING_DRIVER = spi_flash`) through the shared flash driver. Flipping it means flashing both halves.
+- **The internal sector stays reserved** in both modes. Switching back finds the settings as they were when you switched.
+- **A major release:** switching resets the settings once (palette, haptics, RGB).
+- **No automatic fallback at boot:** QMK's wear leveling supports one storage per build, so falling back by itself would mean writing our own. Not worth it while flashing to switch is fine.
+- Not tzarc's settings-as-files. It's experimental, and saves would run through LittleFS on the main loop.
+
+## Host
+
+### When syncs happen
+
+- **On connect:** one `STAT` round trip; a transfer only if something differs.
+- **After a change:** the host watches its files and backs up a few seconds after the last change. That covers the editor, closing the dialog, and hand edits.
+- **Nothing in between.** No periodic syncs.
+
+| On connect | Action |
+|---|---|
+| hashes match | nothing |
+| only the keyboard's copy changed since this Mac last synced | pull, with a notification naming the Mac and time it came from |
+| only this Mac's copy changed | back up to the keyboard |
+| both changed, different profiles | merge, then back up |
+| both changed the same profile, or a non-profile file | ask, showing both; the choice is backed up |
+
+- The merge needs the last synced version as its base; the history keeps it.
+- History in the menu-bar app lists this Mac's snapshots and the keyboard's versions, so a version saved on another Mac can be restored here.
+- Before any pull or merge overwrites a local file, the host snapshots it into the history.
+- **History** in the menu-bar app: pick a version to restore. A restore is a normal edit, so it syncs. The history needs a cap on how many versions it keeps.
+- A new profile takes effect from the host's own file straight away. The backup never holds it up.
+
+### Host config
+
+`qmk-hid-host.json` syncs like the rest. Its WLED address (`apiEndpoint`) is the only machine-specific value: harmless while there's one WLED, revisit if another Mac gets its own.
+
+## On the board
+
+### Fins as a progress bar
+
+Both halves (the slave follows over the UI sync). The fins are taken over for the whole sync, modifiers included (accepted 2026-12-09). Fill order is the same as the boot wave.
+
+- **Timing:** the host sends the total size first. The expected time is the larger of `SYNC_MIN_MS` (6 s: four fins × one 1.5 s blink) and size ÷ the last sync's measured speed. Each fin gets a quarter of it.
+- **When a fin fills:** only when both its share of the time has passed and the bytes written (on both halves) reach its quarter. The bar never runs ahead of the data. If the transfer runs slow, the current fin keeps blinking.
+- **The fin being filled:** orange, blinking 750 ms on, 750 ms off.
+- **Filled fins:** solid orange, with a mild pulse.
+- **Done:** all four pulse, then fade back to normal.
+- **Text:** the slave's message area shows `SYNCING` with dots that cycle (`.`, `..`, `...`) while the fins fill. The dots redraw only their own few characters, every 400 ms or so (~0 scans).
+- **Failed:** all four red, 500 ms on, 500 ms off, for 3 s. Then "SYNC FAILED" where the clock is, for 3 s.
+- **While asleep:** the sync still runs, but shows nothing and doesn't wake the board. A failure still counts.
+
+All of these timings are named settings in the keymap `config.h`.
+
+### Slave display: message area
+
+One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS n`, else blank.
+
+
+- The slave's scan count goes. Row C (scans | appsense) becomes one message area on the slave. The master keeps its scan count, and the config page still shows each half's.
+- First message: `SYNCFAILS n`. Blank when there are none. It goes up with each failed sync and clears after 3 good syncs in a row. RAM only, from the master over the UI sync.
+- Later messages could go here too, e.g. the version-mismatch warning (`improvements.md`).
+
+### Config page
+
+- New line: `SYNCFAILS`, the same counter, plus the flash health line (above).
+- The trackball CPI lines (`R BALL`, `L BALL`, `DRAGSCRL`) are removed to make room.
+
+## Performance (estimated, not measured)
+
+- File work on its own thread: ~0 scans during a sync.
+- Profile and file packets: one raw HID packet per 10 ms, handled like profile packets: ~0 scans.
+- EEPROM on the SPI flash (later): removes the rare 1–2 s freeze. A consolidation becomes a ~45 ms stall.
+
+## Phases
+
+1. **Chip test** (firmware only; 3.2.0, passed on both halves 2026-12-09: erase 46 ms right, 45 ms left). Read the ID and do a write/read-back on a scratch sector, and show the result on the config page. Fix the chip-select pin (issue 32). Check by flashing only the half with USB, then move the cable and flash the other half.
+2. **Flash driver, LittleFS and the thread.** Write, read and check a test file, show space used on the config page, and confirm the scan rate doesn't drop during a write (the user reads `SCANS`).
+3. **Raw HID file protocol**, with a test script in `claude-tools/`.
+4. **Host sync**: watch, push, pull, merge, ask, history, and the menu-bar status.
+5. **Copy to the other half** (new RPC; flash both halves).
+6. **The board's UI:** fins, failure notice, slave message area, config page lines.
+7. **Settings on the SPI flash** (major release), only after the chip has held up for a while.
+
+## When the chip has proven itself (before phase 7)
+
+The hardware is expected to be fine, so this is mostly about our code and QMK's handling. All on both halves, with 0 errors on the config page's health line throughout:
+- **Soak:** two weeks of daily use after phase 5, with at least 50 real syncs.
+- **Boots:** at least 100 clean mounts. The health line counts them.
+- **Power loss:** a `claude-tools/` script rewrites a file in a loop, and the cable is pulled mid-write 20 times. Each time, the filesystem mounts and the file is the old or the new version, never a mix.
+- **Sharing the chip:** palette changes (EEPROM writes) while a sync runs, once phase 7's shared driver exists, run on a test build first.
+- **Scan rate:** `SCANS` doesn't drop during writes (read by the user).
+
+## Open questions
+
+None yet.

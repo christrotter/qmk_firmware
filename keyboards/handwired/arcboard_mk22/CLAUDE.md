@@ -17,6 +17,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
   - check Ideas before proposing a feature, and move an idea to the feature set when it's done
 - `release.md`: firmware versions (semver, in `VERSION`) and what counts as major, minor or patch here. A change that alters the firmware bumps `VERSION` with `claude-tools/bump-version.sh` and adds its release entry, in the same change; docs and tooling changes don't.
 - `app-profiles.md`: design and phased plan for app profiles, a single `_APP` layer that takes on each app's or tab's controls from a host-side file, replacing the per-app layers. Read it before touching app layers, raw HID app sensing, or the matching parts of `~/git/qmk-hid-host`.
+- `keyboard-files.md`: design and phased plan for keyboard files: LittleFS on the SPI flash, host files backed up to the board and pulled on another Mac, the fin progress bar, and settings storage. Read it before touching the SPI flash, EEPROM storage or file sync.
 - `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.
 - `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
 - `keymaps/christrotter/haptics.md`: the haptic settings worth tuning; keep it in step with the keymap `config.h`'s haptic block.
@@ -97,7 +98,7 @@ Scan rate matters. Everything in the main loop, and every SPI write, blocks the 
 
 ## Hardware
 
-- Don't guess pins, nets or electrical behaviour. Check the PCB files in `~/git/kicad`: `arcboard-stm32-mk2` is the mainboard (it has a `schematic.pdf`), `arcboard-mk22-ffc` is the loom, plus the encoder boards.
+- Don't guess pins, nets or electrical behaviour. Every PCB design relevant to this board lives in `~/git/kicad`: `arcboard-stm32-mk2` is the mainboard (MCU, SPI flash, power, peripherals; its `schematic.pdf` and `.kicad_sch` are the reference for any pin or net), `arcboard-mk22-ffc` is the loom, plus the encoder boards.
 - Other boards are at `github.com/christrotter` (linked from `readme.md`); clone what you need into `~/git/kicad`. Treat KiCad files as read-only.
 - Net names and pin order can change between the mainboard and the loom, so trace a signal through both.
 - Before assigning a timer, DMA stream or alternate function, check it against the existing ones in `mcuconf.h`, `halconf.h` and `config.h`, and against the STM32F407 reference manual.

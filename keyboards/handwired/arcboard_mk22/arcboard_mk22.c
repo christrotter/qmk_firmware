@@ -5,6 +5,10 @@
 #include <string.h>
 #include "display_backlight.h"
 
+#ifdef STORAGE_ENABLE
+#include "storage.h"
+#endif  // STORAGE_ENABLE
+
 #ifdef SPLIT_KEYBOARD
 #include "transactions.h"
 #endif  // SPLIT_KEYBOARD
@@ -270,6 +274,10 @@ void housekeeping_task_kb(void) {
         kb_config.is_auto_mouse_active = is_auto_mouse_active();
     }
     #endif  // POINTING_DEVICE_AUTO_MOUSE_ENABLE
+
+    #ifdef STORAGE_ENABLE
+    storage_task(); // both halves: each tests its own chip
+    #endif  // STORAGE_ENABLE
 
     #ifdef SPLIT_KEYBOARD
     if (is_keyboard_master()) {

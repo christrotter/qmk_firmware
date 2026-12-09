@@ -16,6 +16,9 @@
 #include "version.h"
 #include "ui.h"
 #include "display_backlight.h"
+#if defined(STORAGE_ENABLE)
+#    include "storage.h"
+#endif
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
 #    include "rgb_ledmaps.h"
 #endif
@@ -210,6 +213,7 @@ static struct {
     uint8_t  layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
     uint16_t app_generation;        // app profile last drawn in the layer cell
     uint16_t config_app_generation; // app profile last drawn on the config screen
+    uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     char     clock[5]; // hh:mm
     uint32_t scans;
 } drawn;
@@ -435,10 +439,10 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-#define CONFIG_LINES 7 // fits the middle at 20px per line
+#define CONFIG_LINES 5 // fits the middle at 20px per line
 #define CONFIG_X 5     // 23 characters wide
 
-static uint16_t config_y, config_scans_y, config_appsense_y;
+static uint16_t config_y, config_flash_y, config_scans_y, config_appsense_y;
 
 static void config_line(const char *text) {
     qp_drawtext_recolor(display, CONFIG_X, config_y, font, text, UI_FG, UI_BG);
@@ -478,23 +482,62 @@ static void draw_config(void) {
     }
     config_line(buf);
 #endif
-    snprintf(buf, sizeof(buf), "R BALL  %u", PMW33XX_CPI);
-    config_line(buf);
-    snprintf(buf, sizeof(buf), "L BALL  %u", LEFT_SCROLL_CPI);
-    config_line(buf);
-    snprintf(buf, sizeof(buf), "DRAGSCRL %u", DRAGSCROLL_CPI);
-    config_line(buf);
     const user_config_t eeprom = {.raw = eeconfig_read_user()};
     snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
     config_line(buf);
+    config_flash_y = config_y;
+    config_y += font->line_height;
     config_scans_y = config_y;
     config_y += font->line_height;
     config_appsense_y = config_y;
 }
 
+// this half's spi flash self-test (storage.c); live, since the test runs a few seconds after boot
+static void config_flash_line(void) {
+#if defined(STORAGE_ENABLE)
+    const storage_test_t result = storage_test_result();
+    if (drawn.config_flash == result) return;
+    drawn.config_flash = result;
+
+    char buf[24];
+    char detail[16];
+    switch (result) {
+        case STORAGE_TEST_PENDING:
+        case STORAGE_TEST_RUNNING:
+            snprintf(detail, sizeof(detail), "testing");
+            break;
+        case STORAGE_TEST_OK:
+            snprintf(detail, sizeof(detail), "ok %ums", storage_erase_ms());
+            break;
+        case STORAGE_TEST_NO_CHIP:
+            snprintf(detail, sizeof(detail), "id %06lX", (unsigned long)storage_jedec_id());
+            break;
+        case STORAGE_TEST_BUSY_TIMEOUT:
+            snprintf(detail, sizeof(detail), "stuck busy");
+            break;
+        case STORAGE_TEST_ERASE_TIMEOUT:
+            snprintf(detail, sizeof(detail), "erase slow");
+            break;
+        case STORAGE_TEST_NOT_BLANK:
+            snprintf(detail, sizeof(detail), "not blank");
+            break;
+        case STORAGE_TEST_PROGRAM_TIMEOUT:
+            snprintf(detail, sizeof(detail), "write slow");
+            break;
+        case STORAGE_TEST_VERIFY_FAIL:
+            snprintf(detail, sizeof(detail), "verify bad");
+            break;
+    }
+    snprintf(buf, sizeof(buf), "FLASH    %-14.14s", detail);
+    qp_drawtext_recolor(display, CONFIG_X, config_flash_y, font, buf, UI_FG, UI_BG);
+#endif
+}
+
 static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
+
+    config_flash_line();
 
     if (drawn.scans != scans) {
         drawn.scans = scans;

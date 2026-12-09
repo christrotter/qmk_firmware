@@ -58,9 +58,18 @@
 
 #define FORCED_SYNC_THROTTLE_MS 500
 
-// #define EXTERNAL_FLASH_SPI_SLAVE_SELECT_PIN	B11
-// #define EXTERNAL_FLASH_SIZE	(16 * 1024 * 1024) // this equals 128megabits
-// #define EXTERNAL_FLASH_SPI_CLOCK_DIVISOR 4
+#ifdef STORAGE_ENABLE
+// spi flash (W25Q128JV, U14) on the shared spi1 bus. FLASH_CS is PB0 on the mainboard schematic (an older comment
+// here said B11). the board's default pull-up on PB0 keeps the chip deselected until storage.c first uses it
+#    define STORAGE_FLASH_CS_PIN B0
+#    define STORAGE_FLASH_SPI_DIVISOR 4      // 84 MHz / 4 = 21 MHz; the chip is rated far higher, raise once proven
+#    define STORAGE_FLASH_JEDEC_ID 0xEF4018  // winbond, W25Q JV, 128 Mbit
+#    define STORAGE_TEST_SECTOR 0xFFF000     // the last 4 KB sector, kept for the boot self-test (one erase per boot)
+#    define STORAGE_TEST_DELAY_MS 5000       // ms after boot before the self-test, clear of the startup sync
+#    define STORAGE_ERASE_TIMEOUT_MS 1000    // ms; sector erase is ~45 ms typical, 400 ms max (datasheet, from memory)
+#    define STORAGE_PROGRAM_TIMEOUT_MS 20    // ms; page program is ~0.4 ms typical, 3 ms max (datasheet, from memory)
+#    define STORAGE_POLL_MS 1                // ms between status reads while the chip is busy
+#endif // STORAGE_ENABLE
 
 
 // config sync settings
