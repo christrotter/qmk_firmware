@@ -200,6 +200,8 @@ case "info":
     check(r, "info")
     let state = Int(r[7]) < stateNames.count ? stateNames[Int(r[7])] : "state \(r[7])"
     print("protocol \(r[6]), \(state); \(get32(r, 8)) boots; \(UInt16(r[12]) << 8 | UInt16(r[13])) of \(UInt16(r[14]) << 8 | UInt16(r[15])) KB used; keeps \(r[16]) versions; names up to \(r[17])")
+    let replica = ["not checked yet", "same files", "copying", "copy failed (tried again soon)"]
+    print("other half: \(Int(r[21]) < replica.count ? replica[Int(r[21])] : "state \(r[21])")")
     if r[7] == 5 {
         let err = Int16(bitPattern: UInt16(r[19]) << 8 | UInt16(r[20]))
         print("failed at \(Int(r[18]) < stepNames.count ? stepNames[Int(r[18])] : "step \(r[18])"), littlefs error \(err)")

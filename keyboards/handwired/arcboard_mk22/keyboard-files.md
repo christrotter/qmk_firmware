@@ -1,6 +1,6 @@
 # Keyboard files: host files that travel with the board
 
-**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 (LittleFS on its own thread, 3.3.0) works on both halves 2026-12-09: mounts, counts boots across a power cycle, writes and checks 8 KB in ~253 ms, no trackball or display trouble. Its scan-rate cost is logged in `performance.md` item 8 (idle drop parked as negligible). Phase 3 (the raw HID file protocol, 3.4.0) works on the board 2026-12-09: put, ls, get (byte-identical) and versions; ~6.5-8 KB/s writing, ~10 KB/s reading, no resends. Power-cut test passed once (cable pulled mid-put of a 100 KB file: the old version stayed, byte-identical, and the half-written one was cleaned up). Phase 4a (the host's sync engine, qmk-hid-host `src/sync/`) passed with the keyboard 2026-12-09: first sync, backup after an edit, pull, merge without conflict, and a conflict answered through `sync-decision.json` (`claude-tools/sync-conflict-test.sh`). Phase 4b (the menu-bar app: status lines, conflict alerts, Backup History window, editor history capped at 5 and reread before each change) passed 2026-12-09. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
+**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 (LittleFS on its own thread, 3.3.0) works on both halves 2026-12-09: mounts, counts boots across a power cycle, writes and checks 8 KB in ~253 ms, no trackball or display trouble. Its scan-rate cost is logged in `performance.md` item 8 (idle drop parked as negligible). Phase 3 (the raw HID file protocol, 3.4.0) works on the board 2026-12-09: put, ls, get (byte-identical) and versions; ~6.5-8 KB/s writing, ~10 KB/s reading, no resends. Power-cut test passed once (cable pulled mid-put of a 100 KB file: the old version stayed, byte-identical, and the half-written one was cleaned up). Phase 4a (the host's sync engine, qmk-hid-host `src/sync/`) passed with the keyboard 2026-12-09: first sync, backup after an edit, pull, merge without conflict, and a conflict answered through `sync-decision.json` (`claude-tools/sync-conflict-test.sh`). Phase 4b (the menu-bar app: status lines, conflict alerts, Backup History window, editor history capped at 5 and reread before each change) passed 2026-12-09. Phase 4c (host write retry) built, unplug check passed. Phase 5 (copying to the other half, 3.5.0) passed on the board 2026-12-09. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
 
 The host's files (`profiles.json`, its history, `qmk-hid-host.json`) live on the Mac, so moving the keyboard to another Mac leaves the profiles behind. This puts a filesystem on each half's SPI flash chip. The host backs its files up to the keyboard after each change, and a host on another Mac sees that it's behind and pulls them. The board shows each sync on its four fins as a progress bar.
 
@@ -74,7 +74,7 @@ Built in 3.4.0 (`storage_fs.c`, `storage_files.c`); `claude-tools/keyboard-files
 
 | Subtype | Request | Reply |
 |---|---|---|
-| `0x01` INFO | | 6 protocol (1), 7 state (off, mounting, testing, ready, stress-testing, failed), 8-11 boots, 12-13 KB used, 14-15 KB total, 16 versions kept (5), 17 longest name (21), 18 failed step, 19-20 LittleFS error |
+| `0x01` INFO | | 6 protocol (1), 7 state (off, mounting, testing, ready, stress-testing, failed), 8-11 boots, 12-13 KB used, 14-15 KB total, 16 versions kept (5), 17 longest name (21), 18 failed step, 19-20 LittleFS error, 21 the other half's copy (3.5.0: not checked, same, copying, failed) |
 | `0x02` LIST | 6 index | 6 index, 7 file count, 10-31 that file's name (empty past the end) |
 | `0x03` META | 9 version (0 current, 1-5 older), name | 6-9 size, 10-13 crc-32, 14-17 mtime (unix s), 18-21 generation, 22-29 writer (8 bytes) |
 | `0x04` BEGIN | 6-9 size, name | starts a write; replaces any unfinished one |
@@ -94,7 +94,15 @@ Built in 3.4.0 (`storage_fs.c`, `storage_files.c`); `claude-tools/keyboard-files
 
 ### Copy to the other half
 
-The half with USB sends each committed file to the other half in RPC chunks, a few per scan, and the other half's file thread writes it. Its own `STAT` generation is sent in the periodic resend, so a half that was unplugged catches up. A sync counts as done once the half with USB has the file. That needs a new RPC, so both halves need flashing.
+Built in 3.5.0 (`storage_replicate.c`, `storage_split.c`).
+
+- **Same protocol, two chips.** The half with USB is a client of both: its own chip through `storage_files_handle`, the other's over a split RPC (`RPC_ID_KB_STORAGE`) carrying the same 32-byte packets. A copy is `READ` from one side and `BEGIN` / `DATA` / `COMMIT` to the other, so it gets the same checks, versions and power-cut safety as a write from the host. A sync counts as done once the half with USB has the file.
+- **The RPC.** Split transactions only start from the main loop, so the file thread leaves a request in an outbox and waits (up to `STORAGE_SPLIT_TIMEOUT_MS`, 1 s). The main loop sends it every `STORAGE_SPLIT_RPC_MS` (10 ms) until the real reply comes back: the other half's handler, on QMK's serial thread, hands the request to its file thread and answers "busy" until it's done, then gives the stored reply. Requests carry a per-boot session (the boot count) in bytes 0-1, and the dedupe compares bytes 0-4, so a new boot's request IDs can't collide with the last boot's.
+- **Direction.** Per file, the newer host mtime wins (a tie goes to the half with USB), not always from the half with USB: if the halves were swapped before a copy finished, the half now plugged in can hold the older file.
+- **When.** 2 s after a host commit or delete (`STORAGE_SPLIT_SETTLE_MS`, once the host has gone quiet), every `STORAGE_SPLIT_CHECK_MS` (60 s; a `LIST` and a `META` per file when nothing differs), and `STORAGE_SPLIT_RETRY_MS` (10 s) after the other half didn't answer. Never while host requests are arriving. Host requests that come in during a copy are answered between packets.
+- **Deletes** are remembered in RAM and done on the other half before comparing, so a deleted file isn't copied back. A reset before that happens forgets them, and the file comes back from the other half.
+- **Cost** (estimated): each RPC blocks the main loop ~0.7 ms, so ~7% of the loop while copying (~-250 scans), for ~3 s per 3 KB file (two RPCs per 22-byte packet, ~1 KB/s). Nothing when idle except the minute check.
+- `INFO` byte 21: the other half's state (0 not checked yet, 1 same files, 2 copying, 3 failed).
 
 ### Without a working chip
 
@@ -187,7 +195,7 @@ One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS
    - **4b, menu-bar app:** a status line in the menu (synced, syncing, pulled from <Mac>, needs a decision, no storage), with no macOS notification; the conflict dialog (per profile: this Mac's or the keyboard's); a History window over this Mac's snapshots.
    - **4c, host issue 33:** retry a failed write before dropping the keyboard, as its own change. Built 2026-12-09 (qmk-hid-host `src/keyboard.rs`, `start_write`: 3 tries, 20 ms apart, each retry logged); unplugging still reconnects (checked 2026-12-09). Issue 33 stays open until a retry is seen working.
    - The editor's history (`profiles-history.json`, Revert to Previous) is capped at 5 per profile instead of 20, so the file stays small: the host writes about one packet per 10 ms, ~1.5 KB/s, so a 2.5 KB `profiles.json` takes ~2 s.
-5. **Copy to the other half** (new RPC; flash both halves).
+5. **Copy to the other half** (new RPC; flash both halves). 3.5.0, passed on the board 2026-12-09.
 6. **The board's UI:** fins, failure notice, slave message area, config page lines.
 7. **Settings on the SPI flash** (major release), only after the chip has held up for a while.
 

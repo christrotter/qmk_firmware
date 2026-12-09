@@ -34,6 +34,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 - raw HID file protocol (`_FILES`, `0x0C`): list, meta, write with checked commit, read, delete, format, 5 older versions per file; `claude-tools/keyboard-files.swift`; phase 3 (2026-12-09, 3.4.0)
 - host sync engine (qmk-hid-host `src/sync/`): profiles, history and config backed up to the keyboard and pulled on another Mac; three-way merge per profile, conflicts handed to the menu-bar app; phase 4a (2026-12-09, checked with the keyboard)
 - menu-bar app: "Keyboard backup" status lines and an icon badge, conflict alerts showing both sides, Keyboard Backup History window with restore; editor history capped at 5 per profile (qmk-hid-host `macos/Sync.swift`); phase 4b (2026-12-09, checked)
+- both halves keep the host's files: the half with USB copies them to or from the other half over a split RPC, newer wins; phase 5 (2026-12-09, 3.5.0, checked on the board)
 
 ### Keymap and input
 

@@ -19,6 +19,7 @@
 #include "storage_flash.h"
 #include "storage_fs.h"
 #include "storage_files.h"
+#include "storage_replicate.h"
 #include "raw_hid.h"
 
 #define FS_READ_SIZE 16  // bytes; nor flash can read and program any size, so keep littlefs's smallest units small
@@ -44,17 +45,19 @@ static volatile uint32_t           boots;
 static volatile int16_t            error;
 static volatile storage_fs_step_t  fail_step;
 static volatile bool               stress_requested;
-static volatile bool               mounted, thread_started;
+static volatile bool               mounted, thread_started, is_master;
+static volatile bool               replicate_due; // a host commit or delete to copy to the other half
 
 // raw hid mailbox. request_pending: set by the main loop, cleared by the thread once reply is filled in, which sets
 // reply_ready for the main loop to send
 static uint8_t            request[PACKET_SIZE];
 static uint8_t            reply[PACKET_SIZE];
 static volatile bool      request_pending, reply_ready;
-// the last reply sent. a request repeated with the same id and subtype (its reply got lost) gets this again instead of
-// running twice, which matters for COMMIT and FORMAT
-static uint8_t last_reply[PACKET_SIZE];
-static bool    have_last_reply;
+// the last reply sent. a request repeated with the same first five bytes (source, type, subtype and id: its reply got
+// lost) gets this again instead of running twice, which matters for COMMIT and FORMAT
+static uint8_t       last_reply[PACKET_SIZE];
+static uint8_t       last_head[5], reply_head[5];
+static volatile bool have_last_reply;
 static binary_semaphore_t wake;
 
 storage_fs_state_t storage_fs_state(void) {
@@ -100,7 +103,7 @@ static void reply_header(uint8_t *out, const uint8_t *in, uint8_t status) {
 
 // main loop: a _FILES packet from the host. answered straight away if there's no thread to ask or it's still busy
 void storage_hid_receive(const uint8_t *data) {
-    if (have_last_reply && data[3] == last_reply[3] && data[4] == last_reply[4]) {
+    if (have_last_reply && memcmp(data, last_head, sizeof(last_head)) == 0) {
         raw_hid_send(last_reply, PACKET_SIZE);
         return;
     }
@@ -122,8 +125,30 @@ void storage_fs_task(void) {
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
     raw_hid_send(reply, PACKET_SIZE);
     memcpy(last_reply, reply, PACKET_SIZE);
+    memcpy(last_head, reply_head, sizeof(last_head));
     have_last_reply = true;
     reply_ready     = false;
+}
+
+// the other half (storage_split.c), on qmk's serial slave thread, mid-transaction: takes the request for the file
+// thread, or answers at once with the last reply (a repeat), "busy" (taken, or still working) or "no storage". the
+// master sends the request again until the real reply comes back
+void storage_fs_remote(const uint8_t *data, uint8_t *out) {
+    chSysLock();
+    if (have_last_reply && memcmp(data, last_head, sizeof(last_head)) == 0) {
+        memcpy(out, last_reply, PACKET_SIZE);
+    } else if (!thread_started) {
+        reply_header(out, data, FILES_NO_STORAGE);
+    } else if (request_pending) {
+        reply_header(out, data, FILES_BUSY);
+    } else {
+        memcpy(request, data, PACKET_SIZE);
+        request_pending = true;
+        reply_header(out, data, FILES_BUSY);
+        chBSemSignalI(&wake);
+        chSchRescheduleS();
+    }
+    chSysUnlock();
 }
 
 static void set_state(storage_fs_state_t s) {
@@ -282,6 +307,7 @@ static void handle_request(void) {
             reply[18]            = fail_step;
             reply[19]            = (uint16_t)error >> 8;
             reply[20]            = (uint16_t)error;
+            reply[21]            = is_master ? storage_replica_state() : STORAGE_REPLICA_UNKNOWN;
             break;
         }
         case FILES_FORMAT: {
@@ -312,17 +338,67 @@ static void handle_request(void) {
         }
         default:
             storage_files_handle(&fs, mounted, request, reply);
+            // the host changed a file here: copy it to the other half once the host has gone quiet
+            if (is_master && reply[5] == FILES_OK && (request[3] == FILES_COMMIT || request[3] == FILES_DELETE)) {
+                replicate_due = true;
+                if (request[3] == FILES_DELETE) {
+                    char name[23] = {0};
+                    memcpy(name, &request[10], 22);
+                    storage_replicate_forget(name);
+                }
+            }
             break;
     }
 }
+
+static systime_t last_request; // when the file thread last answered one, for STORAGE_SPLIT_SETTLE_MS
 
 static void answer_pending(void) {
     if (!request_pending) return;
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
     handle_request();
+    last_request = chVTGetSystemTimeX();
+    if (!is_master) {
+        // the other half's reply goes back over the split link, not usb: storage_fs_remote hands it out from here
+        chSysLock();
+        memcpy(last_reply, reply, PACKET_SIZE);
+        memcpy(last_head, request, sizeof(last_head));
+        have_last_reply = true;
+        request_pending = false;
+        chSysUnlock();
+        return;
+    }
+    memcpy(reply_head, request, sizeof(reply_head));
     __atomic_thread_fence(__ATOMIC_SEQ_CST); // the reply is complete before the main loop can see the flag
     request_pending = false;
     reply_ready     = true;
+}
+
+// storage_replicate.c, between packets: a host request that came in meanwhile doesn't wait for the whole copy
+void storage_fs_yield(void) {
+    answer_pending();
+}
+
+void storage_fs_changed(void) {
+    generation++;
+}
+
+// master: copies to or from the other half after a host change, every STORAGE_SPLIT_CHECK_MS, and sooner after a
+// failure (the other half may still have been booting). never while the host is busy: a copy into this half would end a
+// host write that's still arriving
+static void replicate_when_due(void) {
+    static systime_t last_run;
+    static bool      ran;
+    if (!is_master || !mounted || state == STORAGE_FS_FAILED) return;
+    const uint32_t since_run = TIME_I2MS(chVTTimeElapsedSinceX(last_run));
+    const uint32_t wait      = storage_replica_state() == STORAGE_REPLICA_FAILED ? STORAGE_SPLIT_RETRY_MS : STORAGE_SPLIT_CHECK_MS;
+    const bool     settled   = TIME_I2MS(chVTTimeElapsedSinceX(last_request)) >= STORAGE_SPLIT_SETTLE_MS;
+    if (!settled || !(replicate_due || !ran || since_run >= wait)) return;
+    ran           = true;
+    replicate_due = false;
+    last_run      = chVTGetSystemTimeX();
+    storage_replicate(&fs, (uint16_t)boots); // the boot count tells this boot's requests from the last boot's
+    last_run = chVTGetSystemTimeX();
 }
 
 static bool count_boot(void) {
@@ -406,6 +482,7 @@ static THD_FUNCTION(fs_thread, arg) {
         chBSemWaitTimeout(&wake, TIME_MS2I(STORAGE_FS_IDLE_MS));
         answer_pending();
         if (mounted) storage_files_idle(&fs);
+        replicate_when_due();
         if (!stress_requested || !mounted || state == STORAGE_FS_FAILED) continue;
         stress_requested = false;
         set_state(STORAGE_FS_STRESSING);
@@ -420,6 +497,8 @@ static THD_FUNCTION(fs_thread, arg) {
 
 void storage_fs_start(void) {
     if (thread_started) return;
+    is_master    = is_keyboard_master(); // fixed from boot; read here on the main loop for the thread
+    last_request = chVTGetSystemTimeX();
     chBSemObjectInit(&wake, true);
     // above the main loop (NORMALPRIO), so it runs when it wakes; see the top of this file
     chThdCreateStatic(fs_thread_area, sizeof(fs_thread_area), NORMALPRIO + 1, fs_thread, NULL);

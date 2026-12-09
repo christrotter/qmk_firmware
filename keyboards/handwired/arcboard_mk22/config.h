@@ -84,11 +84,18 @@
 #    define STORAGE_FS_STRESS_MS 10000       // ms of back-to-back test-file rewrites after the config screen opens
 #    define STORAGE_FS_MOUNT_TRIES 3         // mount attempts before a chip with littlefs on it is reported as failed
 #    define STORAGE_FILES_IDLE_TIMEOUT_MS 10000 // ms without a packet before a half-sent write is dropped (or a read closed)
+
+// copying the host's files to the other half (storage_replicate.c, storage_split.c)
+#    define STORAGE_SPLIT_RPC_MS 10          // ms between split rpcs while copying; each blocks the main loop ~0.7 ms
+#    define STORAGE_SPLIT_TIMEOUT_MS 1000    // ms the file thread waits for the other half's reply before giving up
+#    define STORAGE_SPLIT_SETTLE_MS 2000     // ms with no host request before a host change is copied across
+#    define STORAGE_SPLIT_CHECK_MS 60000     // ms between checks that both halves still match
+#    define STORAGE_SPLIT_RETRY_MS 10000     // ms before trying again after the other half didn't answer
 #endif // STORAGE_ENABLE
 
 
 // config sync settings
-#define SPLIT_TRANSACTION_IDS_KB RPC_ID_KB_CONFIG_SYNC
+#define SPLIT_TRANSACTION_IDS_KB RPC_ID_KB_CONFIG_SYNC, RPC_ID_KB_STORAGE
 
 #if defined(POINTING_DEVICE_ENABLE)
     #define PMW33XX_CS_PIN E8

@@ -11,6 +11,7 @@
 #include "storage.h"
 #include "storage_flash.h"
 #include "storage_fs.h"
+#include "storage_split.h"
 
 #define TEST_LEN STORAGE_FLASH_PAGE_SIZE
 
@@ -51,6 +52,9 @@ void storage_task(void) {
     bool            busy;
 
     storage_fs_task(); // replies from the file thread go out from here, the main loop
+#ifdef SPLIT_KEYBOARD
+    if (is_keyboard_master()) storage_split_task(); // and requests for the other half's chip
+#endif
     if (step == STEP_DONE) return;
     const uint16_t now = timer_read();
 

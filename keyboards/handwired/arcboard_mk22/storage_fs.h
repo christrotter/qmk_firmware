@@ -30,6 +30,9 @@ void               storage_fs_start(void);  // from storage.c, once the chip has
 void               storage_fs_stress(void); // rewrite the test file for STORAGE_FS_STRESS_MS, to watch SCANS meanwhile
 void               storage_hid_receive(const uint8_t *data); // main loop: a raw hid _FILES packet (master only)
 void               storage_fs_task(void);   // main loop, every pass: sends the file thread's reply when it's ready
+void               storage_fs_remote(const uint8_t *data, uint8_t *out); // other half, serial thread: a request over the split
+void               storage_fs_yield(void);   // file thread: answers a waiting request in the middle of a long job
+void               storage_fs_changed(void); // file thread: something the config page shows changed
 storage_fs_state_t storage_fs_state(void);
 uint16_t           storage_fs_generation(void); // changes whenever anything below does, so the config page knows to redraw
 uint32_t           storage_fs_boots(void);      // mounts counted in /sys/boots, this one included

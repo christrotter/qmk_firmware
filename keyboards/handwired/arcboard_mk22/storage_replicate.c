@@ -1,0 +1,187 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// both halves keep the host's files, so whichever half is plugged into a mac has them. the half with usb compares its
+// files with the other half's and copies each one that differs, in whichever direction is newer (the host's mtime,
+// which is the same clock on both). newer rather than "from the half with usb": if the halves were swapped before a
+// copy finished, the half now plugged in can hold the older file.
+//
+// both chips speak the file protocol (storage_files.h): this half's through storage_files_handle, the other's over the
+// split rpc (storage_split.c). a copy is READ from one and BEGIN / DATA / COMMIT to the other, so it gets the same
+// checks, versions and power-cut safety as a write from the host.
+//
+// runs on the file thread; host requests that arrive meanwhile are answered between packets (storage_fs_yield)
+
+#include <string.h>
+#include "quantum.h"
+#include "storage_replicate.h"
+#include "storage_files.h"
+#include "storage_split.h"
+#include "storage_fs.h"
+
+#define PACKET 32
+#define NAME_OFFSET 10
+#define NAME_FIELD 22
+#define MAX_FILES 16  // host files compared per run; the host keeps 3
+#define MAX_FORGET 4  // deletions remembered until the other half has them too (ram only)
+
+static storage_replica_t state;
+static uint8_t           next_id;
+static uint16_t          session_id; // bytes 0-1 of every request: tells this boot's requests from an earlier boot's
+static char              forget[MAX_FORGET][NAME_FIELD];
+static lfs_t            *local_fs;
+
+storage_replica_t storage_replica_state(void) {
+    return state;
+}
+
+void storage_replicate_forget(const char *name) {
+    for (uint8_t i = 0; i < MAX_FORGET; i++) {
+        if (!forget[i][0] || strcmp(forget[i], name) == 0) {
+            strncpy(forget[i], name, NAME_FIELD - 1);
+            return;
+        }
+    }
+}
+
+static void start(uint8_t *p, uint8_t subtype, const char *name) {
+    memset(p, 0, PACKET);
+    p[0] = session_id >> 8;
+    p[1] = session_id & 0xFF;
+    p[3] = subtype;
+    p[4] = ++next_id;
+    if (name) memcpy(&p[NAME_OFFSET], name, strnlen(name, NAME_FIELD)); // NUL-padded by the memset; 21 characters at most
+}
+
+// one request to this half's chip, or the other's. false if the other half didn't answer
+static bool ask(bool remote, const uint8_t *req, uint8_t *reply) {
+    storage_fs_yield();
+    if (remote) return storage_split_request(req, reply);
+    memset(reply, 0, PACKET);
+    storage_files_handle(local_fs, true, req, reply);
+    return true;
+}
+
+static uint32_t get32(const uint8_t *p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+typedef struct {
+    bool     exists;
+    uint32_t size, crc, mtime;
+    uint8_t  writer[8];
+} meta_t;
+
+static bool meta(bool remote, const char *name, meta_t *m) {
+    uint8_t req[PACKET], reply[PACKET];
+    start(req, FILES_META, name);
+    if (!ask(remote, req, reply)) return false;
+    memset(m, 0, sizeof(*m));
+    if (reply[5] == FILES_NOT_FOUND) return true;
+    if (reply[5] != FILES_OK) return false;
+    m->exists = true;
+    m->size   = get32(&reply[6]);
+    m->crc    = get32(&reply[10]);
+    m->mtime  = get32(&reply[14]);
+    memcpy(m->writer, &reply[22], sizeof(m->writer));
+    return true;
+}
+
+// adds one side's file names to names[], skipping ones already there. false if that side didn't answer
+static bool list(bool remote, char names[][NAME_FIELD], uint8_t *count) {
+    uint8_t req[PACKET], reply[PACKET];
+    for (uint8_t index = 0;; index++) {
+        start(req, FILES_LIST, NULL);
+        req[6] = index;
+        if (!ask(remote, req, reply) || reply[5] != FILES_OK) return false;
+        if (index >= reply[7] || !reply[NAME_OFFSET]) return true;
+        char name[NAME_FIELD] = {0};
+        memcpy(name, &reply[NAME_OFFSET], NAME_FIELD - 1);
+        bool known = false;
+        for (uint8_t i = 0; i < *count; i++) known |= strcmp(names[i], name) == 0;
+        if (!known && *count < MAX_FILES) strcpy(names[(*count)++], name);
+    }
+}
+
+// copies one file to the other side, keeping its checksum, mtime and writer
+static bool copy(bool to_remote, const char *name, const meta_t *m) {
+    uint8_t req[PACKET], reply[PACKET], data[PACKET];
+    start(req, FILES_BEGIN, name);
+    req[6] = m->size >> 24;
+    req[7] = m->size >> 16;
+    req[8] = m->size >> 8;
+    req[9] = m->size;
+    if (!ask(to_remote, req, reply) || reply[5] != FILES_OK) return false;
+
+    uint32_t offset = 0;
+    while (true) {
+        start(req, FILES_READ, name);
+        req[6] = offset >> 16;
+        req[7] = offset >> 8;
+        req[8] = offset;
+        if (!ask(!to_remote, req, data) || data[5] != FILES_OK) return false;
+        const uint8_t len = data[9];
+        if (len == 0) break;
+        start(req, FILES_DATA, NULL);
+        req[6] = offset >> 16;
+        req[7] = offset >> 8;
+        req[8] = offset;
+        req[9] = len;
+        memcpy(&req[NAME_OFFSET], &data[NAME_OFFSET], len);
+        if (!ask(to_remote, req, reply) || reply[5] != FILES_OK) return false;
+        offset += len;
+    }
+
+    start(req, FILES_COMMIT, NULL);
+    for (uint8_t i = 0; i < 4; i++) {
+        req[6 + i]  = m->size >> (24 - 8 * i);
+        req[10 + i] = m->crc >> (24 - 8 * i);
+        req[14 + i] = m->mtime >> (24 - 8 * i);
+    }
+    memcpy(&req[18], m->writer, sizeof(m->writer));
+    return ask(to_remote, req, reply) && reply[5] == FILES_OK;
+}
+
+void storage_replicate(lfs_t *fs, uint16_t session) {
+    local_fs   = fs;
+    session_id = session;
+    uint8_t req[PACKET], reply[PACKET];
+
+    // deletions first, so a file deleted here isn't copied back from there
+    for (uint8_t i = 0; i < MAX_FORGET; i++) {
+        if (!forget[i][0]) continue;
+        start(req, FILES_DELETE, forget[i]);
+        if (!ask(true, req, reply)) {
+            state = STORAGE_REPLICA_FAILED;
+            return;
+        }
+        forget[i][0] = 0; // done, or it wasn't there
+    }
+
+    static char names[MAX_FILES][NAME_FIELD];
+    uint8_t     count = 0;
+    if (!list(false, names, &count) || !list(true, names, &count)) {
+        state = STORAGE_REPLICA_FAILED;
+        return;
+    }
+    bool copied = false;
+    for (uint8_t i = 0; i < count; i++) {
+        meta_t here, there;
+        if (!meta(false, names[i], &here) || !meta(true, names[i], &there)) {
+            state = STORAGE_REPLICA_FAILED;
+            return;
+        }
+        if (here.exists && there.exists && here.crc == there.crc) continue;
+        // the newer mtime wins; a tie goes to this half
+        const bool to_remote = here.exists && (!there.exists || here.mtime >= there.mtime);
+        state                = STORAGE_REPLICA_COPYING;
+        storage_fs_changed();
+        if (!copy(to_remote, names[i], to_remote ? &here : &there)) {
+            state = STORAGE_REPLICA_FAILED;
+            return;
+        }
+        copied = true;
+    }
+    state = STORAGE_REPLICA_SAME;
+    if (copied) storage_fs_changed();
+}

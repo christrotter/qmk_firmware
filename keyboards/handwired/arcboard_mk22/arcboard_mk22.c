@@ -7,6 +7,7 @@
 
 #ifdef STORAGE_ENABLE
 #include "storage.h"
+#include "storage_split.h"
 #endif  // STORAGE_ENABLE
 
 #ifdef SPLIT_KEYBOARD
@@ -263,6 +264,9 @@ void keyboard_post_init_kb(void) {
 
     #ifdef SPLIT_KEYBOARD
     transaction_register_rpc(RPC_ID_KB_CONFIG_SYNC, kb_config_sync_handler);
+    #ifdef STORAGE_ENABLE
+    storage_split_init();
+    #endif  // STORAGE_ENABLE
     #endif  // SPLIT_KEYBOARD
 
     keyboard_post_init_user();

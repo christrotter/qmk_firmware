@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.5.0 | 2026-12-09 | adds `storage_replicate.c` | minor | yes | | both halves keep the host's files (keyboard files phase 5) |
 | 3.4.0 | 2026-12-09 | adds `storage_files.c` | minor | | | raw HID file protocol for the host's files (keyboard files phase 3) |
 | 3.3.0 | 2026-12-09 | adds `storage_fs.c` | minor | | | LittleFS on the SPI flash, on its own thread (keyboard files phase 2) |
 | 3.2.0 | 2026-12-09 | adds `storage.c` | minor | | | SPI flash self-test on the config page (keyboard files phase 1) |
@@ -58,6 +59,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.5.0 (2026-12-09, the commit that adds `storage_replicate.c`)
+
+minor: phase 5 of `keyboard-files.md`. The half with USB copies the host's files to the other half's chip, over a new split RPC (`RPC_ID_KB_STORAGE`) carrying the same file protocol, so whichever half is plugged in has them. Each file goes in whichever direction has the newer host mtime. It runs 2 s after a host commit or delete, once a minute, and 10 s after a failed try; each RPC is 10 ms apart while copying. `INFO` byte 21 reports the other half (same files, copying, failed). Both halves: a new RPC ID, so flash both. Checked on the board 2026-12-09: files copied across, matched on both halves, and an edit made with either half plugged in reached the other.
 
 ### 3.4.0 (2026-12-09, the commit that adds `storage_files.c`)
 
