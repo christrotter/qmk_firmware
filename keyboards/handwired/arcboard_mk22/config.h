@@ -69,6 +69,9 @@
 #    define STORAGE_ERASE_TIMEOUT_MS 1000    // ms; sector erase is ~45 ms typical, 400 ms max (datasheet, from memory)
 #    define STORAGE_PROGRAM_TIMEOUT_MS 20    // ms; page program is ~0.4 ms typical, 3 ms max (datasheet, from memory)
 #    define STORAGE_POLL_MS 1                // ms between status reads while the chip is busy
+#    define STORAGE_ERASE_BLOCK_TIMEOUT_MS 3000 // ms; a 64 KB block erase (settings) is ~150 ms typical, 2 s max (datasheet, from memory)
+#    define STORAGE_BUSY_TIMEOUT_MS (STORAGE_ERASE_TIMEOUT_MS + STORAGE_ERASE_BLOCK_TIMEOUT_MS) // the file thread's wait after
+                                                 // its own program or erase: the chip may then do the other user's
 
 // littlefs (storage_fs.c): the first 4 MB of the chip. the rest is free for later (settings storage, keyboard-files.md);
 // the self-test's sector is the chip's last
@@ -96,6 +99,14 @@
 // a host sync's progress (SYNC_BEGIN .. SYNC_END), for the keymap's fins and messages
 #    define STORAGE_SYNC_TIMEOUT_MS 10000    // ms without a host request before an unfinished sync counts as failed
 #    define STORAGE_SYNC_COPY_WAIT_MS 30000  // ms a finished sync waits for its copy to the other half before it's done anyway
+
+// STORAGE_EEPROM (rules.mk): qmk's settings on this chip instead of the mcu's last flash sector (storage_eeprom.c)
+#    ifdef STORAGE_EEPROM
+#        define STORAGE_EEPROM_ADDR 0x400000       // the 64 KB block just after littlefs's 4 MB
+#        define WEAR_LEVELING_BACKING_SIZE 65536   // bytes of log: one block erase every few hundred settings writes
+#        define WEAR_LEVELING_LOGICAL_SIZE 1024    // bytes of settings, as the internal store has, so the same ones fit
+#        define BACKING_STORE_WRITE_SIZE 8         // bytes per log write, as qmk's spi flash driver uses
+#    endif // STORAGE_EEPROM
 #endif // STORAGE_ENABLE
 
 

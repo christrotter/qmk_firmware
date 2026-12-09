@@ -25,6 +25,18 @@ ifeq ($(strip $(STORAGE_ENABLE)), yes)
     SPI_DRIVER_REQUIRED = yes
 endif
 
+# settings (qmk's eeprom) on the spi flash instead of the mcu's last flash sector, whose erase freezes the mcu for ~1-2 s
+# (keyboard-files.md, phase 7). off until the chip has proven itself. switching resets the settings once; each store keeps
+# its own copy, so switching back finds the internal one as it was. flash both halves
+STORAGE_EEPROM ?= no
+ifeq ($(strip $(STORAGE_EEPROM)), yes)
+    ifneq ($(strip $(STORAGE_ENABLE)), yes)
+        $(error STORAGE_EEPROM needs STORAGE_ENABLE)
+    endif
+    # in a file of its own: qmk's tools read EEPROM_DRIVER and friends from rules.mk's text, whatever the ifeq says
+    include $(KEYBOARD_PATH_1)/storage_eeprom.mk
+endif
+
 OPT = 2
 
 # firmware version (semver), shown on the startup, flashing and config screens. bump it with

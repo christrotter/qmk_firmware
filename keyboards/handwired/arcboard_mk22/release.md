@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.7.0 | 2026-12-09 | adds `storage_eeprom.c` | minor | | | settings on the SPI flash, behind `STORAGE_EEPROM` (off) (keyboard files phase 7) |
 | 3.6.2 | 2026-12-09 | copy wait 5 s, bar capped | patch | | | copy to the other half no longer times out on a commit; the bar can't hang (issue 34) |
 | 3.6.1 | 2026-12-09 | `INFO` reports copy failures | patch | | | why a copy to the other half failed, for issue 34 |
 | 3.6.0 | 2026-12-09 | adds `sync_ui.c` | minor | yes | yes | a host sync on the fins and the slave's message area (keyboard files phase 6) |
@@ -62,6 +63,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.7.0 (2026-12-09, the commit that adds `storage_eeprom.c`)
+
+minor: phase 7 of `keyboard-files.md`, built but **off**. `STORAGE_EEPROM = yes` (keyboard `rules.mk`, which includes `storage_eeprom.mk`) moves QMK's settings from the MCU's last flash sector to a 64 KB block of the SPI flash just after LittleFS, through a custom wear-leveling backing store (`storage_eeprom.c`). Turning it on resets the settings once, and is a major change. With it off, what changes is that every chip command in `storage_flash.c` now takes a lock and only goes ahead on an idle chip, so two users (the file thread and the main loop's settings) can share it; the file thread waits for the chip to go idle before retrying. No synced struct changed.
 
 ### 3.6.2 (2026-12-09, the commit that caps the sync bar)
 

@@ -464,7 +464,12 @@ static void draw_config(void) {
     char           buf[24];
 
     draw_static_frame();
+#if defined(STORAGE_EEPROM)
+    // settings on the spi flash (keyboard rules.mk STORAGE_EEPROM), not the mcu's internal sector
+    text_centred(0, 0, LCD_WIDTH, ROW_A_H, is_keyboard_left() ? "SPI EEPROM LEFT" : "SPI EEPROM RIGHT", 0, UI_FG, UI_BG);
+#else
     text_centred(0, 0, LCD_WIDTH, ROW_A_H, is_keyboard_left() ? "EEPROM LEFT" : "EEPROM RIGHT", 0, UI_FG, UI_BG);
+#endif
     draw_version(ROW_C_Y, ROW_C_H);
     memset(&drawn, 0xFF, sizeof(drawn)); // so the live lines get drawn next
 

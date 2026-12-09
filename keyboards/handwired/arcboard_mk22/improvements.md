@@ -36,6 +36,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 - menu-bar app: "Keyboard backup" status lines and an icon badge, conflict alerts showing both sides, Keyboard Backup History window with restore; editor history capped at 5 per profile (qmk-hid-host `macos/Sync.swift`); phase 4b (2026-12-09, checked)
 - both halves keep the host's files: the half with USB copies them to or from the other half over a split RPC, newer wins; phase 5 (2026-12-09, 3.5.0, checked on the board)
 - a host sync on the board: the fins as one orange progress bar for the whole sync (host `SYNC_BEGIN`/`SYNC_END`), red flash on failure, the slave's row C a message area (`SYNCING...`, `SYNC FAILED`, `SYNCFAILS n`) instead of its scan count, `SYNCFAILS` on the config screen; phase 6 (2026-12-09, 3.6.0-3.6.2, both repos, checked on the board)
+- settings on the SPI flash, behind `STORAGE_EEPROM` (off by default): a custom wear-leveling backing store, and a chip lock so the settings and the file thread can share it; phase 7 (2026-12-09, 3.7.0)
 
 ### Keymap and input
 
@@ -235,7 +236,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 | Idea | Source | Added |
 |---|---|---|
-| EEPROM on the W25Q128 SPI flash (QMK's `WEAR_LEVELING_DRIVER = spi_flash`) instead of the last 128 KB internal sector, whose erase freezes the MCU for ~1–2 s (estimated, datasheet from memory) each time the 2 KB wear-leveling log fills; settings reset once on the switch | conversation | 2026-12-09 |
+| turn on `STORAGE_EEPROM` for good (settings on the SPI flash; built in 3.7.0, off) once the chip has proven itself (`keyboard-files.md`); a major release, settings reset once | `keyboard-files.md` phase 7 | 2026-12-09 |
 | split serial at 1.5 Mbaud (est. +200 scans), with a long soak test | `wont-do.md` | 2026-12-01 |
 | file thread: find the ~100 idle scan drop after 3.3.0 (parked as negligible), and a longer page gap to soften the dip while writing | `performance.md` 8 | 2026-12-09 |
 | `indicators` sync off | `performance.md` 3c | 2026-11-29 |

@@ -183,11 +183,12 @@ static bool wait_ready(uint16_t timeout_ms) {
     }
 }
 
-// a command only fails if spi_start does, which with the bus lock shouldn't happen; give up after a few tries
+// a command fails when the chip is still busy (with STORAGE_EEPROM, maybe a settings erase on the main loop, up to
+// STORAGE_ERASE_BLOCK_TIMEOUT_MS) or spi_start does: wait for it to go idle and try again, a few times
 #define RETRY(cmd)                                                    \
     for (uint8_t tries = 0; !(cmd); tries++) {                        \
         if (tries >= STORAGE_FS_RETRIES) return LFS_ERR_IO;           \
-        chThdSleepMilliseconds(STORAGE_POLL_MS);                      \
+        wait_ready(STORAGE_ERASE_BLOCK_TIMEOUT_MS);                   \
     }
 
 static int bd_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, void *buffer, lfs_size_t size) {
@@ -211,7 +212,8 @@ static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
         const uint16_t to_page  = STORAGE_FLASH_PAGE_SIZE - (addr % STORAGE_FLASH_PAGE_SIZE);
         const uint16_t len      = size < to_page ? size : to_page;
         RETRY(storage_flash_program(addr, in, len));
-        if (!wait_ready(STORAGE_PROGRAM_TIMEOUT_MS)) return LFS_ERR_IO;
+        // the chip may stay busy past this program with a settings erase from the main loop, so allow for that
+        if (!wait_ready(STORAGE_BUSY_TIMEOUT_MS)) return LFS_ERR_IO;
         if (STORAGE_FS_PAGE_GAP_MS) chThdSleepMilliseconds(STORAGE_FS_PAGE_GAP_MS);
         in += len;
         off += len;
@@ -222,7 +224,7 @@ static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
 
 static int bd_erase(const struct lfs_config *c, lfs_block_t block) {
     RETRY(storage_flash_erase_sector(block_addr(block, 0)));
-    return wait_ready(STORAGE_ERASE_TIMEOUT_MS) ? LFS_ERR_OK : LFS_ERR_IO;
+    return wait_ready(STORAGE_BUSY_TIMEOUT_MS) ? LFS_ERR_OK : LFS_ERR_IO;
 }
 
 static int bd_sync(const struct lfs_config *c) {
