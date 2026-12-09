@@ -32,6 +32,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 - SPI flash self-test (W25Q128, `storage.c`): each half checks its chip after boot, result on the config screen; phase 1 of [`keyboard-files.md`](keyboard-files.md) (2026-12-09, 3.2.0; both halves pass, erase 45–46 ms)
 - LittleFS on the SPI flash, on its own thread: mounts, counts boots, writes and checks a test file, `FILES` line on the config screen; phase 2 (2026-12-09, 3.3.0)
 - raw HID file protocol (`_FILES`, `0x0C`): list, meta, write with checked commit, read, delete, format, 5 older versions per file; `claude-tools/keyboard-files.swift`; phase 3 (2026-12-09, 3.4.0)
+- host sync engine (qmk-hid-host `src/sync/`): profiles, history and config backed up to the keyboard and pulled on another Mac; three-way merge per profile, conflicts handed to the menu-bar app; phase 4a (2026-12-09, checked with the keyboard)
 
 ### Keymap and input
 
@@ -245,6 +246,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | resend WLED layer and mouse state periodically or on host/WLED restart | firmware issue 22 | 2026-12-05 |
 | app profiles: one chameleon `_APP` layer that takes on the focused app's or tab's controls from a host-side file, edited in the menu-bar app, with a bypass for typing, and actions (zoom, pan, back, …) that feel the same in every app while each app supplies how it's done; replaces the per-app layers (all three repos) | [`app-profiles.md`](app-profiles.md) | 2026-12-07 |
 | host files travel with the keyboard: LittleFS on the board's W25Q128 SPI flash, the host backs its files up after each change and pulls them automatically when it's behind, merges per profile when both sides changed and asks when the same profile changed on both, keeps a restorable history; progress on the board as the four fins filling in orange; design in [`keyboard-files.md`](keyboard-files.md) | conversation | 2026-12-09 |
+| History window: restore one of the keyboard's own 5 kept versions, not only this Mac's snapshots (qmk-hid-host) | `keyboard-files.md` phase 4 | 2026-12-09 |
 | licence compliance before selling boards: QMK is GPL-2.0-or-later, so tag each shipped firmware version and link its source; LittleFS (BSD-3-Clause, in `littlefs/` since 3.3.0) needs its copyright notice and licence text in the docs or a licences page | conversation | 2026-12-09 |
 
 ### Hardware (next revision)
