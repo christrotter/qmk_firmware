@@ -15,11 +15,13 @@ HAPTIC_DRIVER = drv2605l
 
 # FLASH_DRIVER = spi
 
-# spi flash storage (W25Q128JV): for now a boot self-test shown on the config page; keyboard-files.md
+# spi flash storage (W25Q128JV): a boot self-test, then littlefs on its own thread; keyboard-files.md
 STORAGE_ENABLE ?= yes
 ifeq ($(strip $(STORAGE_ENABLE)), yes)
-    SRC += storage.c
+    SRC += storage.c storage_flash.c storage_fs.c littlefs/lfs.c littlefs/lfs_util.c
     OPT_DEFS += -DSTORAGE_ENABLE
+    # littlefs: no heap (every buffer is static, see storage_fs.c), and no logging or asserts (there's no console)
+    OPT_DEFS += -DLFS_NO_MALLOC -DLFS_NO_ASSERT -DLFS_NO_DEBUG -DLFS_NO_WARN -DLFS_NO_ERROR
     SPI_DRIVER_REQUIRED = yes
 endif
 

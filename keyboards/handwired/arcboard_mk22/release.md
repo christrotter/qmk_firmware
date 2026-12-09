@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.3.0 | 2026-12-09 | adds `storage_fs.c` | minor | | | LittleFS on the SPI flash, on its own thread (keyboard files phase 2) |
 | 3.2.0 | 2026-12-09 | adds `storage.c` | minor | | | SPI flash self-test on the config page (keyboard files phase 1) |
 | 3.1.0 | 2026-12-09 | adds `_WLED_SLEEP` | minor | | yes | `KC_MACLOCK` sleeps the WLED strip in the sparkle palette |
 | **3.0.0** | 2026-12-08 | removes the per-app layers | **major** | yes | **yes, required** | app profiles phase 3: per-app layers removed |
@@ -56,6 +57,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.3.0 (2026-12-09, the commit that adds `storage_fs.c`)
+
+minor: phase 2 of `keyboard-files.md`. Once the chip passes its self-test, a ChibiOS thread mounts LittleFS (v2.11.3, copied into `littlefs/`) on the first 4 MB of the chip, formatting it the first time, counts the boot in `/sys/boots`, and writes and checks an 8 KB test file. Opening the config screen rewrites the test file back to back for 10 s, so `SCANS` shows the scan rate while it writes. The config screen's new `FILES` line shows boots, space used and the last write time, or where it failed. No synced struct changed: halves can be flashed one at a time. Checked on the board 2026-12-09: both halves mount, count boots across a replug and write 8 KB in ~253 ms; `SCANS` ~300-400 lower while writing and ~100 lower idle (`performance.md` item 8, parked).
 
 ### 3.2.0 (2026-12-09, the commit that adds `storage.c`)
 

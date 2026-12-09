@@ -18,6 +18,7 @@
 #include "display_backlight.h"
 #if defined(STORAGE_ENABLE)
 #    include "storage.h"
+#    include "storage_fs.h"
 #endif
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
 #    include "rgb_ledmaps.h"
@@ -214,6 +215,7 @@ static struct {
     uint16_t app_generation;        // app profile last drawn in the layer cell
     uint16_t config_app_generation; // app profile last drawn on the config screen
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
+    uint16_t config_files;          // storage_fs_generation() last drawn on the config screen
     char     clock[5]; // hh:mm
     uint32_t scans;
 } drawn;
@@ -439,10 +441,10 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-#define CONFIG_LINES 5 // fits the middle at 20px per line
+#define CONFIG_LINES 6 // fits the middle at 20px per line
 #define CONFIG_X 5     // 23 characters wide
 
-static uint16_t config_y, config_flash_y, config_scans_y, config_appsense_y;
+static uint16_t config_y, config_flash_y, config_files_y, config_scans_y, config_appsense_y;
 
 static void config_line(const char *text) {
     qp_drawtext_recolor(display, CONFIG_X, config_y, font, text, UI_FG, UI_BG);
@@ -487,6 +489,12 @@ static void draw_config(void) {
     config_line(buf);
     config_flash_y = config_y;
     config_y += font->line_height;
+    config_files_y = config_y;
+    config_y += font->line_height;
+#if defined(STORAGE_ENABLE)
+    // rewrite the test file for a while, so SCANS below shows the scan rate while the file thread is writing
+    storage_fs_stress();
+#endif
     config_scans_y = config_y;
     config_y += font->line_height;
     config_appsense_y = config_y;
@@ -533,11 +541,51 @@ static void config_flash_line(void) {
 #endif
 }
 
+// this half's file system (storage_fs.c): boots counted, space used and the last test-file write time, or what it's
+// doing, or where it failed
+static void config_files_line(void) {
+#if defined(STORAGE_ENABLE)
+    // generation 0 can't be a real one once anything happened, and the 0xFF fill on entering never matches either
+    const uint16_t generation = storage_fs_generation();
+    if (drawn.config_files == generation) return;
+    drawn.config_files = generation;
+
+    static const char *const steps[] = {"", "mount", "boots", "write", "read", "check"};
+    char                     buf[24];
+    char                     detail[32]; // cut to 14 characters when drawn
+    switch (storage_fs_state()) {
+        case STORAGE_FS_OFF:
+            snprintf(detail, sizeof(detail), "-");
+            break;
+        case STORAGE_FS_MOUNTING:
+            snprintf(detail, sizeof(detail), "mounting");
+            break;
+        case STORAGE_FS_TESTING:
+            snprintf(detail, sizeof(detail), "testing");
+            break;
+        case STORAGE_FS_READY:
+            snprintf(detail, sizeof(detail), "%lub %uK %ums", (unsigned long)storage_fs_boots(), storage_fs_used_kb(), storage_fs_write_ms());
+            break;
+        case STORAGE_FS_STRESSING:
+            snprintf(detail, sizeof(detail), "writing %u", storage_fs_rewrites());
+            break;
+        case STORAGE_FS_FAILED: {
+            const storage_fs_step_t step = storage_fs_fail_step();
+            snprintf(detail, sizeof(detail), "%s %d", step < sizeof(steps) / sizeof(steps[0]) ? steps[step] : "?", storage_fs_error());
+            break;
+        }
+    }
+    snprintf(buf, sizeof(buf), "FILES    %-14.14s", detail);
+    qp_drawtext_recolor(display, CONFIG_X, config_files_y, font, buf, UI_FG, UI_BG);
+#endif
+}
+
 static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
 
     config_flash_line();
+    config_files_line();
 
     if (drawn.scans != scans) {
         drawn.scans = scans;

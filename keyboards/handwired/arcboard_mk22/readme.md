@@ -260,12 +260,16 @@ Design, formats and the phased plan are in `app-profiles.md`; this is how the fi
 
 ## spi flash storage
 
-Design and phases are in `keyboard-files.md`. So far it's only a self-test (`storage.c`, `STORAGE_ENABLE` in the keyboard `rules.mk`, settings in the keyboard `config.h`).
+Design and phases are in `keyboard-files.md`. So far: a boot self-test (`storage.c`), then LittleFS on its own thread (`storage_fs.c`), both over the chip commands in `storage_flash.c`. `STORAGE_ENABLE` in the keyboard `rules.mk`; settings in the keyboard `config.h`.
 
 - each half has a W25Q128JV (16 MB) on spi1, shared with the display and the trackball; chip select is `PB0` (U14 on the mainboard schematic). the board's default pull-up keeps it deselected until first use
 - `STORAGE_TEST_DELAY_MS` (5 s) after boot, `storage_task` (from `housekeeping_task_kb`, both halves) reads the jedec id, erases the last 4 KB sector, checks it reads blank, writes a 256-byte pattern that changes every boot, and reads it back. each step is one short spi transaction; while the chip is busy the task only reads its status every `STORAGE_POLL_MS`, so the main loop never waits on it (estimated ~0 scans, for a ~50 ms window once per boot)
 - if the display or trackball has the bus at that moment, the step is retried on the next pass
 - the config screen's `FLASH` line shows `testing`, `ok <erase ms>`, or what went wrong: `id <hex>` (wrong or no chip), `stuck busy`, `erase slow`, `not blank`, `write slow`, `verify bad`
+- once the self-test passes, `storage_fs_start` starts a ChibiOS thread for LittleFS (`littlefs/`, an unmodified v2.11.3; see its `README.md`). ChibiOS doesn't time-slice equal priorities here and QMK's main loop never sleeps, so the thread runs one priority above the main loop and sleeps almost all the time: 1 ms at a time while the chip is busy, `STORAGE_FS_PAGE_GAP_MS` after each 256-byte page it writes. the main loop only loses those short wake-ups (estimated ~0 scans; checked with `SCANS` on the config screen)
+- the thread calls nothing from QMK except the spi driver, and the main loop only reads its volatile status. every buffer it hands to spi is static in main ram, not ccm, because spi uses dma
+- LittleFS gets the first `STORAGE_FS_BLOCKS` (1024) 4 KB sectors, 4 MB. a chip that won't mount is formatted (first boot). each mount counts itself in `/sys/boots`, then writes and reads back an 8 KB `/sys/test`
+- the config screen's `FILES` line: `<boots>b <used>K <write ms>`, `mounting`, `testing`, `writing <n>` (opening the screen rewrites the test file back to back for `STORAGE_FS_STRESS_MS`, 10 s, so the `SCANS` line shows the rate while it writes), or the failed step and LittleFS error (`mount -84`)
 
 # Old notes below...
 Observe me thrashing to figure this out...getting a from-scratch firmware working is always an adventure.

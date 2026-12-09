@@ -69,6 +69,19 @@
 #    define STORAGE_ERASE_TIMEOUT_MS 1000    // ms; sector erase is ~45 ms typical, 400 ms max (datasheet, from memory)
 #    define STORAGE_PROGRAM_TIMEOUT_MS 20    // ms; page program is ~0.4 ms typical, 3 ms max (datasheet, from memory)
 #    define STORAGE_POLL_MS 1                // ms between status reads while the chip is busy
+
+// littlefs (storage_fs.c): the first 4 MB of the chip. the rest is free for later (settings storage, keyboard-files.md);
+// the self-test's sector is the chip's last
+#    define STORAGE_FS_START 0
+#    define STORAGE_FS_BLOCKS 1024           // 4 KB sectors, so 4 MB
+#    define STORAGE_FS_CACHE_SIZE 256        // bytes per littlefs cache (read, program, open file): one flash page
+#    define STORAGE_FS_LOOKAHEAD_SIZE 32     // bytes of free-block bitmap; 32 tracks 256 blocks per scan
+#    define STORAGE_FS_STACK_SIZE 4096       // bytes, the file thread's stack (main ram); littlefs recurses a little
+#    define STORAGE_FS_PAGE_GAP_MS 2         // ms the file thread rests after each page it writes; spreads writes out
+#    define STORAGE_FS_RETRIES 10            // tries at a flash command before littlefs sees an io error
+#    define STORAGE_FS_IDLE_MS 50            // ms between the idle thread's checks for work
+#    define STORAGE_FS_TEST_SIZE 8192        // bytes in /sys/test, written and checked after each mount
+#    define STORAGE_FS_STRESS_MS 10000       // ms of back-to-back test-file rewrites after the config screen opens
 #endif // STORAGE_ENABLE
 
 

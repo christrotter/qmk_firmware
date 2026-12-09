@@ -34,6 +34,8 @@ Fill in from the `SCANS` label.
 | after items 1-4 + SPI divisor 2 | | | |
 | 2026-12-01, slave connected (tree has 1.2 Mbaud) | ~3,500 | | ~286 µs/scan |
 | 2026-12-01, slave unplugged 10 s (tree has 1.2 Mbaud) | ~11,000 | n/a | ~91 µs/scan, steady |
+| 2026-12-09, 3.3.0 (LittleFS thread), idle | ~100 below usual | | as reported; baseline and screen not yet pinned down, so not yet confirmed as a regression |
+| 2026-12-09, 3.3.0, config screen's 10 s test-file rewrite | 300-400 below usual | | the file thread writing and reading back 8 KB flat out, with `STORAGE_FS_PAGE_GAP_MS` 2; the ~0 estimate was wrong |
 
 The gap between the last two rows is **~195 µs/scan, about 68% of a connected master scan** (calculated from the two `SCANS` readings). It's the total saved with no slave, so treat it as an upper bound on the split link's cost: the no-connection panel also replaces the normal panel's drawing while unplugged, and that part isn't separated out. Both readings are from one session, and the flashed baud wasn't checked.
 
@@ -60,6 +62,8 @@ Both start from the measured ~3,500 scans/s (286 µs). Estimates for items 1-5a 
 | 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | ~+1 while APPSENSE pulses, otherwise ~0 | n/a | open |
 | 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | ~+10, at most +18 (issue 18: the call count is too high) | n/a | open |
 | 7 | Flush only this half's LEDs (133, not 266) | override not yet found | ~0.9%; ~150 µs off the RGB flush stall | ~+33 | n/a | open |
+| 8a | find the ~100 idle drop seen after 3.3.0 (LittleFS thread) | `storage_fs.c`, or code layout | ~8 µs/scan if real | up to +100 | n/a | open, parked: negligible |
+| 8b | `STORAGE_FS_PAGE_GAP_MS` 2 → 10 | keyboard `config.h` | fewer page writes per second while the file thread writes | ~+200 while writing, otherwise 0 | n/a | open |
 
 
 
@@ -134,6 +138,13 @@ Optional: `RGB_MATRIX_LED_FLUSH_LIMIT 33` (30 Hz) would halve the RGB work (~+40
 - Estimated, not measured: ~300 µs per flush, so 133 would save ~150 µs per 16 ms frame (~0.9%, ~33 scans/s at ~3,500). The bigger gain is halving that stall.
 - The buffer sizes and the circular DMA length also come from that count, so RAM use and the time per chain refresh should halve too.
 - Not checked: how to do it from this folder. `drivers/led/ws2812.h` is core and defines the count without a guard; a custom driver here is one possibility.
+
+### 8. File thread (open)
+
+Measured 2026-12-09 on 3.3.0 (`SCANS`, by the user): ~100 lower idle, 300-400 lower during the config screen's 10 s test-file rewrite.
+
+- **8a, idle drop (parked).** Nothing in 3.3.0's idle path explains ~8 µs/scan: the thread wakes 20 times/s (~0.1 ms/s, under 1 scan, estimated) and `storage_task` returns at once. Code layout (19 KB of new code moving the main loop's functions) or different conditions fit better; inferred, not measured. The user judged it negligible (2026-12-09). To look again: A/B 3.2.0 against 3.3.0 on the same half and screen, then 3.3.0 with the thread never started.
+- **8b, page gap.** While writing, each page costs several SPI start/stop cycles (each sets SPI up again) on a thread above the main loop, the main loop waits for the bus during transfers, and the test also reads 8 KB back each pass. A real sync writes far less (~0.15 s for a 3 KB file). A 10 ms rest per page instead of 2 ms should cut the dip to ~100-150 (estimated), and 8 KB would take ~0.5 s instead of ~0.25 s.
 
 ## Checked, not worth changing
 

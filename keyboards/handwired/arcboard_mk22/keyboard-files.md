@@ -1,6 +1,6 @@
 # Keyboard files: host files that travel with the board
 
-**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 is next. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
+**Status:** phase 1 (the chip self-test, 3.2.0) passed on both halves 2026-12-09 (right `ok 46ms`, left `ok 45ms`). Phase 2 (LittleFS on its own thread, 3.3.0) works on both halves 2026-12-09: mounts, counts boots across a power cycle, writes and checks 8 KB in ~253 ms, no trackball or display trouble. Its scan-rate cost is logged in `performance.md` item 8 (idle drop parked as negligible). Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`). Builds on [`app-profiles.md`](app-profiles.md).
 
 The host's files (`profiles.json`, its history, `qmk-hid-host.json`) live on the Mac, so moving the keyboard to another Mac leaves the profiles behind. This puts a filesystem on each half's SPI flash chip. The host backs its files up to the keyboard after each change, and a host on another Mac sees that it's behind and pulls them. The board shows each sync on its four fins as a progress bar.
 
@@ -52,7 +52,7 @@ QMK's SPI layer already takes the bus lock in `spi_start` (`SPI_USE_MUTUAL_EXCLU
 
 ### File thread
 
-The firmware's first ChibiOS thread, at low priority:
+The firmware's first ChibiOS thread, one priority above the main loop. ChibiOS doesn't time-slice equal priorities here and QMK's main loop never sleeps, so a lower-priority thread would starve. Instead the thread sleeps almost all the time and wakes only for short pieces of work:
 - It does all LittleFS work, so the main loop never waits on the chip. That's about 0 scans lost during a sync (estimated).
 - The main loop hands it work through a small queue and reads its progress through flags.
 - It calls nothing from QMK except the SPI and flash code.
@@ -161,7 +161,7 @@ One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS
 ## Phases
 
 1. **Chip test** (firmware only; 3.2.0, passed on both halves 2026-12-09: erase 46 ms right, 45 ms left). Read the ID and do a write/read-back on a scratch sector, and show the result on the config page. Fix the chip-select pin (issue 32). Check by flashing only the half with USB, then move the cable and flash the other half.
-2. **Flash driver, LittleFS and the thread.** Write, read and check a test file, show space used on the config page, and confirm the scan rate doesn't drop during a write (the user reads `SCANS`).
+2. **Flash driver, LittleFS and the thread** (3.3.0; works on both halves 2026-12-09: `1b 28K 252ms` → `2b` after a replug, right and left. Scan rate measured ~300-400 lower while writing, ~100 lower idle; `performance.md` item 8). Write, read and check a test file, show space used on the config page, and confirm the scan rate doesn't drop during a write (the user reads `SCANS`).
 3. **Raw HID file protocol**, with a test script in `claude-tools/`.
 4. **Host sync**: watch, push, pull, merge, ask, history, and the menu-bar status.
 5. **Copy to the other half** (new RPC; flash both halves).
@@ -179,4 +179,4 @@ The hardware is expected to be fine, so this is mostly about our code and QMK's 
 
 ## Open questions
 
-None yet.
+- **Formatting on a failed mount.** 3.3.0 formats whenever the mount fails, which is right for a blank chip but would wipe the host's files after a one-off read error. Before phase 4 puts real files there: format only when there's no LittleFS superblock at all, retry the mount otherwise, and report the failure.
