@@ -30,6 +30,12 @@ static uint8_t           next_id;
 static uint16_t          session_id; // bytes 0-1 of every request: tells this boot's requests from an earlier boot's
 static char              forget[MAX_FORGET][NAME_FIELD];
 static lfs_t            *local_fs;
+static uint8_t           failed_subtype, failed_status; // the last failure, for INFO
+
+void storage_replica_failure(uint8_t *subtype, uint8_t *status) {
+    *subtype = failed_subtype;
+    *status  = failed_status;
+}
 
 storage_replica_t storage_replica_state(void) {
     return state;
@@ -53,13 +59,22 @@ static void start(uint8_t *p, uint8_t subtype, const char *name) {
     if (name) memcpy(&p[NAME_OFFSET], name, strnlen(name, NAME_FIELD)); // NUL-padded by the memset; 21 characters at most
 }
 
-// one request to this half's chip, or the other's. false if the other half didn't answer
+// one request to this half's chip, or the other's. false if the other half didn't answer. a failed request (no reply,
+// or a status that isn't ok or not found) is kept for INFO
 static bool ask(bool remote, const uint8_t *req, uint8_t *reply) {
     storage_fs_yield();
-    if (remote) return storage_split_request(req, reply);
-    memset(reply, 0, PACKET);
-    storage_files_handle(local_fs, true, req, reply);
-    return true;
+    bool answered = true;
+    if (remote) {
+        answered = storage_split_request(req, reply);
+    } else {
+        memset(reply, 0, PACKET);
+        storage_files_handle(local_fs, true, req, reply);
+    }
+    if (!answered || (reply[5] != FILES_OK && reply[5] != FILES_NOT_FOUND)) {
+        failed_subtype = req[3] | (remote ? 0x80 : 0); // high bit: the other half's chip
+        failed_status  = answered ? reply[5] : STORAGE_REPLICA_NO_REPLY;
+    }
+    return answered;
 }
 
 static uint32_t get32(const uint8_t *p) {
@@ -129,6 +144,7 @@ static bool copy(bool to_remote, const char *name, const meta_t *m) {
         req[9] = len;
         memcpy(&req[NAME_OFFSET], &data[NAME_OFFSET], len);
         if (!ask(to_remote, req, reply) || reply[5] != FILES_OK) return false;
+        if (to_remote) storage_fs_copied(len); // part of a host sync's progress, when one is running
         offset += len;
     }
 

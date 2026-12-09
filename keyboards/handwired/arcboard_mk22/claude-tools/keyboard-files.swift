@@ -11,6 +11,9 @@
 //   get NAME [LOCAL]         read NAME into LOCAL (default: ./NAME), checked against its checksum (--version N)
 //   rm NAME                  delete NAME and its older versions
 //   format --yes             wipe the file system and start again (the only way to recover one that won't mount)
+//   sync-fail                start a sync and report it failed, to see the board's failure display (firmware 3.6.0+)
+//
+// put and get tell the keyboard a sync is starting and ending, as the host does, so the fins show their progress bar
 //
 //   --version N    0 is the current file, 1 the newest older one, up to 5
 //   --writer TEXT  who wrote it, up to 8 characters (default: this mac's name, cut to 8)
@@ -37,7 +40,7 @@ let dataMax = 22
 let replyTimeout = 0.3  // seconds to wait before sending a request again
 let requestDeadline = 3.0 // seconds before giving up on a request; a commit or format can take a while
 
-enum Sub: UInt8 { case info = 1, list, meta, begin, data, commit, abort, read, delete, format }
+enum Sub: UInt8 { case info = 1, list, meta, begin, data, commit, abort, read, delete, format, syncBegin, syncEnd }
 let statusNames = ["ok", "not found", "busy", "bad request", "io error", "no storage", "checksum mismatch",
                    "size mismatch", "out of order", "no space"]
 let stateNames = ["off", "mounting", "testing", "ready", "stress-testing", "failed"]
@@ -202,6 +205,14 @@ case "info":
     print("protocol \(r[6]), \(state); \(get32(r, 8)) boots; \(UInt16(r[12]) << 8 | UInt16(r[13])) of \(UInt16(r[14]) << 8 | UInt16(r[15])) KB used; keeps \(r[16]) versions; names up to \(r[17])")
     let replica = ["not checked yet", "same files", "copying", "copy failed (tried again soon)"]
     print("other half: \(Int(r[21]) < replica.count ? replica[Int(r[21])] : "state \(r[21])")")
+    if r[22] != 0 || r[23] != 0 {
+        // firmware 3.6.1+: the last failed copy request; high bit of the subtype = the other half's chip
+        let subNames = [1: "info", 2: "list", 3: "meta", 4: "begin", 5: "data", 6: "commit", 7: "abort", 8: "read", 9: "delete"]
+        let sub = subNames[Int(r[22] & 0x7F)] ?? "subtype \(r[22] & 0x7F)"
+        let side = r[22] & 0x80 != 0 ? "the other half" : "this half"
+        let answer = r[23] == 0xFF ? "no reply" : (Int(r[23]) < statusNames.count ? statusNames[Int(r[23])] : "status \(r[23])")
+        print("last copy failure: \(sub) on \(side): \(answer)")
+    }
     if r[7] == 5 {
         let err = Int16(bitPattern: UInt16(r[19]) << 8 | UInt16(r[20]))
         print("failed at \(Int(r[18]) < stepNames.count ? stepNames[Int(r[18])] : "step \(r[18])"), littlefs error \(err)")
@@ -240,6 +251,7 @@ case "put":
     let bytes = [UInt8](contents)
     guard bytes.count < 1 << 24 else { fail("too big: offsets are 24-bit", 1) }
     let crc = crc32(bytes)
+    _ = request(.syncBegin) { p in put32(&p, 6, UInt32(bytes.count)) } // the fins' progress bar; older firmware ignores it
     check(request(.begin) { p in put32(&p, 6, UInt32(bytes.count)); setName(&p, name) }, "begin")
     var offset = 0
     while offset < bytes.count {
@@ -258,6 +270,7 @@ case "put":
         for (k, b) in Array(writer.utf8).prefix(8).enumerated() { p[18 + k] = b }
     }
     check(r, "commit")
+    _ = request(.syncEnd) { p in p[6] = 0 }
     let secs = Date().timeIntervalSince(started)
     print(String(format: "wrote %@: %d bytes, crc %08x, generation %u, %.2f s (%.1f KB/s), %d resends", name, bytes.count, crc, get32(r, 6), secs, Double(bytes.count) / 1024 / secs, resends))
 
@@ -266,6 +279,7 @@ case "get":
     let name = checkName(operands[0])
     let local = operands.count == 2 ? (operands[1] as NSString).expandingTildeInPath : name
     guard let m = meta(name, version) else { fail("\(name) (version \(version)): not found", 4) }
+    _ = request(.syncBegin) { p in put32(&p, 10, m.size) }
     var bytes: [UInt8] = []
     while true {
         let offset = bytes.count
@@ -279,6 +293,7 @@ case "get":
     guard bytes.count == m.size && crc == m.crc else {
         fail(String(format: "read %d bytes, crc %08x; expected %u bytes, crc %08x", bytes.count, crc, m.size, m.crc), 5)
     }
+    _ = request(.syncEnd) { p in p[6] = 0 }
     guard FileManager.default.createFile(atPath: local, contents: Data(bytes)) else { fail("can't write \(local)", 1) }
     let secs = Date().timeIntervalSince(started)
     print(String(format: "read %@ into %@: %d bytes, crc ok, %.2f s (%.1f KB/s), %d resends", name, local, bytes.count, secs, Double(bytes.count) / 1024 / secs, resends))
@@ -294,6 +309,14 @@ case "format":
     let r = request(.format) { p in put32(&p, 6, 0x57495045) } // "WIPE"
     check(r, "format")
     print("formatted")
+
+case "sync-fail":
+    _ = request(.syncBegin) { p in put32(&p, 6, 4096) }
+    print("sync started; failing it in 3 s")
+    let until = Date().addingTimeInterval(3)
+    while Date() < until { CFRunLoopRunInMode(CFRunLoopMode.defaultMode, 0.05, true) }
+    _ = request(.syncEnd) { p in p[6] = 1 }
+    print("sync reported failed")
 
 default:
     fail("unknown command \(command); see the top of this script", 1)

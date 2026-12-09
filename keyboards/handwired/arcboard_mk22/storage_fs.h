@@ -33,6 +33,24 @@ void               storage_fs_task(void);   // main loop, every pass: sends the 
 void               storage_fs_remote(const uint8_t *data, uint8_t *out); // other half, serial thread: a request over the split
 void               storage_fs_yield(void);   // file thread: answers a waiting request in the middle of a long job
 void               storage_fs_changed(void); // file thread: something the config page shows changed
+void               storage_fs_link(bool up); // main loop, master: whether the other half is connected
+void               storage_fs_copied(uint32_t bytes); // file thread: bytes copied to the other half, for a sync's progress
+
+// a host sync (SYNC_BEGIN to SYNC_END, plus copying the pushed files to the other half), for the fins and messages
+typedef enum {
+    STORAGE_SYNC_RUNNING,
+    STORAGE_SYNC_OK,
+    STORAGE_SYNC_FAILED,
+} storage_sync_result_t;
+
+typedef struct {
+    uint8_t  id;     // which sync; 0 before the first. a new id is a new sync
+    uint8_t  result; // storage_sync_result_t
+    uint32_t total;  // bytes it expects to move: pushed + pulled, + pushed again if the other half is connected
+    uint32_t done;
+} storage_sync_t;
+
+void storage_sync_get(storage_sync_t *out); // main loop: a consistent copy of the latest sync
 storage_fs_state_t storage_fs_state(void);
 uint16_t           storage_fs_generation(void); // changes whenever anything below does, so the config page knows to redraw
 uint32_t           storage_fs_boots(void);      // mounts counted in /sys/boots, this one included

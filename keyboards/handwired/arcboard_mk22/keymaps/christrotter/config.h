@@ -106,6 +106,28 @@
     #define UI_SPARKLE_PALETTE UI_SPARKLE_RAINBOW
 #endif
 
+// a host sync on the board (sync_ui.c, keyboard-files.md): the fins fill front to back as a progress bar, and the
+// slave's message area says what's happening. the bar's expected time is the larger of SYNC_MIN_MS and the bytes at the
+// last sync's speed; each fin is a quarter of it
+#define SYNC_MIN_MS 6000              // ms; four fins x one full blink (2 x SYNC_BLINK_MS)
+#define SYNC_MAX_MS 20000             // ms; the bar never runs longer than this, whatever the speed estimate says
+#define SYNC_DEFAULT_BYTES_PER_S 1500 // bytes/s assumed before the first sync has been timed
+#define SYNC_MIN_BYTES_PER_S 300      // bytes/s; the learned speed is kept between these, so one slow sync
+#define SYNC_MAX_BYTES_PER_S 20000    // (a long wait for the copy to the other half) can't stretch every bar after it
+#define SYNC_COLOUR HSV_ORANGE        // the bar
+#define SYNC_FAIL_COLOUR HSV_RED      // a failed sync's flash
+#define SYNC_BLINK_MS 750             // ms on, then off, for the fin being filled
+#define SYNC_PULSE_MS 2000            // ms for one breath of the filled fins
+#define SYNC_PULSE_MIN 180            // filled fins breathe between this (of 255) and full
+#define SYNC_DONE_MS 1500             // ms the fins pulse twice and fade when it's done
+#define SYNC_FAIL_FLASH_MS 3000       // ms the fins flash red after a failure
+#define SYNC_FAIL_BLINK_MS 500        // ms on, then off, while flashing red
+#define SYNC_FAIL_NOTICE_MS 3000      // ms "SYNC FAILED" stays in the message area after the flashing
+#define SYNC_CLEAR_AFTER 3            // good syncs in a row that clear the SYNCFAILS count
+#define SYNC_DOTS_MS 400              // ms per step of SYNCING's dots
+#define SYNC_UI_TASK_MS 20            // ms between the master's checks of the sync's progress
+#define UI_MESSAGE_PAD 16             // characters the slave's message area pads to, so a short message covers a longer one
+
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
     #define KEYS_BRIGHTNESS 90           // keys + thumbs
     #define INDICATOR_BRIGHTNESS_RING 90 // ring
@@ -122,6 +144,7 @@
     // they share UI_STARTUP_SCREEN_MS evenly, so the last fin is lit just as the startup screen starts to fade out
     #define KEYS_BRIGHTNESS_STARTUP 90   // key rows at startup
     #define FIN_BRIGHTNESS_STARTUP 150   // fins at startup
+    #define FIN_BRIGHTNESS_SYNC 150      // the fins as a host sync's progress bar (sync_ui.c)
     #define ENCODER_BRIGHTNESS 150        // enc1 + enc2
     // ring and encoder led colours per half (hsv initialisers); encoders are in chain order (enc1 then enc2)
     #define LEFT_RING_COLOUR HSV_GREEN

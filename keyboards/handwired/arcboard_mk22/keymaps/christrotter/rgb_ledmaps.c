@@ -128,6 +128,7 @@ hsv_t layer_colour(uint8_t layer) {
 }
 
 #define FIN_COUNT 4 // the indicator leds are this many fins, each lit as one colour
+#include "sync_ui.h"
 
 // one colour per fin onto the indicator leds
 static void write_fins(uint16_t base, const rgb_t fin_rgb[FIN_COUNT]) {
@@ -345,7 +346,13 @@ bool rgb_matrix_indicators_user(void) {
     } else
 #endif
     {
-        set_indicator_fins(b);
+        // a host sync takes the fins over as its progress bar (sync_ui.c), modifiers and all
+        rgb_t sync_fins[FIN_COUNT];
+        if (sync_ui_fins(sync_fins)) {
+            write_fins(b, sync_fins);
+        } else {
+            set_indicator_fins(b);
+        }
     }
 
     // wing insert panel, with the logo inside it

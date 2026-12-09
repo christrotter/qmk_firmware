@@ -16,6 +16,7 @@
 #include "version.h"
 #include "ui.h"
 #include "display_backlight.h"
+#include "sync_ui.h"
 #if defined(STORAGE_ENABLE)
 #    include "storage.h"
 #    include "storage_fs.h"
@@ -183,7 +184,9 @@ typedef struct {
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
     // freshly booted slave. the master only fills it in the copy it sends, so it doesn't count as a change
     uint16_t startup_in;
+    sync_ui_state_t sync; // a host sync's fins and message (sync_ui.c)
 } ui_state_t;
+_Static_assert(sizeof(ui_state_t) <= RPC_M2S_BUFFER_SIZE, "ui_state_t doesn't fit the split rpc buffer");
 
 static ui_state_t ui_state = {.panel_mode = UI_PANEL_DEFAULT, .sparkle_palette = UI_SPARKLE_PALETTE};
 static bool       link_up  = false; // the startup screen stays up until the split link is
@@ -215,6 +218,8 @@ static struct {
     uint16_t app_generation;        // app profile last drawn in the layer cell
     uint16_t config_app_generation; // app profile last drawn on the config screen
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
+    uint8_t  config_fails;          // sync fail count last drawn on the config screen
+    char     message[16];           // the slave's message area (row C)
     uint16_t config_files;          // storage_fs_generation() last drawn on the config screen
     char     clock[5]; // hh:mm
     uint32_t scans;
@@ -441,10 +446,10 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-#define CONFIG_LINES 6 // fits the middle at 20px per line
+#define CONFIG_LINES 7 // fits the middle at 20px per line
 #define CONFIG_X 5     // 23 characters wide
 
-static uint16_t config_y, config_flash_y, config_files_y, config_scans_y, config_appsense_y;
+static uint16_t config_y, config_flash_y, config_files_y, config_fails_y, config_scans_y, config_appsense_y;
 
 static void config_line(const char *text) {
     qp_drawtext_recolor(display, CONFIG_X, config_y, font, text, UI_FG, UI_BG);
@@ -490,6 +495,8 @@ static void draw_config(void) {
     config_flash_y = config_y;
     config_y += font->line_height;
     config_files_y = config_y;
+    config_y += font->line_height;
+    config_fails_y = config_y;
     config_y += font->line_height;
 #if defined(STORAGE_ENABLE)
     // rewrite the test file for a while, so SCANS below shows the scan rate while the file thread is writing
@@ -586,6 +593,11 @@ static void config_live_task(void) {
 
     config_flash_line();
     config_files_line();
+    if (drawn.config_fails != sync_ui_fails()) {
+        drawn.config_fails = sync_ui_fails();
+        snprintf(buf, sizeof(buf), "SYNCFAILS %-13u", drawn.config_fails);
+        qp_drawtext_recolor(display, CONFIG_X, config_fails_y, font, buf, UI_FG, UI_BG);
+    }
 
     if (drawn.scans != scans) {
         drawn.scans = scans;
@@ -618,7 +630,9 @@ static void draw_normal_frame(void) {
     fill(0, PANEL_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
     fill(0, ROW_C_Y - BORDER, LCD_WIDTH, BORDER, UI_FG);
     fill(COL_W, ROW_B_Y, BORDER, ROW_B_H, UI_FG);
-    fill(SCANS_W, ROW_C_Y, BORDER, ROW_C_H, UI_FG);
+    if (is_keyboard_master()) {
+        fill(SCANS_W, ROW_C_Y, BORDER, ROW_C_H, UI_FG); // scans | appsense; the slave's row C is one message area
+    }
     memset(&drawn, 0xFF, sizeof(drawn)); // nothing drawn yet, so every label and the panel get drawn next
 }
 
@@ -827,15 +841,22 @@ static void labels_task(void) {
         drawn.dragscroll = dragscroll;
         toggle_cell(COL2_X, ROW_B_Y, COL_W, ROW_B_H, "DRAGSCROLL", dragscroll);
     }
+    // the slave's row C is one message area (sync_ui.c: SYNCING..., SYNC FAILED, SYNCFAILS n), padded with spaces so a
+    // shorter message covers a longer one. the master keeps its scan rate and the appsense cell there
+    if (!is_keyboard_master()) {
+        const char *message = sync_ui_message();
+        if (strncmp(drawn.message, message, sizeof(drawn.message)) != 0) {
+            strncpy(drawn.message, message, sizeof(drawn.message) - 1);
+            drawn.message[sizeof(drawn.message) - 1] = 0;
+            text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, message, UI_MESSAGE_PAD, UI_FG, UI_BG);
+        }
+        return;
+    }
     if (drawn.scans != scans) {
         char buf[8];
         drawn.scans = scans;
         snprintf(buf, sizeof(buf), "%5lu", scans);
         text_centred(0, ROW_C_Y, SCANS_W, ROW_C_H, buf, 0, UI_FG, UI_BG);
-    }
-    // the appsense cell is master only; the slave leaves it blank (its clock is over the panel)
-    if (!is_keyboard_master()) {
-        return;
     }
     // connected: solid green. otherwise pulse orange -> dark orange -> dark grey -> black and back for a while,
     // redrawing only when the step changes, then settle on solid red until it reconnects
@@ -1202,6 +1223,7 @@ static void ui_sync_task(void) {
     }
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
+    ui_state.sync       = sync_ui_state();
     sleep_task();
 
     const uint32_t resend = startup_timed && !startup_sent ? UI_STARTUP_RETRY_MS : UI_SYNC_MS;
@@ -1392,6 +1414,10 @@ static void fade_blocking(bool rising) {
 }
 
 void housekeeping_task_user(void) {
+    sync_ui_task(); // a host sync's progress (master), for the fins and the slave's message area
+    if (!is_keyboard_master()) {
+        sync_ui_set(ui_state.sync); // from the ui sync; taken here, not in its handler, which runs on the serial thread
+    }
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on, no_link;

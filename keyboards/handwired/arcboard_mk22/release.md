@@ -25,6 +25,9 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 3.6.2 | 2026-12-09 | copy wait 5 s, bar capped | patch | | | copy to the other half no longer times out on a commit; the bar can't hang (issue 34) |
+| 3.6.1 | 2026-12-09 | `INFO` reports copy failures | patch | | | why a copy to the other half failed, for issue 34 |
+| 3.6.0 | 2026-12-09 | adds `sync_ui.c` | minor | yes | yes | a host sync on the fins and the slave's message area (keyboard files phase 6) |
 | 3.5.0 | 2026-12-09 | adds `storage_replicate.c` | minor | yes | | both halves keep the host's files (keyboard files phase 5) |
 | 3.4.0 | 2026-12-09 | adds `storage_files.c` | minor | | | raw HID file protocol for the host's files (keyboard files phase 3) |
 | 3.3.0 | 2026-12-09 | adds `storage_fs.c` | minor | | | LittleFS on the SPI flash, on its own thread (keyboard files phase 2) |
@@ -59,6 +62,18 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 3.x: app profiles
+
+### 3.6.2 (2026-12-09, the commit that caps the sync bar)
+
+patch, issue 34. The copy to the other half waits up to 5 s for each reply instead of 1 s (`STORAGE_SPLIT_TIMEOUT_MS`): a `COMMIT` there (read-back, 6 renames, generation) took longer, `INFO` showed `commit on the other half: no reply`. While it waits, the file thread now answers host requests, so a slow copy doesn't hold the host up. The fins' bar runs between `SYNC_MIN_MS` and `SYNC_MAX_MS` (20 s), the learned speed is kept between `SYNC_MIN_BYTES_PER_S` and `SYNC_MAX_BYTES_PER_S`, and each phase starts from the same clock reading it's measured against: one slow sync (waiting on its copy) had stretched the next bar until it seemed stuck on the first fin. The half with USB needs it; flash both so either can be.
+
+### 3.6.1 (2026-12-09, the commit where `INFO` reports copy failures)
+
+patch: diagnostics for issue 34. The copy to the other half records its last failed request (which request, on which half, and the answer or "no reply"), and `INFO` reports it in bytes 22-23; `keyboard-files.swift info` prints it. No behaviour change. Only the half with USB needs it.
+
+### 3.6.0 (2026-12-09, the commit that adds `sync_ui.c`)
+
+minor: phase 6 of `keyboard-files.md`. The host announces each sync with `_FILES` `SYNC_BEGIN` (bytes to push and pull) and `SYNC_END`; the keyboard counts the bytes moved (including the copy to the other half) and the fins become one orange progress bar for the whole sync, paced by time as well as bytes (at least 6 s). Done: all four pulse and fade; failed: red flashing for 3 s. The slave's row C is now a message area (`SYNCING…`, `SYNC FAILED`, `SYNCFAILS n`) instead of its scan count, and the config screen gains a `SYNCFAILS` line. Host: needs qmk-hid-host with `sync_begin`/`sync_end` for the bar; an older host gets no bar. Both halves: the UI sync struct gained the sync state.
 
 ### 3.5.0 (2026-12-09, the commit that adds `storage_replicate.c`)
 

@@ -23,6 +23,9 @@ ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
 endif
 endif
 
+# a host sync's progress on the fins and the slave's message area; see sync_ui.c (needs the keyboard's STORAGE_ENABLE)
+SRC += keymaps/christrotter/sync_ui.c
+
 # custom effects, incl. the sleep sparkle; see rgb_matrix_user.inc
 RGB_MATRIX_CUSTOM_USER = yes
 

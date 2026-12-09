@@ -7,6 +7,9 @@
 // answer is usually "busy" (taken, working on it); the request is sent again every STORAGE_SPLIT_RPC_MS until the real
 // reply comes back. that's safe because the other half answers a repeated request id with the reply it already gave.
 //
+// while it waits, the file thread still answers the host (storage_fs_yield), so a slow COMMIT on the other half doesn't
+// hold up host requests.
+//
 // each rpc blocks the main loop for ~0.7 ms (64 bytes at 1.2 Mbaud plus overhead, estimated), so STORAGE_SPLIT_RPC_MS
 // paces them: copying costs roughly 7% of the loop while it runs, and nothing otherwise
 
@@ -62,6 +65,7 @@ bool storage_split_request(const uint8_t *request, uint8_t *reply) {
     chSysUnlock();
     for (uint16_t waited = 0; waited < STORAGE_SPLIT_TIMEOUT_MS; waited += STORAGE_POLL_MS) {
         chThdSleepMilliseconds(STORAGE_POLL_MS);
+        storage_fs_yield(); // the host isn't kept waiting while the other half works (issue 34)
         chSysLock();
         const bool got = inbox_full;
         if (got) {

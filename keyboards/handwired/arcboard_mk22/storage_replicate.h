@@ -17,3 +17,7 @@ typedef enum {
 void              storage_replicate(lfs_t *fs, uint16_t session); // compare both halves and copy what differs
 void              storage_replicate_forget(const char *name);     // the host deleted it here: delete it there too
 storage_replica_t storage_replica_state(void);
+// why the last copy failed: the request (a FILES_* subtype) and the other half's answer (a FILES_* status, or
+// STORAGE_REPLICA_NO_REPLY), both 0 if it didn't fail
+void storage_replica_failure(uint8_t *subtype, uint8_t *status);
+#define STORAGE_REPLICA_NO_REPLY 0xFF

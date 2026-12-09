@@ -87,10 +87,15 @@
 
 // copying the host's files to the other half (storage_replicate.c, storage_split.c)
 #    define STORAGE_SPLIT_RPC_MS 10          // ms between split rpcs while copying; each blocks the main loop ~0.7 ms
-#    define STORAGE_SPLIT_TIMEOUT_MS 1000    // ms the file thread waits for the other half's reply before giving up
+#    define STORAGE_SPLIT_TIMEOUT_MS 5000    // ms the file thread waits for the other half's reply before giving up; a COMMIT
+                                             // (read-back, 6 renames, generation) can take over 1 s (issue 34)
 #    define STORAGE_SPLIT_SETTLE_MS 2000     // ms with no host request before a host change is copied across
 #    define STORAGE_SPLIT_CHECK_MS 60000     // ms between checks that both halves still match
 #    define STORAGE_SPLIT_RETRY_MS 10000     // ms before trying again after the other half didn't answer
+
+// a host sync's progress (SYNC_BEGIN .. SYNC_END), for the keymap's fins and messages
+#    define STORAGE_SYNC_TIMEOUT_MS 10000    // ms without a host request before an unfinished sync counts as failed
+#    define STORAGE_SYNC_COPY_WAIT_MS 30000  // ms a finished sync waits for its copy to the other half before it's done anyway
 #endif // STORAGE_ENABLE
 
 

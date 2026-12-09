@@ -47,6 +47,17 @@ static volatile storage_fs_step_t  fail_step;
 static volatile bool               stress_requested;
 static volatile bool               mounted, thread_started, is_master;
 static volatile bool               replicate_due; // a host commit or delete to copy to the other half
+static volatile bool               link_up;       // master: the other half is connected (from the main loop)
+
+// the latest host sync. written by the file thread; storage_sync_get copies it under the lock
+static struct {
+    storage_sync_t pub;
+    bool           active;
+    bool           waiting_copy; // the host is done; the pushed files are still being copied to the other half
+    uint32_t       push;
+    uint32_t       file_base;    // bytes counted before the file the host is writing or reading now
+    systime_t      host_done_at;
+} job;
 
 // raw hid mailbox. request_pending: set by the main loop, cleared by the thread once reply is filled in, which sets
 // reply_ready for the main loop to send
@@ -283,7 +294,10 @@ static bool mount(void) {
     return true;
 }
 
-static bool count_boot(void);
+static bool     count_boot(void);
+static void     sync_finish(storage_sync_result_t result);
+static void     sync_account(const uint8_t *req, const uint8_t *rep);
+static uint32_t get32(const uint8_t *p);
 
 // INFO and FORMAT are about the whole file system, so they're answered here; the rest go to storage_files.c
 static void handle_request(void) {
@@ -308,8 +322,34 @@ static void handle_request(void) {
             reply[19]            = (uint16_t)error >> 8;
             reply[20]            = (uint16_t)error;
             reply[21]            = is_master ? storage_replica_state() : STORAGE_REPLICA_UNKNOWN;
+            storage_replica_failure(&reply[22], &reply[23]);
             break;
         }
+        case FILES_SYNC_BEGIN: {
+            const uint32_t push = get32(&request[6]), pull = get32(&request[10]);
+            chSysLock();
+            job.pub.id     = job.pub.id == 255 ? 1 : job.pub.id + 1;
+            job.pub.result = STORAGE_SYNC_RUNNING;
+            job.pub.total  = push + pull + (link_up ? push : 0); // pushed files are then copied to the other half
+            job.pub.done   = 0;
+            chSysUnlock();
+            job.active       = true;
+            job.waiting_copy = false;
+            job.push         = push;
+            job.file_base    = 0;
+            break;
+        }
+        case FILES_SYNC_END:
+            if (!job.active) break;
+            if (request[6] != 0) {
+                sync_finish(STORAGE_SYNC_FAILED);
+            } else if (job.push && link_up && replicate_due) {
+                job.waiting_copy = true; // done once the copy to the other half has run
+                job.host_done_at = chVTGetSystemTimeX();
+            } else {
+                sync_finish(STORAGE_SYNC_OK);
+            }
+            break;
         case FILES_FORMAT: {
             const uint32_t magic = ((uint32_t)request[6] << 24) | ((uint32_t)request[7] << 16) | ((uint32_t)request[8] << 8) | request[9];
             if (magic != FILES_FORMAT_MAGIC) {
@@ -338,6 +378,7 @@ static void handle_request(void) {
         }
         default:
             storage_files_handle(&fs, mounted, request, reply);
+            if (is_master) sync_account(request, reply);
             // the host changed a file here: copy it to the other half once the host has gone quiet
             if (is_master && reply[5] == FILES_OK && (request[3] == FILES_COMMIT || request[3] == FILES_DELETE)) {
                 replicate_due = true;
@@ -374,6 +415,59 @@ static void answer_pending(void) {
     reply_ready     = true;
 }
 
+void storage_sync_get(storage_sync_t *out) {
+    chSysLock();
+    *out = job.pub;
+    chSysUnlock();
+}
+
+void storage_fs_link(bool up) {
+    link_up = up;
+}
+
+static void sync_finish(storage_sync_result_t result) {
+    chSysLock();
+    job.pub.result = result;
+    if (result == STORAGE_SYNC_OK) job.pub.done = job.pub.total;
+    chSysUnlock();
+    job.active       = false;
+    job.waiting_copy = false;
+}
+
+static void sync_progress(uint32_t done) {
+    if (!job.active || done <= job.pub.done) return;
+    chSysLock();
+    job.pub.done = MIN(done, job.pub.total);
+    chSysUnlock();
+}
+
+void storage_fs_copied(uint32_t bytes) {
+    sync_progress(job.pub.done + bytes);
+}
+
+static uint32_t get32(const uint8_t *p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+// a host request that moved file bytes: how far through the sync that leaves it
+static void sync_account(const uint8_t *req, const uint8_t *rep) {
+    if (!job.active || rep[5] != FILES_OK) return;
+    switch (req[3]) {
+        case FILES_BEGIN:
+            job.file_base = job.pub.done;
+            break;
+        case FILES_DATA: // bytes 6-8 of the reply: how much of this file has arrived
+            sync_progress(job.file_base + (((uint32_t)rep[6] << 16) | ((uint32_t)rep[7] << 8) | rep[8]));
+            break;
+        case FILES_READ: { // the host reads each file from offset 0 up
+            const uint32_t offset = ((uint32_t)rep[6] << 16) | ((uint32_t)rep[7] << 8) | rep[8];
+            if (offset == 0) job.file_base = job.pub.done;
+            sync_progress(job.file_base + offset + rep[9]);
+            break;
+        }
+    }
+}
+
 // storage_replicate.c, between packets: a host request that came in meanwhile doesn't wait for the whole copy
 void storage_fs_yield(void) {
     answer_pending();
@@ -399,6 +493,18 @@ static void replicate_when_due(void) {
     last_run      = chVTGetSystemTimeX();
     storage_replicate(&fs, (uint16_t)boots); // the boot count tells this boot's requests from the last boot's
     last_run = chVTGetSystemTimeX();
+    // a sync counts as done once the half with usb has the files, so a failed copy doesn't fail it
+    if (job.waiting_copy) sync_finish(STORAGE_SYNC_OK);
+}
+
+// a sync whose host went quiet before SYNC_END failed; one still waiting for the copy is done after a while anyway
+static void sync_timeouts(void) {
+    if (!job.active) return;
+    if (job.waiting_copy) {
+        if (TIME_I2MS(chVTTimeElapsedSinceX(job.host_done_at)) >= STORAGE_SYNC_COPY_WAIT_MS) sync_finish(STORAGE_SYNC_OK);
+    } else if (TIME_I2MS(chVTTimeElapsedSinceX(last_request)) >= STORAGE_SYNC_TIMEOUT_MS) {
+        sync_finish(STORAGE_SYNC_FAILED);
+    }
 }
 
 static bool count_boot(void) {
@@ -483,6 +589,7 @@ static THD_FUNCTION(fs_thread, arg) {
         answer_pending();
         if (mounted) storage_files_idle(&fs);
         replicate_when_due();
+        sync_timeouts();
         if (!stress_requested || !mounted || state == STORAGE_FS_FAILED) continue;
         stress_requested = false;
         set_state(STORAGE_FS_STRESSING);
