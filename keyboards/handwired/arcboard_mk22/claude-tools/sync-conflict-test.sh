@@ -3,13 +3,14 @@
 # Changes one profile's label differently on this Mac and on the keyboard (as if another Mac had), waits for the host to
 # report the conflict, answers it through sync-decision.json, and checks that the chosen side ends up on both.
 #
-#   claude-tools/sync-conflict-test.sh [--keep keyboard|local] [--profile NAME] [--dir DIR]
+#   claude-tools/sync-conflict-test.sh [--keep keyboard|local|manual] [--profile NAME] [--dir DIR]
 #
-#   --keep     which side the decision keeps (default keyboard)
+#   --keep     which side the decision keeps (default keyboard). manual: answer in the menu-bar app's dialog instead;
+#              the script only checks that the side picked there lands on both
 #   --profile  the profile whose label is changed (default Discord); it must exist in profiles.json
 #   --dir      the host's config folder (default ~/Documents/qmk-hid-host)
 #
-# Stop the host before running this (Ctrl-C on `cargo run`, or quit the menu-bar app): it would otherwise back up the
+# Stop the host before running this (Ctrl-C on `cargo run`, or Stop Host in the menu-bar app's menu): it would otherwise back up the
 # local edit before the keyboard's copy is changed, and there'd be no conflict. The script tells you when to start it.
 # The profile's label is put back at the end (that change then syncs like any edit).
 #
@@ -25,6 +26,7 @@ PROFILE="Discord"
 KEEP="keyboard"
 WAIT_CONFLICT=60 # seconds to wait for the host to report the conflict after you start it
 WAIT_APPLY=15    # seconds to wait for the decision to be applied
+WAIT_MANUAL=180  # seconds to wait for an answer in the menu-bar app's dialog
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -34,7 +36,7 @@ while [ $# -gt 0 ]; do
         *) echo "unknown option $1" >&2; exit 1 ;;
     esac
 done
-[ "$KEEP" = keyboard ] || [ "$KEEP" = local ] || { echo "--keep takes keyboard or local" >&2; exit 1; }
+[ "$KEEP" = keyboard ] || [ "$KEEP" = local ] || [ "$KEEP" = manual ] || { echo "--keep takes keyboard, local or manual" >&2; exit 1; }
 
 PROFILES="$DIR/profiles.json"
 BASE="$DIR/sync/base/profiles.json"
@@ -48,7 +50,7 @@ command -v jq >/dev/null || { echo "needs jq" >&2; exit 1; }
 [ -f "$PROFILES" ] || { echo "no $PROFILES" >&2; exit 1; }
 [ -f "$BASE" ] || { echo "no $BASE: let the host sync once first" >&2; exit 1; }
 if pgrep -x qmk-hid-host >/dev/null; then
-    echo "qmk-hid-host is running: stop it first (Ctrl-C on cargo run, or quit the menu-bar app)" >&2
+    echo "qmk-hid-host is running: stop it first (Ctrl-C on cargo run, or Stop Host in the menu-bar app)" >&2
     exit 1
 fi
 ORIGINAL="$(jq -r --arg p "$PROFILE" '.profiles[$p].label // empty' "$PROFILES")"
@@ -67,7 +69,7 @@ swift "$FILES_TOOL" put "$OTHER" profiles.json --writer OtherMac
 rm -f "$DECISION"
 
 echo
-echo "2. Start the host now. Waiting up to ${WAIT_CONFLICT}s for it to report the conflict..."
+echo "2. Start the host now (cargo run, or Start Host in the menu-bar app). Waiting up to ${WAIT_CONFLICT}s for it to report the conflict..."
 deadline=$((SECONDS + WAIT_CONFLICT))
 until [ -f "$STATUS" ] && [ "$(jq -r '.state' "$STATUS")" = conflict ] \
         && jq -e --arg p "$PROFILE" '.conflicts | any(.name == $p)' "$STATUS" >/dev/null; do
@@ -83,21 +85,30 @@ echo "   conflict reported: $(jq -c '.conflicts' "$STATUS")"
 if [ "$KEEP" = keyboard ]; then
     EXPECT=TEST_B
     echo "{\"file\":\"profiles.json\",\"keep_keyboard\":[\"$PROFILE\"]}" > "$DECISION"
-else
+    echo
+    echo "3. Decided: keep the keyboard's side ($EXPECT). Waiting up to ${WAIT_APPLY}s for it to land on both sides..."
+elif [ "$KEEP" = local ]; then
     EXPECT=TEST_A
     echo '{"file":"profiles.json","keep_keyboard":[]}' > "$DECISION"
+    echo
+    echo "3. Decided: keep this Mac's side ($EXPECT). Waiting up to ${WAIT_APPLY}s for it to land on both sides..."
+else
+    EXPECT=""
+    WAIT_APPLY=$WAIT_MANUAL
+    echo
+    echo "3. Answer the menu-bar app's dialog (TEST_A is this Mac's, TEST_B OtherMac's). Waiting up to ${WAIT_APPLY}s..."
 fi
-echo
-echo "3. Decided: keep the $KEEP's side ($EXPECT). Waiting up to ${WAIT_APPLY}s for it to land on both sides..."
 deadline=$((SECONDS + WAIT_APPLY))
-until [ "$(label_of "$PROFILES")" = "$EXPECT" ] && [ "$(jq -r '.state' "$STATUS")" = synced ]; do
+until [ "$(jq -r '.state' "$STATUS")" = synced ] && { [ -n "$EXPECT" ] && [ "$(label_of "$PROFILES")" = "$EXPECT" ] \
+        || [ -z "$EXPECT" ] && { [ "$(label_of "$PROFILES")" = TEST_A ] || [ "$(label_of "$PROFILES")" = TEST_B ]; }; }; do
     if [ $SECONDS -ge $deadline ]; then
-        echo "FAIL: here \"$(label_of "$PROFILES")\", status $(jq -r '.state' "$STATUS"); expected \"$EXPECT\" and synced" >&2
+        echo "FAIL: here \"$(label_of "$PROFILES")\", status $(jq -r '.state' "$STATUS"); expected \"${EXPECT:-TEST_A or TEST_B}\" and synced" >&2
         exit 3
     fi
     sleep 1
 done
-echo "   here: \"$(label_of "$PROFILES")\""
+[ -n "$EXPECT" ] || EXPECT="$(label_of "$PROFILES")"
+echo "   here: \"$EXPECT\""
 swift "$FILES_TOOL" get profiles.json "$FETCHED" >/dev/null
 ON_KEYBOARD="$(label_of "$FETCHED")"
 echo "   on the keyboard: \"$ON_KEYBOARD\""
