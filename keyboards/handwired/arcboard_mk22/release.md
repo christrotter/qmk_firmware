@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.2.0 | 2026-12-09 | config stress run removed | minor | | | the config screen no longer stress-writes the flash; a finished sync isn't held on the fins by a slow one before it |
+| 4.1.0 | 2026-12-09 | sync bar ends at `SYNC_END` | minor | | | a host sync's fins end when the half with USB has the files, the copy to the other half runs in the background, and the bar runs 2 s at least (was 6 s) |
 | 4.0.0 | 2026-12-09 | `STORAGE_EEPROM` on | major | yes | | settings on the SPI flash in every build; settings reset once (keyboard files phase 8) |
 | 3.7.0 | 2026-12-09 | adds `storage_eeprom.c` | minor | | | settings on the SPI flash, behind `STORAGE_EEPROM` (off) (keyboard files phase 7) |
 | 3.6.2 | 2026-12-09 | copy wait 5 s, bar capped | patch | | | copy to the other half no longer times out on a commit; the bar can't hang (issue 34) |
@@ -64,6 +66,14 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.2.0 (2026-12-09, the commit that removes the config screen's stress run)
+
+minor: opening the config screen no longer rewrites the 8 KB test file back to back for 10 s (`storage_fs_stress`, `STORAGE_FS_STRESS_MS`, the `FILES` line's `writing <n>`, from 3.3.0). Host requests were only answered between rewrites, so a sync then crawled or got "no reply" (issue 40). `INFO` keeps state 4 (stress-testing) in its numbering but never reports it. The fins' bar: once storage says the data is done, the remaining fins fill by `SYNC_MIN_MS` alone instead of the time estimated from the last sync's speed, which after one slow sync held a finished one on the fins for up to 20 s (issue 38). Goes with qmk-hid-host retrying a failed sync after 1 s instead of 30 s (issue 39). No synced struct changed: only the half with USB needs it; flash both so either can be.
+
+### 4.1.0 (2026-12-09, the commit where the sync bar ends at `SYNC_END`)
+
+minor: a host sync's bar counts only the host's bytes and ends at `SYNC_END`. The copy to the other half (still 2 s after the host goes quiet, ~1 KB/s) runs afterwards in the background, off the bar, so a sync shows done roughly 8-9 s sooner for a 6.5 KB profile edit (estimated). The bar's shortest run is 2 s instead of 6 s (`SYNC_MIN_MS`), with the filling fin blinking 250 ms on/off instead of 750 ms (`SYNC_BLINK_MS`), so a quick sync isn't held on the fins. A failed copy never failed the sync, so nothing that showed before is lost; `INFO` and the config page still report the other half's state. `STORAGE_SYNC_COPY_WAIT_MS` is gone. Goes with qmk-hid-host's faster syncs (1.5 s debounce, no 10 ms sleeps per packet), which work with older firmware too. No synced struct changed: only the half with USB needs it; flash both so either can be.
 
 ### 4.0.0 (2026-12-09, the commit that turns `STORAGE_EEPROM` on)
 

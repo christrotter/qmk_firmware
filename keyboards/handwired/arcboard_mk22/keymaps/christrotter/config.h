@@ -109,14 +109,14 @@
 // a host sync on the board (sync_ui.c, keyboard-files.md): the fins fill front to back as a progress bar, and the
 // slave's message area says what's happening. the bar's expected time is the larger of SYNC_MIN_MS and the bytes at the
 // last sync's speed; each fin is a quarter of it
-#define SYNC_MIN_MS 6000              // ms; four fins x one full blink (2 x SYNC_BLINK_MS)
+#define SYNC_MIN_MS 2000              // ms; four fins x one full blink (2 x SYNC_BLINK_MS)
 #define SYNC_MAX_MS 20000             // ms; the bar never runs longer than this, whatever the speed estimate says
 #define SYNC_DEFAULT_BYTES_PER_S 1500 // bytes/s assumed before the first sync has been timed
 #define SYNC_MIN_BYTES_PER_S 300      // bytes/s; the learned speed is kept between these, so one slow sync
-#define SYNC_MAX_BYTES_PER_S 20000    // (a long wait for the copy to the other half) can't stretch every bar after it
+#define SYNC_MAX_BYTES_PER_S 20000    // (resends, a busy chip) can't stretch every bar after it
 #define SYNC_COLOUR HSV_ORANGE        // the bar
 #define SYNC_FAIL_COLOUR HSV_RED      // a failed sync's flash
-#define SYNC_BLINK_MS 750             // ms on, then off, for the fin being filled
+#define SYNC_BLINK_MS 250             // ms on, then off, for the fin being filled
 #define SYNC_PULSE_MS 2000            // ms for one breath of the filled fins
 #define SYNC_PULSE_MIN 180            // filled fins breathe between this (of 255) and full
 #define SYNC_DONE_MS 1500             // ms the fins pulse twice and fade when it's done

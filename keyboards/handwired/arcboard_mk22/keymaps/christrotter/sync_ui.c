@@ -7,7 +7,7 @@
 //
 // the bar is paced by time as well as bytes, so a sync too quick to watch still shows: the expected time is the larger of
 // SYNC_MIN_MS and the bytes at the last sync's speed, each fin gets a quarter of it, and a fin fills only once its time
-// has passed and the bytes have reached its quarter. the fin being filled blinks; filled fins hold with a mild pulse.
+// has passed and the bytes have reached its quarter. once the data is done, the rest fill by SYNC_MIN_MS alone. the fin being filled blinks; filled fins hold with a mild pulse.
 // when it's done all four pulse and fade, then the fins go back to normal; a failure flashes them red.
 //
 // the master works it out and sends the phase, the fins filled and the fail count in the ui sync; each half times its
@@ -71,12 +71,15 @@ static void follow_storage(uint32_t now) {
             }
             const uint32_t elapsed = now - phase_at;
             if (s.result == STORAGE_SYNC_OK && !ok_at) ok_at = now;
-            const uint8_t by_time  = MIN(4, elapsed * 4 / est_ms);
-            const uint8_t by_bytes = s.result == STORAGE_SYNC_OK ? 4 : s.total ? s.done * 4 / s.total : 0;
-            state.filled           = MIN(by_time, by_bytes);
+            // once the data is done, only SYNC_MIN_MS holds the bar back: est_ms comes from the last sync's speed, and
+            // a slow one would otherwise keep a finished sync on the fins for up to SYNC_MAX_MS
+            const uint32_t pace     = s.result == STORAGE_SYNC_OK ? (uint32_t)SYNC_MIN_MS : est_ms;
+            const uint8_t  by_time  = MIN(4, elapsed * 4 / pace);
+            const uint8_t  by_bytes = s.result == STORAGE_SYNC_OK ? 4 : s.total ? s.done * 4 / s.total : 0;
+            state.filled            = MIN(by_time, by_bytes);
             if (state.filled == 4) {
-                // the speed that sizes the next bar, kept within sensible bounds: a sync that waited a long time for its
-                // copy to the other half would otherwise make every later bar longer and longer
+                // the speed that sizes the next bar, kept within sensible bounds: one slow sync (resends, a busy chip)
+                // would otherwise make every later bar longer and longer
                 const uint32_t took = ok_at - phase_at;
                 if (s.total && took) speed = MIN(MAX(s.total * 1000 / took, (uint32_t)SYNC_MIN_BYTES_PER_S), (uint32_t)SYNC_MAX_BYTES_PER_S);
                 if (++good >= SYNC_CLEAR_AFTER) state.fails = 0;

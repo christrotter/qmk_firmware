@@ -84,7 +84,6 @@
 #    define STORAGE_FS_RETRIES 10            // tries at a flash command before littlefs sees an io error
 #    define STORAGE_FS_IDLE_MS 50            // ms between the idle thread's checks for work
 #    define STORAGE_FS_TEST_SIZE 8192        // bytes in /sys/test, written and checked after each mount
-#    define STORAGE_FS_STRESS_MS 10000       // ms of back-to-back test-file rewrites after the config screen opens
 #    define STORAGE_FS_MOUNT_TRIES 3         // mount attempts before a chip with littlefs on it is reported as failed
 #    define STORAGE_FILES_IDLE_TIMEOUT_MS 10000 // ms without a packet before a half-sent write is dropped (or a read closed)
 
@@ -98,7 +97,6 @@
 
 // a host sync's progress (SYNC_BEGIN .. SYNC_END), for the keymap's fins and messages
 #    define STORAGE_SYNC_TIMEOUT_MS 10000    // ms without a host request before an unfinished sync counts as failed
-#    define STORAGE_SYNC_COPY_WAIT_MS 30000  // ms a finished sync waits for its copy to the other half before it's done anyway
 
 // STORAGE_EEPROM (rules.mk): qmk's settings on this chip instead of the mcu's last flash sector (storage_eeprom.c)
 #    ifdef STORAGE_EEPROM

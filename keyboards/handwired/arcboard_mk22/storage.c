@@ -58,7 +58,6 @@ void storage_task(void) {
 #ifdef SPLIT_KEYBOARD
     if (is_keyboard_master()) {
         storage_split_task(); // and requests for the other half's chip
-        storage_fs_link(is_transport_connected());
     }
 #endif
     if (step == STEP_DONE) return;

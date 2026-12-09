@@ -144,7 +144,6 @@ static bool copy(bool to_remote, const char *name, const meta_t *m) {
         req[9] = len;
         memcpy(&req[NAME_OFFSET], &data[NAME_OFFSET], len);
         if (!ask(to_remote, req, reply) || reply[5] != FILES_OK) return false;
-        if (to_remote) storage_fs_copied(len); // part of a host sync's progress, when one is running
         offset += len;
     }
 

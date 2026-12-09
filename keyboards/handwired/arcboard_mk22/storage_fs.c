@@ -9,7 +9,7 @@
 // while the chip is busy and STORAGE_FS_PAGE_GAP_MS between pages. the main loop only loses those short bursts.
 //
 // the thread calls nothing from qmk except the spi driver (through storage_flash.c). it talks to the main loop through
-// the volatile status below, the stress flag, and a one-packet mailbox for raw hid file requests: the main loop copies
+// the volatile status below and a one-packet mailbox for raw hid file requests: the main loop copies
 // a request in and wakes the thread, the thread answers into the reply slot, and the main loop sends it (usb is only
 // ever touched from the main loop)
 
@@ -40,23 +40,18 @@ static THD_WORKING_AREA(fs_thread_area, STORAGE_FS_STACK_SIZE);
 static lfs_t fs;
 
 static volatile storage_fs_state_t state;
-static volatile uint16_t           generation, used_kb, write_ms, rewrites;
+static volatile uint16_t           generation, used_kb, write_ms;
 static volatile uint32_t           boots;
 static volatile int16_t            error;
 static volatile storage_fs_step_t  fail_step;
-static volatile bool               stress_requested;
 static volatile bool               mounted, thread_started, is_master;
 static volatile bool               replicate_due; // a host commit or delete to copy to the other half
-static volatile bool               link_up;       // master: the other half is connected (from the main loop)
 
 // the latest host sync. written by the file thread; storage_sync_get copies it under the lock
 static struct {
     storage_sync_t pub;
     bool           active;
-    bool           waiting_copy; // the host is done; the pushed files are still being copied to the other half
-    uint32_t       push;
-    uint32_t       file_base;    // bytes counted before the file the host is writing or reading now
-    systime_t      host_done_at;
+    uint32_t       file_base; // bytes counted before the file the host is writing or reading now
 } job;
 
 // raw hid mailbox. request_pending: set by the main loop, cleared by the thread once reply is filled in, which sets
@@ -86,19 +81,11 @@ uint16_t storage_fs_used_kb(void) {
 uint16_t storage_fs_write_ms(void) {
     return write_ms;
 }
-uint16_t storage_fs_rewrites(void) {
-    return rewrites;
-}
 int16_t storage_fs_error(void) {
     return error;
 }
 storage_fs_step_t storage_fs_fail_step(void) {
     return fail_step;
-}
-
-void storage_fs_stress(void) {
-    stress_requested = true;
-    if (thread_started) chBSemSignal(&wake);
 }
 
 // the reply's header: the keyboard as source, the request's type, subtype and id echoed back
@@ -332,25 +319,16 @@ static void handle_request(void) {
             chSysLock();
             job.pub.id     = job.pub.id == 255 ? 1 : job.pub.id + 1;
             job.pub.result = STORAGE_SYNC_RUNNING;
-            job.pub.total  = push + pull + (link_up ? push : 0); // pushed files are then copied to the other half
+            job.pub.total  = push + pull; // the copy to the other half runs afterwards, in the background
             job.pub.done   = 0;
             chSysUnlock();
-            job.active       = true;
-            job.waiting_copy = false;
-            job.push         = push;
-            job.file_base    = 0;
+            job.active    = true;
+            job.file_base = 0;
             break;
         }
         case FILES_SYNC_END:
-            if (!job.active) break;
-            if (request[6] != 0) {
-                sync_finish(STORAGE_SYNC_FAILED);
-            } else if (job.push && link_up && replicate_due) {
-                job.waiting_copy = true; // done once the copy to the other half has run
-                job.host_done_at = chVTGetSystemTimeX();
-            } else {
-                sync_finish(STORAGE_SYNC_OK);
-            }
+            // a sync is done once the half with usb has the files; the copy to the other half follows on its own
+            if (job.active) sync_finish(request[6] != 0 ? STORAGE_SYNC_FAILED : STORAGE_SYNC_OK);
             break;
         case FILES_FORMAT: {
             const uint32_t magic = ((uint32_t)request[6] << 24) | ((uint32_t)request[7] << 16) | ((uint32_t)request[8] << 8) | request[9];
@@ -423,17 +401,12 @@ void storage_sync_get(storage_sync_t *out) {
     chSysUnlock();
 }
 
-void storage_fs_link(bool up) {
-    link_up = up;
-}
-
 static void sync_finish(storage_sync_result_t result) {
     chSysLock();
     job.pub.result = result;
     if (result == STORAGE_SYNC_OK) job.pub.done = job.pub.total;
     chSysUnlock();
-    job.active       = false;
-    job.waiting_copy = false;
+    job.active = false;
 }
 
 static void sync_progress(uint32_t done) {
@@ -441,10 +414,6 @@ static void sync_progress(uint32_t done) {
     chSysLock();
     job.pub.done = MIN(done, job.pub.total);
     chSysUnlock();
-}
-
-void storage_fs_copied(uint32_t bytes) {
-    sync_progress(job.pub.done + bytes);
 }
 
 static uint32_t get32(const uint8_t *p) {
@@ -495,18 +464,11 @@ static void replicate_when_due(void) {
     last_run      = chVTGetSystemTimeX();
     storage_replicate(&fs, (uint16_t)boots); // the boot count tells this boot's requests from the last boot's
     last_run = chVTGetSystemTimeX();
-    // a sync counts as done once the half with usb has the files, so a failed copy doesn't fail it
-    if (job.waiting_copy) sync_finish(STORAGE_SYNC_OK);
 }
 
-// a sync whose host went quiet before SYNC_END failed; one still waiting for the copy is done after a while anyway
+// a sync whose host went quiet before SYNC_END failed
 static void sync_timeouts(void) {
-    if (!job.active) return;
-    if (job.waiting_copy) {
-        if (TIME_I2MS(chVTTimeElapsedSinceX(job.host_done_at)) >= STORAGE_SYNC_COPY_WAIT_MS) sync_finish(STORAGE_SYNC_OK);
-    } else if (TIME_I2MS(chVTTimeElapsedSinceX(last_request)) >= STORAGE_SYNC_TIMEOUT_MS) {
-        sync_finish(STORAGE_SYNC_FAILED);
-    }
+    if (job.active && TIME_I2MS(chVTTimeElapsedSinceX(last_request)) >= STORAGE_SYNC_TIMEOUT_MS) sync_finish(STORAGE_SYNC_FAILED);
 }
 
 static bool count_boot(void) {
@@ -569,7 +531,6 @@ static bool test_file(void) {
     }
     lfs_file_close(&fs, &file);
 
-    rewrites++;
     const lfs_ssize_t blocks = lfs_fs_size(&fs);
     if (blocks >= 0) used_kb = blocks * (STORAGE_FLASH_SECTOR_SIZE / 1024);
     generation++;
@@ -592,15 +553,6 @@ static THD_FUNCTION(fs_thread, arg) {
         if (mounted) storage_files_idle(&fs);
         replicate_when_due();
         sync_timeouts();
-        if (!stress_requested || !mounted || state == STORAGE_FS_FAILED) continue;
-        stress_requested = false;
-        set_state(STORAGE_FS_STRESSING);
-        const systime_t started = chVTGetSystemTimeX();
-        while (TIME_I2MS(chVTTimeElapsedSinceX(started)) < STORAGE_FS_STRESS_MS) {
-            if (!test_file()) break;
-            answer_pending(); // the host waits on each reply, so don't make it wait out the whole stress run
-        }
-        if (state == STORAGE_FS_STRESSING) set_state(STORAGE_FS_READY);
     }
 }
 

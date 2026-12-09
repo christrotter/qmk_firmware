@@ -503,10 +503,6 @@ static void draw_config(void) {
     config_y += font->line_height;
     config_fails_y = config_y;
     config_y += font->line_height;
-#if defined(STORAGE_ENABLE)
-    // rewrite the test file for a while, so SCANS below shows the scan rate while the file thread is writing
-    storage_fs_stress();
-#endif
     config_scans_y = config_y;
     config_y += font->line_height;
     config_appsense_y = config_y;
@@ -575,11 +571,9 @@ static void config_files_line(void) {
         case STORAGE_FS_TESTING:
             snprintf(detail, sizeof(detail), "testing");
             break;
+        case STORAGE_FS_STRESSING: // never set since 4.2.0
         case STORAGE_FS_READY:
             snprintf(detail, sizeof(detail), "%lub %uK %ums", (unsigned long)storage_fs_boots(), storage_fs_used_kb(), storage_fs_write_ms());
-            break;
-        case STORAGE_FS_STRESSING:
-            snprintf(detail, sizeof(detail), "writing %u", storage_fs_rewrites());
             break;
         case STORAGE_FS_FAILED: {
             const storage_fs_step_t step = storage_fs_fail_step();

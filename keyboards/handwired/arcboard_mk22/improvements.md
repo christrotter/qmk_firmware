@@ -32,10 +32,10 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 - SPI flash self-test (W25Q128, `storage.c`): each half checks its chip after boot, result on the config screen; phase 1 of [`keyboard-files.md`](keyboard-files.md) (2026-12-09, 3.2.0; both halves pass, erase 45–46 ms)
 - LittleFS on the SPI flash, on its own thread: mounts, counts boots, writes and checks a test file, `FILES` line on the config screen; phase 2 (2026-12-09, 3.3.0)
 - raw HID file protocol (`_FILES`, `0x0C`): list, meta, write with checked commit, read, delete, format, 5 older versions per file; `claude-tools/keyboard-files.swift`; phase 3 (2026-12-09, 3.4.0)
-- host sync engine (qmk-hid-host `src/sync/`): profiles, history and config backed up to the keyboard and pulled on another Mac; three-way merge per profile, conflicts handed to the menu-bar app; phase 4a (2026-12-09, checked with the keyboard)
+- host sync engine (qmk-hid-host `src/sync/`): profiles, history and config backed up to the keyboard and pulled on another Mac; three-way merge per profile, conflicts handed to the menu-bar app; phase 4a (2026-12-09, checked with the keyboard). Faster since 2026-12-09: backs up 1.5 s after a change (was 5 s, checked every 500 ms), and the HID write and read threads no longer sleep 10 ms per packet; quick saves don't queue up: a push whose file changes mid-way is dropped and the latest sent instead (issue 37); a failed try is retried after 1 s, doubling to 30 s while failures repeat (was 30 s at once, issue 39)
 - menu-bar app: "Keyboard backup" status lines and an icon badge, conflict alerts showing both sides, Keyboard Backup History window with restore; editor history capped at 5 per profile (qmk-hid-host `macos/Sync.swift`); phase 4b (2026-12-09, checked)
 - both halves keep the host's files: the half with USB copies them to or from the other half over a split RPC, newer wins; phase 5 (2026-12-09, 3.5.0, checked on the board)
-- a host sync on the board: the fins as one orange progress bar for the whole sync (host `SYNC_BEGIN`/`SYNC_END`), red flash on failure, the slave's row C a message area (`SYNCING...`, `SYNC FAILED`, `SYNCFAILS n`) instead of its scan count, `SYNCFAILS` on the config screen; phase 6 (2026-12-09, 3.6.0-3.6.2, both repos, checked on the board)
+- a host sync on the board: the fins as one orange progress bar for the whole sync (host `SYNC_BEGIN`/`SYNC_END`), red flash on failure, the slave's row C a message area (`SYNCING...`, `SYNC FAILED`, `SYNCFAILS n`) instead of its scan count, `SYNCFAILS` on the config screen; phase 6 (2026-12-09, 3.6.0-3.6.2, both repos, checked on the board). Since 4.1.0 the bar ends when the half with USB has the files; the copy to the other half runs afterwards in the background. Since 4.2.0 a finished sync is never held on the fins by a slow one before it
 - settings on the SPI flash (`STORAGE_EEPROM`, on since 4.0.0; `rules.mk` says how to turn it off): a custom wear-leveling backing store, and a chip lock so the settings and the file thread can share it; phases 7 and 8 (2026-12-09, 3.7.0 built, 4.0.0 on)
 
 ### Keymap and input
@@ -170,6 +170,7 @@ Detail and numbers in `performance.md`.
 
 | What | Repo | When | Why it went | Replaced by / detail |
 |---|---|---|---|---|
+| config screen stress run: opening it rewrote the 8 KB test file back to back for 10 s, to watch `SCANS` while the file thread wrote | firmware | removed 2026-12-09 (4.2.0) | stalled host syncs, which only got answers between rewrites (issue 40) | |
 | per-app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`) and AppSense app IDs | firmware, qmk-hid-host | removed 2026-12-08 (3.0.0) | QMK's 32-layer cap, and each app needed a flash | app profiles (`_APP`, `profiles.json`) |
 | LVGL integration | firmware | removed 2026-12-01 | not used; UI is Quantum Painter | QP UI (`ui.c`) |
 | drashna `drag_scroll` community module | firmware | removed 2026-11-25 ("for now") | | own drag-scroll in `arcboard_mk22.c` (`DRG_TOG`) |
@@ -250,6 +251,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | app profiles: one chameleon `_APP` layer that takes on the focused app's or tab's controls from a host-side file, edited in the menu-bar app, with a bypass for typing, and actions (zoom, pan, back, …) that feel the same in every app while each app supplies how it's done; replaces the per-app layers (all three repos) | [`app-profiles.md`](app-profiles.md) | 2026-12-07 |
 | host files travel with the keyboard: LittleFS on the board's W25Q128 SPI flash, the host backs its files up after each change and pulls them automatically when it's behind, merges per profile when both sides changed and asks when the same profile changed on both, keeps a restorable history; progress on the board as the four fins filling in orange; design in [`keyboard-files.md`](keyboard-files.md) | conversation | 2026-12-09 |
 | History window: restore one of the keyboard's own 5 kept versions, not only this Mac's snapshots (qmk-hid-host) | `keyboard-files.md` phase 4 | 2026-12-09 |
+| faster copies to the other half (the rest of "faster syncs"; the host sleeps, debounce and ending the bar early were done 2026-12-09, 4.1.0): start the copy on `SYNC_END` instead of after the 2 s settle, and re-poll a "busy" split RPC sooner than 10 ms (~1 KB/s now; costs scans while copying) | conversation | 2026-12-09 |
 | licence compliance before selling boards: QMK is GPL-2.0-or-later, so tag each shipped firmware version and link its source; LittleFS (BSD-3-Clause, in `littlefs/` since 3.3.0) needs its copyright notice and licence text in the docs or a licences page | conversation | 2026-12-09 |
 
 ### Hardware (next revision)
