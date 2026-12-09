@@ -14,7 +14,7 @@ The host's files (`profiles.json`, its history, `qmk-hid-host.json`) live on the
 - **Five versions of history.** The keyboard keeps the previous 5 versions of each file. Before an overwrite, it renames the current copy, so history costs no transfer. The host keeps its own 5 snapshots too, and `profiles-history.json` (the editor's per-profile history) is capped at 5 per profile. Space: about 6× each file's size on a 16 MB chip, e.g. 300 KB for a 50 KB `profiles.json`; RAM: none, since files stream through in chunks.
 - **Input never pauses.** File work runs on its own thread; the transfer is paced for the scan rate and mouse reports, not hurried.
 - **The fins tell the story,** with no display icon. Orange for a sync or a pull, red for a failure.
-- **Internal EEPROM stays usable** as the fallback until the SPI chip has proven itself (see "Settings storage").
+- **Internal EEPROM stays usable** as the fallback until the SPI chip has proven itself (see "Settings storage"). Since 4.0.0 (phase 8) the SPI chip is the default anyway, by the user's decision; the internal store is a rebuild away.
 - **Licence compliance** is deferred (`improvements.md`, Host and WLED).
 
 ## Hardware
@@ -115,12 +115,12 @@ Built in 3.5.0 (`storage_replicate.c`, `storage_split.c`).
 
 ## Settings storage (EEPROM)
 
-Built in 3.7.0, **off** (`STORAGE_EEPROM ?= no`). How it's built, where the plan below differs:
+Built in 3.7.0, **on** in every build since 4.0.0 (`STORAGE_EEPROM ?= yes`; phase 8). How it's built, where the plan below differs:
 - **Not QMK's `spi_flash` wear-leveling driver.** That forces QMK's SPI flash driver (`FLASH_DRIVER := spi`), which has no lock. Instead `WEAR_LEVELING_DRIVER = custom`, and `storage_eeprom.c` is the backing store (init, erase, read, write), modelled on QMK's `wear_leveling_flash_spi.c`, on `storage_flash.c`. Values are stored complemented, as QMK's does, so erased flash reads as zero.
 - **Where:** `STORAGE_EEPROM_ADDR`, the 64 KB block at 4 MB, just after LittleFS; 1 KB of settings (`WEAR_LEVELING_LOGICAL_SIZE`, as the internal store has), 64 KB of log, erased as one 64 KB block (~150 ms typical on the main loop, 2 s max, from memory).
 - **Sharing the chip:** every command in `storage_flash.c` takes a ChibiOS mutex, reads the status, and goes ahead only if the chip is idle, so a write enable and its program or erase stay together and nobody sends a command while the other user's operation is still running. The settings functions wait (1 ms at a time) until the chip is idle again before returning; the file thread, finding the chip busy, waits for idle and retries (`STORAGE_BUSY_TIMEOUT_MS` after its own operations, which allows for a settings block erase).
 - **The switch lives in `storage_eeprom.mk`,** included from `rules.mk`: QMK's tools read `EEPROM_DRIVER` and `WEAR_LEVELING_DRIVER` straight from `rules.mk`'s text, whatever `ifeq` is around them, which first turned it on in every build.
-- **To try it:** `STORAGE_EEPROM=yes ./build.sh flash` (make takes the `?=` from the environment; `build.sh` always recompiles, so a separate `qmk compile -e` gets overwritten, and a `STORAGE_EEPROM = yes` line only counts above the `?=` in `rules.mk`). The config screen's title reads `SPI EEPROM LEFT` / `RIGHT`. `./build.sh flash` without it brings the internal store back as it was.
+- **To turn it off** (an emergency: settings lost or not saving, the chip failing its self-test): `STORAGE_EEPROM=no ./build.sh flash` on both halves, or change the default in `rules.mk` (its comment says how). Make takes the `?=` from the environment; `build.sh` always recompiles, so a separate `qmk compile -e` gets overwritten, and a line setting it only counts above the `?=`. The internal store comes back as it was. With it on, the config screen's title reads `SPI EEPROM LEFT` / `RIGHT`.
 
 
 Today QMK keeps settings in a 2 KB wear-leveling log in the last 128 KB internal flash sector. When the log fills (roughly every 100–200 settings changes; inferred), that sector is erased. On the single-bank F407 that freezes the whole MCU for about 1–2 s (estimated, datasheet from memory). The freeze hasn't been looked for on the board.
@@ -211,7 +211,8 @@ One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS
    - The editor's history (`profiles-history.json`, Revert to Previous) is capped at 5 per profile instead of 20, so the file stays small: the host writes about one packet per 10 ms, ~1.5 KB/s, so a 2.5 KB `profiles.json` takes ~2 s.
 5. **Copy to the other half** (new RPC; flash both halves). 3.5.0, passed on the board 2026-12-09.
 6. **The board's UI:** fins, failure notice, slave message area, config page lines (3.6.0-3.6.2, plus qmk-hid-host's `sync_begin`/`sync_end`; passed on the board 2026-12-09).
-7. **Settings on the SPI flash** (major release), only after the chip has held up for a while. Built in 3.7.0 behind `STORAGE_EEPROM`, off; passed a trial on the board 2026-12-09. Turning it on for good waits for "When the chip has proven itself".
+7. **Settings on the SPI flash** (major release), only after the chip has held up for a while. Built in 3.7.0 behind `STORAGE_EEPROM`, off; passed a trial on the board 2026-12-09. Turned on in phase 8.
+8. **Settings on the SPI flash in every build** (4.0.0, major): `STORAGE_EEPROM` defaults to `yes`, with a comment in `rules.mk` on how to turn it off. Done before the checks below were finished, by the user's decision (2026-12-09); they still say whether to keep it.
 
 ## When the chip has proven itself (before phase 7)
 

@@ -26,9 +26,12 @@ ifeq ($(strip $(STORAGE_ENABLE)), yes)
 endif
 
 # settings (qmk's eeprom) on the spi flash instead of the mcu's last flash sector, whose erase freezes the mcu for ~1-2 s
-# (keyboard-files.md, phase 7). off until the chip has proven itself. switching resets the settings once; each store keeps
-# its own copy, so switching back finds the internal one as it was. flash both halves
-STORAGE_EEPROM ?= no
+# (keyboard-files.md, phases 7 and 8). on since 4.0.0. switching resets the settings once; each store keeps its own copy,
+# so switching back finds the internal one as it was.
+# to turn it off in an emergency (settings lost or not saving, chip failing its self-test): build and flash both halves
+# with STORAGE_EEPROM=no ./build.sh flash, or for good change the line below to "STORAGE_EEPROM ?= no" (a line added
+# further down is too late: the ifeq below has already been read). STORAGE_ENABLE = no needs this off too
+STORAGE_EEPROM ?= yes
 ifeq ($(strip $(STORAGE_EEPROM)), yes)
     ifneq ($(strip $(STORAGE_ENABLE)), yes)
         $(error STORAGE_EEPROM needs STORAGE_ENABLE)

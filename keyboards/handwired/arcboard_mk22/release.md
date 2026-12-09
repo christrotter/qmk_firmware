@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.0.0 | 2026-12-09 | `STORAGE_EEPROM` on | major | yes | | settings on the SPI flash in every build; settings reset once (keyboard files phase 8) |
 | 3.7.0 | 2026-12-09 | adds `storage_eeprom.c` | minor | | | settings on the SPI flash, behind `STORAGE_EEPROM` (off) (keyboard files phase 7) |
 | 3.6.2 | 2026-12-09 | copy wait 5 s, bar capped | patch | | | copy to the other half no longer times out on a commit; the bar can't hang (issue 34) |
 | 3.6.1 | 2026-12-09 | `INFO` reports copy failures | patch | | | why a copy to the other half failed, for issue 34 |
@@ -61,6 +62,12 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.2.1 | 2026-08-04 | `25016e97c6` | patch | | | right-half RGB fixed |
 | 0.2.0 | 2026-08-03 | `60b3519502` | minor | yes | | matrix, encoders, ledmaps, split serial |
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
+
+## 4.x: settings on the SPI flash
+
+### 4.0.0 (2026-12-09, the commit that turns `STORAGE_EEPROM` on)
+
+major: phase 8 of `keyboard-files.md`. `STORAGE_EEPROM` defaults to `yes` (keyboard `rules.mk`), so QMK's settings live on the SPI flash (3.7.0's backing store) instead of the MCU's last flash sector. Every setting (palette, haptics, RGB and the rest) starts from its default once. Turned on before the "chip has proven itself" checks were done, by the user's decision; the trial on 3.7.0 passed. Both halves: each half keeps its own settings, so a half left on 3.x keeps the internal store. To go back: `STORAGE_EEPROM=no ./build.sh flash` on both halves (or change the default in `rules.mk`), which finds the internal settings as they were. If `OSL` taps do nothing after switching (a half read QMK's keymap settings as zero, issue 35), `EE_CLR` on that half fixes it.
 
 ## 3.x: app profiles
 
