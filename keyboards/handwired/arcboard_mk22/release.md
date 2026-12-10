@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.1.1 | 2026-12-10 | issue 31 | patch | | | one drag-scroll keycode, `DRG_TOG`: the dead `DRAG_SCROLL` and `DRGSCRL` are gone, and app profiles can name `DRG_TOG` |
 | 5.1.0 | 2026-12-10 | WLED dragscroll segment | minor | | yes | the WLED strip's dragscroll segment pulses orange while drag-scroll (`DRG_TOG`) is on |
 | 5.0.1 | 2026-12-10 | issue 41 | patch | | | haptics, clock and app profiles keep running in a build without the display; no change on this board |
 | 5.0.0 | 2026-12-09 | config screen tabs, haptic per device | major | yes | | the config screen has tabs (`GENERAL`, `HAPTIC`, `MOUSE`); the ring, each top encoder and the keys get their own haptic effect, set from the `HAPTIC` tab; the sparkle palette resets once |
@@ -76,6 +77,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.1.1 (2026-12-10, issue 31)
+
+patch: there were three drag-scroll keycodes and only `DRG_TOG` (`DRAGSCROLL_MODE_TOGGLE`, `0xFFF1`) did anything; the keymap's `DRAG_SCROLL` and the board's `DRAGSCROLL_MODE`/`DRGSCRL` (`0xFFF0`) had no handler. Both are removed and `DRG_TOG` keeps `0xFFF1`. The keymap's custom keycodes after `KC_YAY` move down by one; profiles name them, and the host asks for the numbers on every connect, so only a profile that gives one as a raw number needs changing. The `KEYCODE` reply now lists the keyboard's own keycodes (just `DRG_TOG`) after the keymap's, so a profile can say `"keycode": "DRG_TOG"`; the wire format is unchanged, so the current host picks it up.
 
 ### 5.1.0 (2026-12-10, the commit that adds `_WLED_DRAGSCROLL`)
 

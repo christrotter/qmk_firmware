@@ -43,6 +43,18 @@ static const char *const custom_keycode_names[] = {CUSTOM_KEYCODE_LIST(CUSTOM_KE
 #undef CUSTOM_KEYCODE_NAME
 _Static_assert(ARRAY_SIZE(custom_keycode_names) == CUSTOM_KEYCODE_END - SAFE_RANGE, "custom keycode names don't match the enum");
 
+// the keyboard's own keycodes (arcboard_mk22.h), reported after the keymap's so profiles can name them too
+typedef struct {
+    uint16_t    keycode;
+    const char *name;
+} board_keycode_t;
+static const board_keycode_t board_keycodes[] = {
+#ifdef POINTING_DEVICE_ENABLE
+    {DRG_TOG, "DRG_TOG"},
+#endif
+};
+#define KEYCODE_NAME_COUNT (ARRAY_SIZE(custom_keycode_names) + ARRAY_SIZE(board_keycodes))
+
 // slot ids: key positions are row * MATRIX_COLS + col, encoder directions follow from SLOT_ENCODER_FIRST
 #define SLOT_KEYS_END (MATRIX_ROWS * MATRIX_COLS)
 #define SLOT_ENCODER_FIRST 0x90
@@ -223,7 +235,7 @@ static void receive_commit(const uint8_t *data, uint16_t generation) {
     send_ack(generation, try_apply() ? ACK_APPLIED : ACK_STAGED, stage.ignored);
 }
 
-// the host asks for one custom keycode at a time by index; the reply carries the count, so it knows when to stop. an
+// the host asks for one custom keycode at a time by index (the keymap's, then the keyboard's); the reply carries the count, so it knows when to stop. an
 // index past the end gets the count and an empty name
 static void reply_keycode(const uint8_t *data) {
     const uint8_t index  = data[6];
@@ -235,13 +247,20 @@ static void reply_keycode(const uint8_t *data) {
     out[4]                = data[4]; // the request's id, echoed
     out[5]                = data[5];
     out[6]                = index;
-    out[7]                = ARRAY_SIZE(custom_keycode_names);
-    if (index < ARRAY_SIZE(custom_keycode_names)) {
-        const uint16_t keycode = SAFE_RANGE + index;
-        out[8]                 = keycode >> 8;
-        out[9]                 = keycode & 0xFF;
+    out[7]                = KEYCODE_NAME_COUNT;
+    if (index < KEYCODE_NAME_COUNT) {
+        uint16_t    keycode;
+        const char *name;
+        if (index < ARRAY_SIZE(custom_keycode_names)) {
+            keycode = SAFE_RANGE + index;
+            name    = custom_keycode_names[index];
+        } else {
+            keycode = board_keycodes[index - ARRAY_SIZE(custom_keycode_names)].keycode;
+            name    = board_keycodes[index - ARRAY_SIZE(custom_keycode_names)].name;
+        }
+        out[8] = keycode >> 8;
+        out[9] = keycode & 0xFF;
         // NUL-padded; a name that fills the field isn't NUL-terminated
-        const char *name = custom_keycode_names[index];
         memcpy(&out[KEYCODE_NAME_OFFSET], name, MIN(strlen(name), sizeof(out) - KEYCODE_NAME_OFFSET));
     }
     raw_hid_send(out, sizeof(out));

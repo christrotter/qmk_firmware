@@ -92,7 +92,6 @@
 // one's name and number to qmk-hid-host, and profiles can use them by name even after the order changes
 #define CUSTOM_KEYCODE_LIST(X) \
     X(KC_YAY)                  \
-    X(DRAG_SCROLL)             \
     X(ALT_TAB)                 \
     X(SFT_ALT_TAB)             \
     X(SUP_ALT_TAB)             \

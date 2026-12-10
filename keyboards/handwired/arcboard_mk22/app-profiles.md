@@ -741,7 +741,7 @@ Every packet keeps the existing 32-byte framing: `[0..1]` source ID (big-endian;
 | 7 | the keyboard's protocol version |
 | 8 | entries ignored (unknown slot or type) |
 
-**`KEYCODE`** (subtype `0x06`, added in phase 3): the host asks for the keyboard's custom keycodes one at a time.
+**`KEYCODE`** (subtype `0x06`, added in phase 3): the host asks for the keyboard's custom keycodes one at a time. They are the keymap's (`CUSTOM_KEYCODE_LIST`, from `SAFE_RANGE`) and then the keyboard's own (`DRG_TOG`).
 
 | Bytes | Request (host → keyboard) | Reply (keyboard → host) |
 |---|---|---|

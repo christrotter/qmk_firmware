@@ -69,10 +69,10 @@ enum userspace_layers {
 
 #if defined(POINTING_DEVICE_ENABLE)
     enum board_keycodes {
-        DRAGSCROLL_MODE = 0xFFF0, // copilot suggests not reusing SAFE_RANGE, but rather something very high, so using 0xFFF0 arbitrarily
-        DRAGSCROLL_MODE_TOGGLE,
+        // kept clear of SAFE_RANGE, where the keymap's own keycodes start. 0xFFF1 rather than 0xFFF0, as it was when
+        // an unused hold variant sat at 0xFFF0, so app profiles that name it by number keep working
+        DRAGSCROLL_MODE_TOGGLE = 0xFFF1,
     };
-    #define DRGSCRL DRAGSCROLL_MODE
     #define DRG_TOG DRAGSCROLL_MODE_TOGGLE
 
     bool kb_get_pointer_dragscroll_enabled(void);
