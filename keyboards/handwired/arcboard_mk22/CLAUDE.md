@@ -8,7 +8,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - **Never edit anything outside this keyboard folder.** The repo is a fork of QMK and the rest isn't our code: core, drivers, platforms, build system and other keyboards are read-only. Keyboard-level and keymap-level changes in this folder are fine. If a fix seems to need a core change, override it from here (weak functions, `config.h`, `_kb`/`_user` hooks), or stop and say so. `../arcboard_mk20` is the previous board, for reference only.
 - `readme.md`: how each subsystem works and why. Search it for the subsystem you're about to change. "Old notes" onward is historical.
 - `performance.md`: scan-rate analysis, what's been tried, and open suggestions. Read it before performance work. Its settings can lag the code; `config.h` wins.
-- `issues.md`: running tally of open issues. Its header explains the format.
+- `issues.md`: running tally of open issues, ranked by priority (P1 first). Its header explains the format and the priorities; mention any open P1 when starting work here.
 - `issues-fixed.md`: fixed issues, moved out of `issues.md`.
 - `wont-do.md`: changes we've decided against, and why. Read it before proposing or starting a fix or tuning change. Its header explains the format.
 - `improvements.md`: running list of the current feature set, features tried and removed, and ideas, across this repo, `~/git/qmk-hid-host` and `~/git/wled-pipeline`. Its header explains the format. Keep it current in the same change as the work:
