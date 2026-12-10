@@ -143,7 +143,7 @@ Detail and numbers in `performance.md`.
 - app profiles, firmware side (phase 1 of [`app-profiles.md`](app-profiles.md), 2026-12-08, confirmed on the board): the `_APP` layer takes a profile pushed over raw HID (`_PROFILE`, `0x0A`: begin, entries, commit, ack): keycodes for any key or encoder direction, dpad led colours, a label for the layer cell, and a colour for the layer fin and WLED. Swapped in once every key is up, synced to the slave. `claude-tools/app-profile-push.swift` pushes test profiles; 3.0.0 (phase 3, confirmed on the board) removes the per-app layers, and lists the keymap's custom keycodes by name so profiles can use them
 - Chrome tab detection: a mapped domain (e.g. `cad.onshape.com` → Fusion) switches like an app, by AppleScript polling (2026-02-14); with app profiles, a profile's `match` names the domain instead of `chromeTabMappings`
 - relay: packets between devices, used for the foot pedals' layer (2025-01 upstream; layer control moved from pedals to keyboard 2025-11-30)
-- 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01)
+- 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01); sent only while the host's providers are started, so the cell shows they're up, not just that the host can write (host issue 8, 2026-12-10, not yet confirmed on the keyboard)
 - WLED layer segment set to the keyboard's layer colour (2026-12-05)
 - WLED mouse segment follows the automouse fin; pulses while the automouse is toggled on (2026-12-05/06)
 - screensaver packet runs `open -a ScreenSaverEngine` (2026-12-06)
@@ -215,7 +215,6 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | APPSENSE pulse: fill only around the text box | `performance.md` 5b | 2026-11-29 |
 | sparkle panel: spread cells across loop passes to cut stalls while typing | `performance.md` 5c | 2026-11-29 |
 | bigger QP pixdata buffer | `performance.md` 5d | 2026-11-29 |
-| heartbeat that shows providers are alive, not just that the host can write | qmk-hid-host issue 8 | 2026-12-01 |
 | low RTC battery warning: read VBAT on ADC1 channel 18 now and then | conversation | 2026-12-06 |
 | version mismatch warning: the slave sends its version over the ui sync, and the startup/config screen flags halves on different builds (needs both halves flashed once) | conversation | 2026-12-08 |
 
