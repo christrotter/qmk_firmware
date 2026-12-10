@@ -17,6 +17,9 @@
 #if defined(QUANTUM_PAINTER_ENABLE)
 #    include "ui.h"
 #endif
+#if defined(MEETING_ENABLE)
+#    include "meeting.h"
+#endif
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
@@ -277,6 +280,11 @@ uint32_t heartbeat_timer = 0; // add this line
             case _FILES:
 #    if defined(STORAGE_ENABLE)
                 storage_hid_receive(data);
+#    endif
+                break;
+            case _MEETING:
+#    if defined(MEETING_ENABLE)
+                meeting_receive(data);
 #    endif
                 break;
             // case _DRAGSCROLL:

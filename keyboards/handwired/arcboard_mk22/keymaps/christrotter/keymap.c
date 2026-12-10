@@ -17,6 +17,10 @@
     #include "app_profile.h"
 #endif
 
+#if defined(MEETING_ENABLE)
+    #include "meeting.h"
+#endif
+
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
 #endif
@@ -54,6 +58,9 @@ void keyboard_post_init_user(void) {
 #if defined(APP_PROFILE_ENABLE)
     app_profile_post_init();
 #endif
+#if defined(MEETING_ENABLE)
+    meeting_post_init();
+#endif
 }
 
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
@@ -66,6 +73,11 @@ void housekeeping_task_user(void) {
 #endif
 #if defined(APP_PROFILE_ENABLE)
     app_profile_task();
+#endif
+#if defined(MEETING_ENABLE)
+    if (is_keyboard_master()) {
+        meeting_task();
+    }
 #endif
 #if defined(QUANTUM_PAINTER_ENABLE)
     ui_task();
@@ -88,7 +100,7 @@ template
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [_QWERTY] = LAYOUT(
-        KC_TILD, LGUI(KC_1), _______, _______, _______, _______,          KC_MACSHOT, _______, _______, MAGIPLAY, LGUI(KC_9), KC_EQUAL,
+        KC_TILD, LGUI(KC_1), _______, _______, _______, _______,          KC_MACSHOT, MTG_MIC, MTG_CAM, MAGIPLAY, LGUI(KC_9), KC_EQUAL,
         KC_TAB, KC_Q, KC_W, KC_E, KC_R, KC_T,                           KC_Y, KC_U, KC_I, KC_O, KC_P, KC_MINUS,
         _______, KC_A, KC_S, KC_D, KC_F, KC_G,                          KC_H, KC_J, KC_K, HOME_L, KC_QUOT, KC_SCLN,
         DRG_TOG, KC_Z, KC_X, KC_C, KC_V, KC_B,               LT(0,KC_N),HOME_M,KC_COMM,KC_DOT,KC_SLASH,OSM(MOD_LGUI),
@@ -245,6 +257,14 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     }
 #endif
     switch (keycode) {
+#if defined(MEETING_ENABLE)
+        case MTG_MIC:
+        case MTG_CAM:
+            if (record->event.pressed) {
+                meeting_toggle(keycode == MTG_CAM);
+            }
+            return false;
+#endif
         case ALT_TAB:
             if (record->event.pressed) {
               if (!kb_get_alt_tab_state()) {

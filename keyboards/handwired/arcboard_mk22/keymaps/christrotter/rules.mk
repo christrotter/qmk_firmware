@@ -23,6 +23,15 @@ ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
 endif
 endif
 
+# meeting mute and camera keys, toggled through qmk-hid-host; see meeting.c and meeting-controls.md
+MEETING_ENABLE = yes
+ifeq ($(strip $(RAW_ENABLE)), yes)
+ifeq ($(strip $(MEETING_ENABLE)), yes)
+	SRC += keymaps/christrotter/meeting.c
+	OPT_DEFS += -DMEETING_ENABLE
+endif
+endif
+
 # a host sync's progress on the fins and the slave's message area; see sync_ui.c (needs the keyboard's STORAGE_ENABLE)
 SRC += keymaps/christrotter/sync_ui.c
 

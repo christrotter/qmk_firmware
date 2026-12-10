@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.4.0 | 2026-12-10 | meeting keys | minor | yes | yes | `MTG_MIC` and `MTG_CAM` on the right top row (after `KC_MACSHOT`) mute and turn the camera on and off in the live Zoom, Teams, Slack or Meet call, through qmk-hid-host; their leds go red (muted, camera off) or green (live) while the host reports a meeting |
 | 5.3.0 | 2026-12-10 | `___o___` off leds | minor | | | `___o___` in a ledmap turns that led off; on `_QWERTY` the unmapped keys (left top row's four, the key under Tab, the right top row's second and third) are dark instead of showing the base effect |
 | 5.2.0 | 2026-12-10 | Chrome keys and `AM_Toggle` off the top row | minor | | | the base layer's top row loses Chrome tab left/right, the Chrome window cycle and `AM_Toggle`; those keys do nothing, and they and the left's fifth key show the base effect |
 | 5.1.2 | 2026-12-10 | issue 30 | patch | | | the host's `_TOGGLE_KB_RECT` packet turns on `_RECT` as a one-shot, not `_NAV`; nothing sends it yet, so no visible change |
@@ -80,6 +81,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.4.0 (2026-12-10, meeting keys)
+
+minor, both halves, host: two new keycodes, `MTG_MIC` and `MTG_CAM` (appended to `CUSTOM_KEYCODE_LIST`, so the others keep their numbers), on `_QWERTY`'s right top row, second and third keys. On the master a press sends `_MEETING` (`0x0E`) type 1 or 2 to the host; the host's `_MEETING` type 0 reports the meeting's mic and camera state, and the keys' leds show it over the ledmap (red off, green live, `MEETING_*` in the keymap `config.h`) until `MEETING_STATE_TIMEOUT_MS` passes without one. The state reaches the slave in `ui_state_t`, which is why both halves need it. An older host ignores the keys, and their leds stay dark. Design: `meeting-controls.md`.
 
 ### 5.3.0 (2026-12-10, the commit that adds `___o___`)
 

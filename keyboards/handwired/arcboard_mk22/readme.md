@@ -258,6 +258,15 @@ Design, formats and the phased plan are in `app-profiles.md`; this is how the fi
 - the keymap's custom keycodes are listed in `CUSTOM_KEYCODE_LIST` (`keymap.h`), which numbers them from `SAFE_RANGE`; `app_profile.c` reports each one's name and number when the host asks (`KEYCODE`, `0x06`), so profiles can use them by name
 - the config screen's `APPSENSE on …` line shows the profile's label, or `-` without one
 
+## meeting keys
+
+Design, the per-app methods and the packet format are in `meeting-controls.md`; this is the firmware side (`meeting.c`, `MEETING_ENABLE` in the keymap `rules.mk`).
+
+- `MTG_MIC` and `MTG_CAM` (on `_QWERTY`, right top row after `KC_MACSHOT`) send raw HID `_MEETING` (`0x0E`) type 1 or 2 from the master. qmk-hid-host finds the live Zoom, Teams, Slack or Meet call and toggles its mic or camera, whichever app is focused
+- the host reports the meeting's state as `_MEETING` type 0 (`[mic][cam][app]`, 0 unknown, 1 off, 2 live) on a change and every 2 s; the master forgets it after `MEETING_STATE_TIMEOUT_MS` (5 s) without one, checked every 64 housekeeping passes
+- leds: while the state is known, each key's led is `MEETING_OFF_COLOUR` (red: muted, camera off) or `MEETING_LIVE_COLOUR` (green) at `MEETING_BRIGHTNESS`, drawn over the ledmap (`meeting_leds`, called from `rgb_matrix_indicators_user`); otherwise the ledmap's `___o___` keeps them dark. the led follows the keycode: `meeting_post_init` finds each key's position on `_QWERTY`, and the led is only coloured while the layers showing still resolve to that keycode there
+- the slave gets the state in the ui sync (`ui_state_t.meeting`), since either half can be the master
+
 
 ## spi flash storage
 

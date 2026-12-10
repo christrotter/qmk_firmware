@@ -141,6 +141,9 @@
 #define SYNC_CLEAR_AFTER 3            // good syncs in a row that clear the SYNCFAILS count
 #define SYNC_DOTS_MS 400              // ms per step of SYNCING's dots
 #define SYNC_UI_TASK_MS 20            // ms between the master's checks of the sync's progress
+
+// meeting mute and camera keys (meeting.c, meeting-controls.md). the host resends the state every 2 s during a meeting
+#define MEETING_STATE_TIMEOUT_MS 5000 // ms without a state packet before the keys' leds go back to their ledmap colour
 #define UI_MESSAGE_PAD 16             // characters the slave's message area pads to, so a short message covers a longer one
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
@@ -161,6 +164,10 @@
     #define FIN_BRIGHTNESS_STARTUP 150   // fins at startup
     #define FIN_BRIGHTNESS_SYNC 150      // the fins as a host sync's progress bar (sync_ui.c)
     #define ENCODER_BRIGHTNESS 150        // enc1 + enc2
+    // MTG_MIC and MTG_CAM's leds while the host reports a meeting (meeting.c); otherwise their ledmap colour
+    #define MEETING_OFF_COLOUR HSV_RED     // muted, camera off
+    #define MEETING_LIVE_COLOUR HSV_GREEN  // mic live, camera on
+    #define MEETING_BRIGHTNESS 120
     // ring and encoder led colours per half (hsv initialisers); encoders are in chain order (enc1 then enc2)
     #define LEFT_RING_COLOUR HSV_GREEN
     #define RIGHT_RING_COLOUR HSV_ORANGE

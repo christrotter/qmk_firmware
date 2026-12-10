@@ -105,7 +105,9 @@
     X(UI_CFG_UP)    /* config screen (_MGMT, right dpad): highlights the line above */ \
     X(UI_CFG_DOWN)  /* config screen: highlights the line below */ \
     X(UI_CFG_LEFT)  /* config screen: the highlighted setting's previous value */ \
-    X(UI_CFG_RIGHT) /* config screen: the highlighted setting's next value */
+    X(UI_CFG_RIGHT) /* config screen: the highlighted setting's next value */ \
+    X(MTG_MIC)    /* mutes or unmutes the live meeting (zoom, teams, slack, meet) through qmk-hid-host; meeting.c */ \
+    X(MTG_CAM)    /* turns the live meeting's camera on or off, likewise */
 
 #define CUSTOM_KEYCODE_ENUM(name) name,
 enum custom_keycodes {

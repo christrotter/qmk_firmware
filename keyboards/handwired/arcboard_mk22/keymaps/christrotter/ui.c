@@ -17,6 +17,9 @@
 #include "ui.h"
 #include "display_backlight.h"
 #include "sync_ui.h"
+#if defined(MEETING_ENABLE)
+#    include "meeting.h"
+#endif
 #if defined(STORAGE_ENABLE)
 #    include "storage.h"
 #    include "storage_fs.h"
@@ -198,6 +201,9 @@ typedef struct {
     // freshly booted slave. the master only fills it in the copy it sends, so it doesn't count as a change
     uint16_t startup_in;
     sync_ui_state_t sync; // a host sync's fins and message (sync_ui.c)
+#if defined(MEETING_ENABLE)
+    meeting_state_t meeting; // the meeting keys' leds (meeting.c)
+#endif
 #if defined(HAPTIC_ENABLE)
     uint8_t haptic_effects[HAPTIC_DEVICE_COUNT]; // the master's, so the slave can show and save them (haptics.c)
 #endif
@@ -1403,6 +1409,9 @@ static void ui_sync_task(void) {
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
     ui_state.sync       = sync_ui_state();
+#if defined(MEETING_ENABLE)
+    ui_state.meeting = meeting_state();
+#endif
 #if defined(HAPTIC_ENABLE)
     haptics_get_effects(ui_state.haptic_effects);
 #endif
@@ -1664,6 +1673,9 @@ static void ui_task(void) {
     sync_ui_task(); // a host sync's progress (master), for the fins and the slave's message area
     if (!is_keyboard_master()) {
         sync_ui_set(ui_state.sync); // from the ui sync; taken here, not in its handler, which runs on the serial thread
+#if defined(MEETING_ENABLE)
+        meeting_set(ui_state.meeting); // likewise
+#endif
 #if defined(HAPTIC_ENABLE)
         haptics_set_effects(ui_state.haptic_effects); // likewise
 #endif
