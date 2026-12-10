@@ -76,7 +76,7 @@ Detail in `readme.md`, "display".
 - `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
 - clock on the slave, overlaid on the middle of the sparkle panel (hidden on bongocat), white with a 3px black outline, in Avenir Next Bold at 52px (moved from the appsense cell 2026-12-07): `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
-- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved)
+- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved); since 4.5.0 the right dpad on `_MGMT` moves an inverted highlight over its lines and left/right step the highlighted setting (so far the sparkle palette), and only `UI_CONFIG` or leaving `_MGMT` closes it
 - flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
 - the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
@@ -122,7 +122,7 @@ Detail in `keymaps/christrotter/haptics.md`.
 ### Split link
 
 - USART at 1.2 Mbaud; `FORCED_SYNC_THROTTLE_MS` 500
-- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, key count, config screen, sleep, bootloader, startup time), clock sync (2026-12-06), kb_config (automouse state)
+- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, key count, config screen and its highlighted line, sleep, bootloader, startup time), clock sync (2026-12-06), kb_config (automouse state)
 - WPM synced for the slave's panel
 
 ### Performance
@@ -203,7 +203,8 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 | Idea | Source | Added |
 |---|---|---|
-| config page: the right dpad's arrows become menu navigation keys while it's open | conversation | 2026-12-09 |
+| config screen: more lines adjustable with left/right, e.g. the haptic effect | conversation | 2026-12-09 |
+| `_MGMT`'s dpad LEDs lit while the config screen is up, so it's clear the dpad drives it | conversation | 2026-12-09 |
 | icons instead of text labels on the display, e.g. a mouse for mouse lock, a spinner for sync | conversation | 2026-12-09 |
 | keep the flashing screen lit through tinyuf2 (tinyuf2 drives B14/B1 high, or pull-ups on them next board rev) | `readme.md`, display | 2026-12-05 |
 | APPSENSE pulse: fill only around the text box | `performance.md` 5b | 2026-11-29 |
@@ -254,6 +255,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | host files travel with the keyboard: LittleFS on the board's W25Q128 SPI flash, the host backs its files up after each change and pulls them automatically when it's behind, merges per profile when both sides changed and asks when the same profile changed on both, keeps a restorable history; progress on the board as the four fins filling in orange; design in [`keyboard-files.md`](keyboard-files.md) | conversation | 2026-12-09 |
 | History window: restore one of the keyboard's own 5 kept versions, not only this Mac's snapshots (qmk-hid-host) | `keyboard-files.md` phase 4 | 2026-12-09 |
 | faster copies to the other half (the rest of "faster syncs"; the host sleeps, debounce and ending the bar early were done 2026-12-09, 4.1.0): start the copy on `SYNC_END` instead of after the 2 s settle, and re-poll a "busy" split RPC sooner than 10 ms (~1 KB/s now; costs scans while copying) | conversation | 2026-12-09 |
+| menu-bar icon: the monochrome QMK logo (`docs/public/qmk-logo-*.svg`) instead of the SF Symbol keyboard, simplified to 3 wider pins per side for legibility at 18 pt, with badges cut out of its corner and tinted (orange ! for a sync conflict, red × for a host retrying; stopped stays dimmed; maybe a slash for no keyboard) (qmk-hid-host `macos/App.swift` `updateIcon`) | conversation | 2026-12-09 |
 | licence compliance before selling boards: QMK is GPL-2.0-or-later, so tag each shipped firmware version and link its source; LittleFS (BSD-3-Clause, in `littlefs/` since 3.3.0) needs its copyright notice and licence text in the docs or a licences page | conversation | 2026-12-09 |
 
 ### Hardware (next revision)

@@ -131,9 +131,9 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______, _______, _______, _______, UI_PALETTE, _______,        _______, _______, _______, _______, _______, _______,
         _______, _______, UI_SLEEP, _______, UI_MODE, _______,          _______, _______, _______, _______, _______, _______,
         _______, _______, _______, UI_CONFIG, _______, _______,         _______, _______, _______, _______, _______, _______,
-        _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______, 
+        _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______,
         _______, _______, _______,                                      _______, _______, _______,
-        _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______
+        _______, _______, _______, _______, _______,                    UI_CFG_UP, UI_CFG_RIGHT, UI_CFG_DOWN, UI_CFG_LEFT, _______
     ),
 };
 
@@ -225,7 +225,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     }
 #if defined(QUANTUM_PAINTER_ENABLE)
     if (record->event.pressed && IS_KEYEVENT(record->event)) {
-        ui_keypress(keycode);
+        ui_keypress();
     }
 #endif
     switch (keycode) {
@@ -325,6 +325,26 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         case UI_PALETTE:
             if (record->event.pressed) {
                 ui_cycle_sparkle_palette();
+            }
+            return false;
+        case UI_CFG_UP:
+            if (record->event.pressed) {
+                ui_config_move(-1);
+            }
+            return false;
+        case UI_CFG_DOWN:
+            if (record->event.pressed) {
+                ui_config_move(1);
+            }
+            return false;
+        case UI_CFG_LEFT:
+            if (record->event.pressed) {
+                ui_config_adjust(-1);
+            }
+            return false;
+        case UI_CFG_RIGHT:
+            if (record->event.pressed) {
+                ui_config_adjust(1);
             }
             return false;
         case UI_SLEEP:

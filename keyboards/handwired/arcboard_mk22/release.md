@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.5.0 | 2026-12-09 | config screen dpad | minor | yes | | the right dpad on `_MGMT` moves a highlight over the config screen's lines; left/right change the sparkle palette; only `UI_CONFIG` or leaving `_MGMT` closes it |
 | 4.4.0 | 2026-12-09 | `_MGMT` locks on | minor | | | the `_MGMT` key on `_NAV` locks the layer on (`TG`, was `OSL`) until another layer key is pressed |
 | 4.3.1 | 2026-12-09 | issue 35 diagnostic | patch | | | the config screen's `EE` line: keymap settings and the settings store's boot playback, failed reads and unverified writes |
 | 4.3.0 | 2026-12-09 | WLED sleeps on every sleep | minor | | | the WLED strip sparkles on every keyboard sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`), not only `KC_MACLOCK` |
@@ -71,6 +72,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.5.0 (2026-12-09, the commit that adds the config screen's dpad)
+
+minor: the right dpad on `_MGMT` is `UI_CFG_UP`/`RIGHT`/`DOWN`/`LEFT` (new keycodes, appended to the keymap's list). While the config screen is up, up and down move an inverted highlight over its lines, stopping at the ends; left and right step the highlighted line's setting, which so far only `SPARKLE` has (the palette, round in either direction, saved like `UI_PALETTE`'s). The `SPARKLE` line is redrawn when the palette changes. Outside the config screen the four keys do nothing (they were arrows through to `_QWERTY`). The screen opens on the top line and no longer closes on any key press: only `UI_CONFIG` again, or `_MGMT` going off (any other layer key, or `TG(_MGMT)`), closes it. The highlighted line is a new field in the ui sync, so both halves highlight the same line: both halves.
 
 ### 4.4.0 (2026-12-09, the commit where `_MGMT` locks on)
 

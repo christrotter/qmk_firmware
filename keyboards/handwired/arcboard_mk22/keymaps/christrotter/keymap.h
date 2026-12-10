@@ -100,9 +100,13 @@
     X(KC_FINDER)               \
     X(AM_Toggle)               \
     X(UI_MODE)    /* cycles the display's middle panel */ \
-    X(UI_CONFIG)  /* shows the eeprom on the displays, until the next key press */ \
+    X(UI_CONFIG)  /* shows the config screen on the displays; again, or leaving _MGMT, goes back */ \
     X(UI_PALETTE) /* cycles the sparkle panel's colour palette; saved to eeprom */ \
-    X(UI_SLEEP)   /* sleeps the displays now (fins sparkle) instead of waiting for SCREEN_TIMEOUT; any input wakes */
+    X(UI_SLEEP)   /* sleeps the displays now (fins sparkle) instead of waiting for SCREEN_TIMEOUT; any input wakes */ \
+    X(UI_CFG_UP)    /* config screen (_MGMT, right dpad): highlights the line above */ \
+    X(UI_CFG_DOWN)  /* config screen: highlights the line below */ \
+    X(UI_CFG_LEFT)  /* config screen: the highlighted setting's previous value */ \
+    X(UI_CFG_RIGHT) /* config screen: the highlighted setting's next value */
 
 #define CUSTOM_KEYCODE_ENUM(name) name,
 enum custom_keycodes {

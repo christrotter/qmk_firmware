@@ -189,6 +189,7 @@ typedef struct {
     bool    mouse_lock;
     bool    bootloader; // the master is about to jump to its bootloader
     bool    config;     // showing the config screen
+    uint8_t config_line; // the config screen's highlighted line (enum config_line); both halves are built alike
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
@@ -229,6 +230,7 @@ static struct {
     uint16_t config_app_generation; // app profile last drawn on the config screen
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
+    uint8_t  config_sparkle;        // sparkle palette last drawn on the config screen
     char     message[16];           // the slave's message area (row C)
     uint8_t  message_fill;          // its background: MESSAGE_PLAIN, a pulse step or APPSENSE_DISCONNECTED
     uint16_t config_files;          // storage_fs_generation() last drawn on the config screen
@@ -469,26 +471,56 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-#if defined(STORAGE_EEPROM)
-#    define CONFIG_LINES 8 // fits the middle at 20px per line (the EE line is issue 35's diagnostic)
-#else
-#    define CONFIG_LINES 7
+// the config screen's lines, top to bottom. 8 fit the middle at 20px per line
+enum config_line {
+#if defined(HAPTIC_ENABLE)
+    CONFIG_HAPTIC, // first: the top half stays readable on a cracked panel
 #endif
-#define CONFIG_X 5     // 23 characters wide
+    CONFIG_SPARKLE,
+#if defined(STORAGE_EEPROM)
+    CONFIG_EE, // issue 35's diagnostic
+#endif
+    CONFIG_FLASH,
+    CONFIG_FILES,
+    CONFIG_FAILS,
+    CONFIG_SCANS,
+    CONFIG_APPSENSE,
+    CONFIG_LINES,
+};
+#define CONFIG_X 5      // 23 characters wide
+#define CONFIG_CHARS 23 // every line is padded to the screen's width, so the highlight is one solid bar
 
-static uint16_t config_y, config_flash_y, config_files_y, config_fails_y, config_scans_y, config_appsense_y;
+static uint16_t config_top;                                  // the first line's y
+static char     config_text[CONFIG_LINES][CONFIG_CHARS + 1]; // each line's text, to redraw it when the highlight moves
+static uint8_t  config_lit;                                  // the line drawn highlighted (inverted)
 
-static void config_line(const char *text) {
-    qp_drawtext_recolor(display, CONFIG_X, config_y, font, text, UI_FG, UI_BG);
-    config_y += font->line_height;
+// one whole line, margins included, inverted if it's the highlighted one
+static void config_draw_line(uint8_t line) {
+    if (line >= CONFIG_LINES) return; // a highlight from a half on another build
+    static const uint8_t fg[3] = {UI_FG}, bg[3] = {UI_BG};
+    const uint8_t       *ink = line == config_lit ? bg : fg, *paper = line == config_lit ? fg : bg;
+    const uint16_t       y   = config_top + line * font->line_height;
+    char                 buf[CONFIG_CHARS + 1];
+
+    snprintf(buf, sizeof(buf), "%-*s", CONFIG_CHARS, config_text[line]);
+    const int16_t w = qp_drawtext_recolor(display, CONFIG_X, y, font, buf, ink[0], ink[1], ink[2], paper[0], paper[1], paper[2]);
+    fill(0, y, CONFIG_X, font->line_height, paper[0], paper[1], paper[2]);
+    if (w > 0 && CONFIG_X + w < LCD_WIDTH) {
+        fill(CONFIG_X + w, y, LCD_WIDTH - CONFIG_X - w, font->line_height, paper[0], paper[1], paper[2]);
+    }
+}
+
+static void config_set_line(uint8_t line, const char *text) {
+    snprintf(config_text[line], sizeof(config_text[line]), "%.*s", CONFIG_CHARS, text);
+    config_draw_line(line);
 }
 
 // this half's eeprom, decoded, plus the live scan rate and appsense state. the eeprom lines are drawn once on entering
-// the screen, the live ones by config_live_task; any key press leaves it
+// the screen, the live ones (and the sparkle palette, which the dpad changes) by config_live_task. UI_CONFIG again, or
+// leaving _MGMT, goes back
 static void draw_config(void) {
     const uint16_t mid_y = ROW_A_H + BORDER;
     const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
-    char           buf[24];
 
     draw_static_frame();
 #if defined(STORAGE_EEPROM)
@@ -499,10 +531,13 @@ static void draw_config(void) {
 #endif
     draw_version(ROW_C_Y, ROW_C_H);
     memset(&drawn, 0xFF, sizeof(drawn)); // so the live lines get drawn next
+    memset(config_text, 0, sizeof(config_text));
 
-    config_y = mid_y + (mid_h - CONFIG_LINES * font->line_height) / 2;
-    // haptic goes first: the top half stays readable on a cracked panel
+    config_top = mid_y + (mid_h - CONFIG_LINES * font->line_height) / 2;
+    config_lit = ui_state.config_line;
+    config_draw_line(config_lit); // the bar, even on a line with nothing to show yet
 #if defined(HAPTIC_ENABLE)
+    char            buf[24];
     haptic_config_t haptic;
     eeconfig_read_haptic(&haptic);
     // the configured effect's name comes from its config.h define, minus the DRV2605L_EFFECT_ prefix; a mode saved some
@@ -519,28 +554,16 @@ static void draw_config(void) {
     } else {
         snprintf(buf, sizeof(buf), "HAPTIC  mode %u", haptic.mode);
     }
-    config_line(buf);
+    config_set_line(CONFIG_HAPTIC, buf);
 #endif
-    const user_config_t eeprom = {.raw = eeconfig_read_user()};
-    snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
-    config_line(buf);
 #if defined(STORAGE_EEPROM)
     // issue 35: qmk's keymap settings (1400 after a reset, oneshot on), the log entries played back at boot, erases
     // during that playback, failed reads, and writes that didn't read back. drawn on entering the screen
     const storage_eeprom_stats_t *ee = storage_eeprom_stats();
-    char                          ee_buf[32]; // the worst case runs past the screen's 23 characters; real counts don't
+    char                          ee_buf[32]; // the worst case runs past the screen's 23 characters (cut there); real counts don't
     snprintf(ee_buf, sizeof(ee_buf), "EE %04X L%u B%u R%u V%u", keymap_config.raw, ee->log_entries, ee->boot_erases, ee->read_fails, ee->verify_fails);
-    config_line(ee_buf);
+    config_set_line(CONFIG_EE, ee_buf);
 #endif
-    config_flash_y = config_y;
-    config_y += font->line_height;
-    config_files_y = config_y;
-    config_y += font->line_height;
-    config_fails_y = config_y;
-    config_y += font->line_height;
-    config_scans_y = config_y;
-    config_y += font->line_height;
-    config_appsense_y = config_y;
 }
 
 // this half's spi flash self-test (storage.c); live, since the test runs a few seconds after boot
@@ -580,7 +603,7 @@ static void config_flash_line(void) {
             break;
     }
     snprintf(buf, sizeof(buf), "FLASH    %-14.14s", detail);
-    qp_drawtext_recolor(display, CONFIG_X, config_flash_y, font, buf, UI_FG, UI_BG);
+    config_set_line(CONFIG_FLASH, buf);
 #endif
 }
 
@@ -617,7 +640,7 @@ static void config_files_line(void) {
         }
     }
     snprintf(buf, sizeof(buf), "FILES    %-14.14s", detail);
-    qp_drawtext_recolor(display, CONFIG_X, config_files_y, font, buf, UI_FG, UI_BG);
+    config_set_line(CONFIG_FILES, buf);
 #endif
 }
 
@@ -625,18 +648,31 @@ static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
 
+    if (config_lit != ui_state.config_line) {
+        const uint8_t was = config_lit;
+        config_lit        = ui_state.config_line;
+        config_draw_line(was);
+        config_draw_line(config_lit);
+    }
+    if (drawn.config_sparkle != ui_state.sparkle_palette) {
+        drawn.config_sparkle = ui_state.sparkle_palette;
+        // the saved palette: user_config_save_task has already saved a change, earlier in this housekeeping pass
+        const user_config_t eeprom = {.raw = eeconfig_read_user()};
+        snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
+        config_set_line(CONFIG_SPARKLE, buf);
+    }
     config_flash_line();
     config_files_line();
     if (drawn.config_fails != sync_ui_fails()) {
         drawn.config_fails = sync_ui_fails();
         snprintf(buf, sizeof(buf), "SYNCFAILS %-13u", drawn.config_fails);
-        qp_drawtext_recolor(display, CONFIG_X, config_fails_y, font, buf, UI_FG, UI_BG);
+        config_set_line(CONFIG_FAILS, buf);
     }
 
     if (drawn.scans != scans) {
         drawn.scans = scans;
         snprintf(buf, sizeof(buf), "SCANS    %-14lu", scans);
-        qp_drawtext_recolor(display, CONFIG_X, config_scans_y, font, buf, UI_FG, UI_BG);
+        config_set_line(CONFIG_SCANS, buf);
     }
 #if defined(APP_PROFILE_ENABLE)
     const uint16_t app_generation = app_profile_generation();
@@ -653,7 +689,7 @@ static void config_live_task(void) {
         } else {
             snprintf(buf, sizeof(buf), "APPSENSE %-14s", "off");
         }
-        qp_drawtext_recolor(display, CONFIG_X, config_appsense_y, font, buf, UI_FG, UI_BG);
+        config_set_line(CONFIG_APPSENSE, buf);
     }
 }
 
@@ -1249,6 +1285,9 @@ static void ui_sync_task(void) {
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
     ui_state.sync       = sync_ui_state();
+    if (ui_state.config && !layer_state_is(_MGMT)) {
+        ui_state.config = false; // any other layer key, or TG(_MGMT) again, takes the config screen with it
+    }
     sleep_task();
 
     const uint32_t resend = startup_timed && !startup_sent ? UI_STARTUP_RETRY_MS : UI_SYNC_MS;
@@ -1279,20 +1318,39 @@ void ui_cycle_panel_mode(void) {
     ui_state.panel_mode = (ui_state.panel_mode + 1) % UI_PANEL_COUNT;
 }
 
-// called on every key press (master). any key leaves the config screen; only counted while bongocat is up, so other
-// modes don't sync on every key
-void ui_keypress(uint16_t keycode) {
-    if (keycode != UI_CONFIG) {
-        ui_state.config = false;
-    }
+// called on every key press (master); only counted while bongocat is up, so other modes don't sync on every key
+void ui_keypress(void) {
     if (ui_state.panel_mode == UI_PANEL_BONGOCAT) {
         ui_state.taps++;
     }
 }
 
-// bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom
+// bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom. opens on the top line. it
+// also closes when _MGMT goes off (ui_sync_task), since the dpad keys that drive it are on _MGMT
 void ui_toggle_config(void) {
-    ui_state.config = !ui_state.config;
+    ui_state.config      = !ui_state.config;
+    ui_state.config_line = 0;
+}
+
+// bound to UI_CFG_UP/DOWN (master): moves the config screen's highlight, stopping at the top and bottom lines
+void ui_config_move(int8_t step) {
+    const int16_t line = ui_state.config_line + step;
+    if (ui_state.config && line >= 0 && line < CONFIG_LINES) {
+        ui_state.config_line = line;
+    }
+}
+
+// bound to UI_CFG_LEFT/RIGHT (master): steps the highlighted line's setting, for the lines that have one. the sparkle
+// palette goes round in either direction, and is saved like UI_PALETTE's
+void ui_config_adjust(int8_t step) {
+    if (!ui_state.config) return;
+    switch (ui_state.config_line) {
+        case CONFIG_SPARKLE:
+            ui_state.sparkle_palette = (ui_state.sparkle_palette + UI_SPARKLE_COUNT + step) % UI_SPARKLE_COUNT;
+            break;
+        default:
+            break;
+    }
 }
 
 // bound to UI_SLEEP and KC_MACLOCK, on release so the key coming back up doesn't wake it straight away; the sync
