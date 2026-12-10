@@ -11,8 +11,8 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - `issues.md`: running tally of open issues, ranked by priority (P1 first). Its header explains the format and the priorities; mention any open P1 when starting work here.
 - `issues-fixed.md`: fixed issues, moved out of `issues.md`.
 - `wont-do.md`: changes we've decided against, and why. Read it before proposing or starting a fix or tuning change. Its header explains the format.
-- `improvements.md`: running list of the current feature set, features tried and removed, and ideas, across this repo, `~/git/qmk-hid-host` and `~/git/wled-pipeline`. Its header explains the format. Keep it current in the same change as the work:
-  - a feature added, changed or removed (in any of the three repos) updates its entry
+- `improvements.md`: running list of the current feature set, features tried and removed, and ideas, across this repo and `~/git/qmk-hid-host`, plus the WLED features that need the keyboard or the host. wled-pipeline's own features and ideas (anything that changes only that repo) go in its `improvements.md` (`~/git/wled-pipeline/improvements.md`) instead. Its header explains the format. Keep it current in the same change as the work:
+  - a feature added, changed or removed (here, in qmk-hid-host, or a WLED feature that spans repos) updates its entry
   - an idea the user mentions, or one you suggest that they don't reject, goes under Ideas right away, even mid-task and even if half-formed, so it isn't lost
   - check Ideas before proposing a feature, and move an idea to the feature set when it's done
 - `release.md`: firmware versions (semver, in `VERSION`) and what counts as major, minor or patch here. A change that alters the firmware bumps `VERSION` with `claude-tools/bump-version.sh` and adds its release entry, in the same change; docs and tooling changes don't.

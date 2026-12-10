@@ -4,7 +4,7 @@ A running list of what the mk22 setup does, what was tried and taken out, and id
 
 - **firmware**: this folder (`qmk_firmware`, branch `arcboard-series`)
 - **qmk-hid-host**: `~/git/qmk-hid-host` (branch `arc-hid-host`), the macOS host app: AppSense, relay, WLED calls, screensaver
-- **wled-pipeline**: `~/git/wled-pipeline`, which generates and deploys the WLED strip's segments and presets
+- **wled-pipeline**: `~/git/wled-pipeline`, which generates and deploys the WLED strip's segments and presets. Only its entries that also need the keyboard or the host are here; its own are in its `improvements.md`
 
 How to keep it up to date:
 
@@ -156,14 +156,7 @@ Detail and numbers in `performance.md`.
 
 ### WLED (wled-pipeline)
 
-- generates segments and two presets (`background`, `boot`) from `src/main.py`, with hardware settings (2025-06; modernised 2026-12-05)
-- validation against the device's real limits, a rehearsal against a fake WLED, backups, read-back and rollback before reboot (2026-12-05)
-- `./pipeline.sh` build → test → deploy; pytest suite as a pre-commit hook (2026-12-05)
-- presets never touch the mouse segment's on/off or brightness, so a preset load doesn't break a running fade (2026-12-05)
-- mouse segment's second colour at 30% so the pulse never goes dark (2026-12-06)
-- base segment (the rest of the strip) off in both presets, so only the layer and mouse segments light; the keyboard's sleep sparkle lights the whole strip and puts the base back off on wake (2026-12-09)
-- strip split to follow the monitor bezel: right (id 0, the old base), top (3), left (4), and the bottom 25/50/25 as dragscroll (5), qmk-layer (1), qmk-mouse (2) with a dark LED between each; bezel and dragscroll off in both presets; counts estimated from the monitor size, checked on the strip. The sleep sparkle still covers only ids 0-2 (2026-12-10)
-- dragscroll segment (5) pulses orange (`DRAGSCROLL_COLOR`, floor at the mouse's 30%) while drag-scroll is on; presets leave its on/off to the keyboard like the mouse segment's, and only the boot preset turns it off (2026-12-10, confirmed on the strip)
+wled-pipeline's own features, removals and ideas are in its `improvements.md` (`~/git/wled-pipeline/improvements.md`). The WLED features that need the keyboard or the host stay here, under Host integration, Sleep and the Host and WLED ideas.
 
 ### Tooling and process
 
@@ -196,7 +189,6 @@ Detail and numbers in `performance.md`.
 | split serial at 2 Mbaud | firmware | reverted 2026-12-01 | slave flicker and stray commands | `wont-do.md` |
 | trackball SPI divisor 64 (in spec) | firmware | reverted 2026-12-01 | trackball stopped | `wont-do.md` (issue 4) |
 | `PMW33XX_CPI` 600 | firmware | 2026-12-01 | cursor overshoot | 500 |
-| per-layer WLED presets | wled-pipeline | removed 2026-12-05 | colours had to be kept in step with firmware | keyboard sends the layer colour, host sets the segment |
 | WLED mouse state tied to layer state | all three | split 2026-12-05 | layer change mid-fade turned the mouse segment off (issue 21) | separate mouse segment calls |
 | WLED calls in qmk-hid-host (first round) | qmk-hid-host | removed 2025-04-26 | | re-added later via `apiEndpoint` |
 | Volume, Layout providers on macOS | qmk-hid-host | commented out (date not checked) | not used by this keyboard | only Relay, AppSense and Time run on macOS (Time re-enabled 2026-12-06 for the clock) |
