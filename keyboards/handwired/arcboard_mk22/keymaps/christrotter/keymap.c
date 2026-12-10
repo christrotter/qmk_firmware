@@ -99,7 +99,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______, _______, _______, _______, _______,                    _______, _______, _______, _______, _______
     ),
     [_NAV] = LAYOUT(
-        OSL(_MGMT), _______, _______, _______, _______, _______,        _______, _______, KC_SFTARROW_U, _______, _______, OSL(_MGMT),
+        TG(_MGMT), _______, _______, _______, _______, _______,         _______, _______, KC_SFTARROW_U, _______, _______, TG(_MGMT),
         _______, _______, _______, _______, _______, LT(0,KC_YAY),      KC_HOME, KC_ITRMSPCE_L, KC_UP, KC_ITRMSPCE_R, KC_END, _______,
         _______, _______, _______, _______, _______, _______,           KC_ALTARROW_L, KC_LEFT, KC_DOWN, KC_RIGHT, KC_ALTARROW_R, _______,
         _______, _______, _______, _______, _______, _______,           KC_SFTGUIARROW_L, KC_SFTALTARROW_L, KC_SFTARROW_D, KC_SFTALTARROW_R, KC_SFTGUIARROW_R, _______,
@@ -202,7 +202,27 @@ const ledmap ledmaps[] = {
     ),
 };
 
+// the layer a layer key targets, or 0xFF for any other key. LT(0, ...) is a tap-hold trick, not a layer key
+static uint8_t layer_key_target(uint16_t keycode) {
+    if (IS_QK_MOMENTARY(keycode)) return QK_MOMENTARY_GET_LAYER(keycode);
+    if (IS_QK_ONE_SHOT_LAYER(keycode)) return QK_ONE_SHOT_LAYER_GET_LAYER(keycode);
+    if (IS_QK_TOGGLE_LAYER(keycode)) return QK_TOGGLE_LAYER_GET_LAYER(keycode);
+    if (IS_QK_TO(keycode)) return QK_TO_GET_LAYER(keycode);
+    if (IS_QK_DEF_LAYER(keycode)) return QK_DEF_LAYER_GET_LAYER(keycode);
+    if (IS_QK_LAYER_MOD(keycode)) return QK_LAYER_MOD_GET_LAYER(keycode);
+    if (IS_QK_LAYER_TAP_TOGGLE(keycode)) return QK_LAYER_TAP_TOGGLE_GET_LAYER(keycode);
+    if (IS_QK_LAYER_TAP(keycode) && QK_LAYER_TAP_GET_LAYER(keycode) != 0) return QK_LAYER_TAP_GET_LAYER(keycode);
+    return 0xFF;
+}
+
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+    // TG(_MGMT) locks mgmt on; any other layer key unlocks it, then does its own thing
+    if (record->event.pressed && IS_LAYER_ON(_MGMT)) {
+        const uint8_t target = layer_key_target(keycode);
+        if (target != 0xFF && target != _MGMT) {
+            layer_off(_MGMT);
+        }
+    }
 #if defined(QUANTUM_PAINTER_ENABLE)
     if (record->event.pressed && IS_KEYEVENT(record->event)) {
         ui_keypress(keycode);

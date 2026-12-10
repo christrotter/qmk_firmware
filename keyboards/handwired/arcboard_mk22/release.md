@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.4.0 | 2026-12-09 | `_MGMT` locks on | minor | | | the `_MGMT` key on `_NAV` locks the layer on (`TG`, was `OSL`) until another layer key is pressed |
 | 4.3.1 | 2026-12-09 | issue 35 diagnostic | patch | | | the config screen's `EE` line: keymap settings and the settings store's boot playback, failed reads and unverified writes |
 | 4.3.0 | 2026-12-09 | WLED sleeps on every sleep | minor | | | the WLED strip sparkles on every keyboard sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`), not only `KC_MACLOCK` |
 | 4.2.2 | 2026-12-09 | `SYNCING` dots padded | patch | | | the slave's `SYNCING...` stays still while its dots cycle |
@@ -70,6 +71,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.4.0 (2026-12-09, the commit where `_MGMT` locks on)
+
+minor: the two `_MGMT` keys on `_NAV` are `TG(_MGMT)` instead of `OSL(_MGMT)`, so the layer stays on after `_NAV` is released and through any number of `_MGMT` keys. `process_record_user` turns `_MGMT` off when any other layer key is pressed (`MO`, `OSL`, `TG`, `TO`, `DF`, `LM`, `TT`, or `LT` to a layer other than 0), and that key then works as normal, so `MO(_NAV)` both unlocks and opens nav. Doesn't depend on keymap oneshot settings (issue 35). Master only, nothing synced changes.
 
 ### 4.3.1 (2026-12-09, the commit that adds issue 35's diagnostic)
 

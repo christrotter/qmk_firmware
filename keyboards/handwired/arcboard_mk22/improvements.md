@@ -41,6 +41,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 ### Keymap and input
 
 - layers: `_QWERTY`, `_APP` (app profiles, below; replaced the per-app layers in 3.0.0), `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`. App layers sit just above the base so held layers win (2026-12-05, issue 23)
+- `_MGMT` key on `_NAV` (both top corners) locks the layer on until any other layer key is pressed, which then does its own thing (`TG(_MGMT)`, was `OSL`) (2026-12-09)
 - home row mods (`HOME_*`), oneshot shift/cmd with `ONESHOT_TAP_TOGGLE`
 - tap-hold keys: `n` hold = cmd+shift+n, play hold = next track, `KC_YAY` types `\o/`
 - `ALT_TAB` / `SFT_ALT_TAB` / `SUP_ALT_TAB` hold cmd for 1 s so repeated taps walk the app switcher; they don't end or extend the automouse (2026-12-03)
