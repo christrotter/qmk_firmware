@@ -148,7 +148,7 @@ Detail and numbers in `performance.md`.
 - WLED mouse segment follows the automouse fin; pulses while the automouse is toggled on (2026-12-05/06)
 - WLED dragscroll packet (`_WLED_DRAGSCROLL`, `0x0D`, firmware 5.1.0): pulses the dragscroll segment (5) with the mouse's Fade while drag-scroll is on, off at once when it goes off; ignored while WLED is asleep and resent by the keyboard on wake (2026-12-10, confirmed on the board)
 - screensaver packet runs `open -a ScreenSaverEngine` (2026-12-06)
-- WLED sleep packet (`_WLED_SLEEP`, `0x0B`): saves the three segments' state to `wled-sleep.json` next to the config, runs Colortwinkles on the whole strip in the keyboard's palette colours, ignores layer and mouse packets while asleep, and puts the saved state back on wake (2026-12-09)
+- WLED sleep packet (`_WLED_SLEEP`, `0x0B`): saves the segments' state to `wled-sleep.json` next to the config, runs Colortwinkles on the whole strip in the keyboard's palette colours, ignores layer and mouse packets while asleep, and puts the saved state back on wake (2026-12-09; 2026-12-10: all six segments of the split bezel, 0-5, not just 0-2)
 - time provider re-enabled on macOS, rewritten for this fork's packet layout (`_CLOCK`, `0x09`, with date and seconds): sent 1.5 s after connecting, then every minute (2026-12-06)
 - SwiftBar menu-bar app and `install.sh` (2026-12-01)
 - menu-bar icon: the QMK logo (`docs/public/qmk-logo-*.svg`) with 3 wider pins per side so it reads at 18 pt, as a template image; a tinted badge cut into its corner (orange ! for a sync conflict, red × while the host restarts), dimmed when stopped, and a slash while a device that connected since the host started is unplugged, or none is connected (qmk-hid-host `macos/Icon.swift`, 2026-12-09, checked in the menu bar)
@@ -219,6 +219,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 |---|---|---|
 | real LED x/y positions in `keyboard.json`, which unlocks ~20 more QMK effects (bands, pinwheels, waves) | `sleep-mode.md` | 2026-12-05 |
 | `"matrix"` entries for key LEDs, for `PIXEL_FRACTAL`/`DIGITAL_RAIN` | `sleep-mode.md` | 2026-12-05 |
+| unmapped keys dark: a key LED whose keycode is `KC_TRNS`/`KC_NO` all the way down the active layers is off instead of showing the base effect (e.g. under Tab, the left top row's four `_______`) | user | 2026-12-10 |
 | a key to cycle sleep patterns at runtime | `sleep-mode.md` | 2026-12-05 |
 | dither the sleep sparkle only above a level (~4), smooth fades without the flicker | `sleep-mode.md` | 2026-12-05 |
 | ring/encoder/panel colours by layer (`set_rgb_range` per layer) | `readme.md` TODO | (old) |
@@ -250,7 +251,6 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | Chrome tab detection by extension or Accessibility API, for lower latency than 250 ms polling | qmk-hid-host `CHROME_TAB_DETECTION_OPTIONS.md` | 2026-02-14 |
 | send the focused app on start/reconnect, not only on the next switch | qmk-hid-host issue 16 | 2026-12-01 |
 | resend WLED layer and mouse state periodically or on host/WLED restart | firmware issue 22 | 2026-12-05 |
-| sleep sparkle on the whole bezel again: add segments 3-5 to qmk-hid-host's `WLED_SLEEP_SEGMENTS` now the strip is split | conversation | 2026-12-10 |
 | app profiles: one chameleon `_APP` layer that takes on the focused app's or tab's controls from a host-side file, edited in the menu-bar app, with a bypass for typing, and actions (zoom, pan, back, …) that feel the same in every app while each app supplies how it's done; replaces the per-app layers (all three repos) | [`app-profiles.md`](app-profiles.md) | 2026-12-07 |
 | host files travel with the keyboard: LittleFS on the board's W25Q128 SPI flash, the host backs its files up after each change and pulls them automatically when it's behind, merges per profile when both sides changed and asks when the same profile changed on both, keeps a restorable history; progress on the board as the four fins filling in orange; design in [`keyboard-files.md`](keyboard-files.md) | conversation | 2026-12-09 |
 | History window: restore one of the keyboard's own 5 kept versions, not only this Mac's snapshots (qmk-hid-host) | `keyboard-files.md` phase 4 | 2026-12-09 |
