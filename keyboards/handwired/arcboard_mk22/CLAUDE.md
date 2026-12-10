@@ -21,6 +21,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.
 - `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
 - `keymaps/christrotter/haptics.md`: the haptic settings worth tuning; keep it in step with the keymap `config.h`'s haptic block.
+- `keymaps/christrotter/config-screen.md`: every line on the config screen, what it should read and what it means when it doesn't; keep it in step with `draw_config` and `config_live_task` in `ui.c`.
 - `keymaps/christrotter/sleep-mode.md`: the sleep lighting patterns and settings, and which QMK effects work on this board; keep it in step with the keymap `config.h`'s sleep block and `rgb_matrix_user.inc`.
 
 ## Building
