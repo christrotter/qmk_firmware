@@ -392,6 +392,7 @@ void matrix_scan_user(void) {
 #endif
 #if defined(RAW_ENABLE)
   wled_mouse_task();
+  wled_dragscroll_task();
 #endif
   if (kb_get_alt_tab_state()) {
     if (timer_elapsed(alt_tab_timer) > ALT_TAB_TIMEOUT_MS) {

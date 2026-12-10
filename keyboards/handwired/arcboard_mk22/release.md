@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.1.0 | 2026-12-10 | WLED dragscroll segment | minor | | yes | the WLED strip's dragscroll segment pulses orange while drag-scroll (`DRG_TOG`) is on |
 | 5.0.1 | 2026-12-10 | issue 41 | patch | | | haptics, clock and app profiles keep running in a build without the display; no change on this board |
 | 5.0.0 | 2026-12-09 | config screen tabs, haptic per device | major | yes | | the config screen has tabs (`GENERAL`, `HAPTIC`, `MOUSE`); the ring, each top encoder and the keys get their own haptic effect, set from the `HAPTIC` tab; the sparkle palette resets once |
 | 4.6.0 | 2026-12-09 | trackball CPIs on the config screen | minor | yes | | `R BALL`, `L BALL` and `DRAGSCRL` back on the config screen, set live with left/right and saved; the screen scrolls |
@@ -75,6 +76,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.1.0 (2026-12-10, the commit that adds `_WLED_DRAGSCROLL`)
+
+minor, host: a new raw HID packet, `_WLED_DRAGSCROLL` (`0x0D`), type_id 1 while drag-scroll is on and 0 when it goes off. `wled_dragscroll_task` (`hid_functionality.c`, called every scan from `matrix_scan_user`) reads `kb_get_pointer_dragscroll_enabled` and sends only on a change, and again after a WLED wake, like the mouse packet. qmk-hid-host pulses wled-pipeline's dragscroll segment (id 5) orange with the toggled mouse's Fade; an older host ignores the packet, so nothing changes until it's updated.
 
 ### 5.0.1 (2026-12-10, the commit that fixes issue 41)
 

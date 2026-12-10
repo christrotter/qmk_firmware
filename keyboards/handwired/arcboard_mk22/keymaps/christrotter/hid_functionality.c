@@ -76,6 +76,10 @@ uint32_t heartbeat_timer = 0; // add this line
     #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
     static bool wled_mouse_resend;
     #    endif
+    // the same for wled_dragscroll_task
+    #    if defined(POINTING_DEVICE_ENABLE)
+    static bool wled_dragscroll_resend;
+    #    endif
 
     // wled segments hold three colours, and the host's sleep sparkle twinkles in those
     #    define WLED_SLEEP_COLOURS 3
@@ -109,6 +113,9 @@ uint32_t heartbeat_timer = 0; // add this line
             send_wled_layer(layer_state);
     #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
             wled_mouse_resend = true;
+    #    endif
+    #    if defined(POINTING_DEVICE_ENABLE)
+            wled_dragscroll_resend = true;
     #    endif
         }
     }
@@ -194,6 +201,31 @@ uint32_t heartbeat_timer = 0; // add this line
                 shown = SHOWN_FADING;
             }
         }
+    #    endif
+    }
+
+    // master only, called every scan. wled's dragscroll segment pulses while drag-scroll is on. the state is read here
+    // rather than sent from DRG_TOG, so anything that changes it shows; it isn't saved, so it boots off, as wled does
+    void wled_dragscroll_task(void) {
+    #    if defined(POINTING_DEVICE_ENABLE)
+        static bool shown;
+
+        if (!is_keyboard_master()) {
+            return;
+        }
+        const bool enabled = kb_get_pointer_dragscroll_enabled();
+        if (enabled == shown && !wled_dragscroll_resend) {
+            return;
+        }
+        wled_dragscroll_resend = false;
+        shown                  = enabled;
+        uint8_t data[32];
+        memset(data, 0, 32);
+        data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
+        data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
+        data[2] = _WLED_DRAGSCROLL;
+        data[3] = enabled;
+        raw_hid_send(data, 32);
     #    endif
     }
 #endif
