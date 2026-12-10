@@ -12,6 +12,8 @@
 #define TAPPING_TOGGLE 2
 #define ONESHOT_TAP_TOGGLE 2        /* Tapping this number of times holds the key until tapped once again. */
 #define ONESHOT_TIMEOUT 2000        /* Time (in ms) before the one shot key is released */
+#define ALT_TAB_TIMEOUT_MS 1000       // ms after the last ALT_TAB/SFT_ALT_TAB press before the held gui is released
+#define SUPER_ALT_TAB_TIMEOUT_MS 50   // ms after the last SUP_ALT_TAB press before the held gui is released
 #define CUSTOM_KEYCODES
 
 // #if defined(CONSOLE_ENABLE)

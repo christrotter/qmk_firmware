@@ -240,7 +240,7 @@ Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb
 - so the MCU's internal pull-ups are off (`encoder_quadrature_init_pin` in `arcboard_mk22.c`); left on, the ~40k pull-up and the 10k series resistor divided a closed contact's low up to ~0.7V (VIL is ~1V), and loom ground offset from led current plus crosstalk pushed it over - phantom steps
   - side effect: an unplugged encoder's pins float
 - each line is ~35-40cm (mainboard + ffc loom) and runs alongside ws2812 data (`LED_KEYS_DI`/`LED_EXT_DI` on the mainboard, `Main_LED_OUT`/`DPAD_DO`/`ENC1_DI` on the loom, which has no ground pour)
-- `encoder_driver_task` in `arcboard_mk22.c` replaces QMK's: a pin state only reaches the quadrature decoder once it's held for `ENCODER_FILTER_MS` (default 1) across consecutive scans
+- `encoder_driver_task` in `arcboard_mk22.c` replaces QMK's: a pin state only reaches the quadrature decoder once it's held for `ENCODER_FILTER_MS` (keyboard `config.h`, 1) across consecutive scans
 - the encoder net names swap between the mainboard and the loom (FFC pins 42-47), and the top encoders' 12-pin FFC reverses pin order while the ring's (VIK) doesn't: the top encoders end up D8/D10 = A, the ring D12 = B, so the ring counts the opposite way
 
 

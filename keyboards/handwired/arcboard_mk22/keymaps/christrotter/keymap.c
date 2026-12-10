@@ -378,13 +378,13 @@ void matrix_scan_user(void) {
   wled_mouse_task();
 #endif
   if (kb_get_alt_tab_state()) {
-    if (timer_elapsed(alt_tab_timer) > 1000) {
+    if (timer_elapsed(alt_tab_timer) > ALT_TAB_TIMEOUT_MS) {
       kb_set_alt_tab_off();
       unregister_code(KC_LGUI);
     }
   }
   if (kb_get_super_alt_tab_state()) {
-    if (timer_elapsed(sup_alt_tab_timer) > 50) {
+    if (timer_elapsed(sup_alt_tab_timer) > SUPER_ALT_TAB_TIMEOUT_MS) {
       kb_set_super_alt_tab_off();
       unregister_code(KC_LGUI);
     }

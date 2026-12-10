@@ -16,6 +16,9 @@
 #define ENCODER_INDEX_TOP_LOWER 0 // D8/D9, top-encoder-pcb
 #define ENCODER_INDEX_TOP_UPPER 1 // D10/D11, top-encoder-pcb
 #define ENCODER_INDEX_RING 2      // D12/D13, mouse-encoder-pcb
+// ms a pin state must hold across consecutive scans before encoder_driver_task passes it on; filters glitches on the
+// ~40cm encoder lines
+#define ENCODER_FILTER_MS 1
 
 #define DISPLAY_POWER_PIN B14
 #define DISPLAY_BL_PIN B1
@@ -48,6 +51,9 @@
 #define RGB_MATRIX_DEFAULT_SAT 5
 
 #define USB_VBUS_PIN B15
+
+// µs matrix_output_unselect_delay waits after a row with a key down, so the column lines settle before the next row
+#define MATRIX_SETTLE_US 30
 
 #define SERIAL_USART_DRIVER SD1
 #define SERIAL_USART_TX_PIN A9
@@ -114,6 +120,7 @@
 
 // config sync settings
 #define SPLIT_TRANSACTION_IDS_KB RPC_ID_KB_CONFIG_SYNC, RPC_ID_KB_STORAGE
+#define KB_CONFIG_SYNC_MS 500 // ms between resends of kb_config to the slave when nothing has changed
 
 #if defined(POINTING_DEVICE_ENABLE)
     #define PMW33XX_CS_PIN E8

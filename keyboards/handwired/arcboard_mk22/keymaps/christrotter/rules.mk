@@ -35,6 +35,7 @@ HAPTIC_ENABLE = yes
 WPM_ENABLE = yes
 
 # display assets, see ui.c
+ifeq ($(strip $(QUANTUM_PAINTER_ENABLE)), yes)
 SRC += graphics/vt323-24.qff.c
 SRC += graphics/vt323-54.qff.c
 SRC += graphics/qmk-logo-mono.qgf.c
@@ -44,3 +45,4 @@ SRC += graphics/bongo-left-up.qgf.c
 SRC += graphics/bongo-left-down.qgf.c
 SRC += graphics/bongo-right-up.qgf.c
 SRC += graphics/bongo-right-down.qgf.c
+endif

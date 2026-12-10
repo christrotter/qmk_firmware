@@ -234,10 +234,6 @@ void encoder_quadrature_init_pin(uint8_t index, bool pad_b) {
 
 // the encoder lines are ~40cm long (mainboard + ffc loom) and run alongside ws2812 data; only hand a reading to the
 // quadrature decoder once it's been seen on consecutive scans spanning ENCODER_FILTER_MS, so sub-scan glitches never count.
-#    ifndef ENCODER_FILTER_MS
-#        define ENCODER_FILTER_MS 1
-#    endif
-
 extern uint8_t encoder_quadrature_read_pin(uint8_t index, bool pad_b);
 extern void    encoder_quadrature_handle_read(uint8_t index, uint8_t pin_a_state, uint8_t pin_b_state);
 
@@ -346,8 +342,8 @@ void housekeeping_task_kb(void) {
             needs_sync = true;
             memcpy(&last_kb_config, &kb_config, sizeof(kb_config));
         }
-        // Send to slave every 500ms regardless of state change.
-        if (timer_elapsed32(last_sync) > 500) {
+        // Send to slave every KB_CONFIG_SYNC_MS regardless of state change.
+        if (timer_elapsed32(last_sync) > KB_CONFIG_SYNC_MS) {
             needs_sync = true;
         }
 
@@ -363,6 +359,6 @@ void housekeeping_task_kb(void) {
 
 void matrix_output_unselect_delay(uint8_t line, bool key_pressed) {
     if (key_pressed) {
-        wait_us(30);
+        wait_us(MATRIX_SETTLE_US);
     }
 }
