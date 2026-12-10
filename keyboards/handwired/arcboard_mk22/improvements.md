@@ -146,7 +146,7 @@ Detail and numbers in `performance.md`.
 - 1 s heartbeat to the keyboard's `APPSENSE` cell (2025-12-04, interval lowered 2026-12-01); sent only while the host's providers are started, so the cell shows they're up, not just that the host can write (host issue 8, 2026-12-10, not yet confirmed on the keyboard)
 - WLED layer segment set to the keyboard's layer colour (2026-12-05)
 - WLED mouse segment follows the automouse fin; pulses while the automouse is toggled on (2026-12-05/06)
-- WLED dragscroll packet (`_WLED_DRAGSCROLL`, `0x0D`, firmware 5.1.0): pulses the dragscroll segment (5) with the mouse's Fade while drag-scroll is on, off at once when it goes off; ignored while WLED is asleep and resent by the keyboard on wake (2026-12-10, not yet checked on the board)
+- WLED dragscroll packet (`_WLED_DRAGSCROLL`, `0x0D`, firmware 5.1.0): pulses the dragscroll segment (5) with the mouse's Fade while drag-scroll is on, off at once when it goes off; ignored while WLED is asleep and resent by the keyboard on wake (2026-12-10, confirmed on the board)
 - screensaver packet runs `open -a ScreenSaverEngine` (2026-12-06)
 - WLED sleep packet (`_WLED_SLEEP`, `0x0B`): saves the three segments' state to `wled-sleep.json` next to the config, runs Colortwinkles on the whole strip in the keyboard's palette colours, ignores layer and mouse packets while asleep, and puts the saved state back on wake (2026-12-09)
 - time provider re-enabled on macOS, rewritten for this fork's packet layout (`_CLOCK`, `0x09`, with date and seconds): sent 1.5 s after connecting, then every minute (2026-12-06)
@@ -163,7 +163,7 @@ Detail and numbers in `performance.md`.
 - mouse segment's second colour at 30% so the pulse never goes dark (2026-12-06)
 - base segment (the rest of the strip) off in both presets, so only the layer and mouse segments light; the keyboard's sleep sparkle lights the whole strip and puts the base back off on wake (2026-12-09)
 - strip split to follow the monitor bezel: right (id 0, the old base), top (3), left (4), and the bottom 25/50/25 as dragscroll (5), qmk-layer (1), qmk-mouse (2) with a dark LED between each; bezel and dragscroll off in both presets; counts estimated from the monitor size, checked on the strip. The sleep sparkle still covers only ids 0-2 (2026-12-10)
-- dragscroll segment (5) pulses orange (`DRAGSCROLL_COLOR`, floor at the mouse's 30%) while drag-scroll is on; presets leave its on/off to the keyboard like the mouse segment's, and only the boot preset turns it off (2026-12-10, not yet checked on the strip)
+- dragscroll segment (5) pulses orange (`DRAGSCROLL_COLOR`, floor at the mouse's 30%) while drag-scroll is on; presets leave its on/off to the keyboard like the mouse segment's, and only the boot preset turns it off (2026-12-10, confirmed on the strip)
 
 ### Tooling and process
 
