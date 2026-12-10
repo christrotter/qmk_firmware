@@ -158,9 +158,10 @@ bool sync_ui_fins(rgb_t fins[4]) {
 const char *sync_ui_message(void) {
     static char buf[16];
     if (state.phase == SYNC_UI_RUNNING) {
-        // SYNCING with one to three dots, cycling
+        // SYNCING with zero to three dots, cycling. the dots are padded to three with spaces so the message is always
+        // the same length: it's centred as a whole, so a growing string would shift the word on every dot
         const uint8_t dots = (timer_read32() / SYNC_DOTS_MS) % 4;
-        snprintf(buf, sizeof(buf), "SYNCING%.*s", dots, "...");
+        snprintf(buf, sizeof(buf), "SYNCING%-3.*s", dots, "...");
         return buf;
     }
     if (state.phase == SYNC_UI_FAILED) return "SYNC FAILED";

@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.2.2 | 2026-12-09 | `SYNCING` dots padded | patch | | | the slave's `SYNCING...` stays still while its dots cycle |
 | 4.2.1 | 2026-12-09 | `SYNC FAILED` pulses | patch | | | the slave's `SYNC FAILED` pulses orange then goes solid red, like a lost appsense |
 | 4.2.0 | 2026-12-09 | config stress run removed | minor | | | the config screen no longer stress-writes the flash; a finished sync isn't held on the fins by a slow one before it |
 | 4.1.0 | 2026-12-09 | sync bar ends at `SYNC_END` | minor | | | a host sync's fins end when the half with USB has the files, the copy to the other half runs in the background, and the bar runs 2 s at least (was 6 s) |
@@ -67,6 +68,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.2.2 (2026-12-09, the commit that pads `SYNCING`'s dots)
+
+patch: the slave's `SYNCING` message pads its dots to three with spaces, so it's always the same length. It's centred as a whole, so before this the word moved half a character on each dot. Slave only, nothing synced changes.
 
 ### 4.2.1 (2026-12-09, the commit where `SYNC FAILED` pulses)
 
