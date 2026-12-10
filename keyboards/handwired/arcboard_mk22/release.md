@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.3.0 | 2026-12-10 | `___o___` off leds | minor | | | `___o___` in a ledmap turns that led off; on `_QWERTY` the unmapped keys (left top row's four, the key under Tab, the right top row's second and third) are dark instead of showing the base effect |
 | 5.2.0 | 2026-12-10 | Chrome keys and `AM_Toggle` off the top row | minor | | | the base layer's top row loses Chrome tab left/right, the Chrome window cycle and `AM_Toggle`; those keys do nothing, and they and the left's fifth key show the base effect |
 | 5.1.2 | 2026-12-10 | issue 30 | patch | | | the host's `_TOGGLE_KB_RECT` packet turns on `_RECT` as a one-shot, not `_NAV`; nothing sends it yet, so no visible change |
 | 5.1.1 | 2026-12-10 | issue 31 | patch | | | one drag-scroll keycode, `DRG_TOG`: the dead `DRAG_SCROLL` and `DRGSCRL` are gone, and app profiles can name `DRG_TOG` |
@@ -79,6 +80,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.3.0 (2026-12-10, the commit that adds `___o___`)
+
+minor: a new ledmap value, `___o___` (`{254, 255}`), draws its led black and stops the layer walk like a colour. Black itself can't do this, since hue 0 sat 0 is skipped and shows the base effect (issue 3 in `wont-do.md`). `_QWERTY`'s ledmap uses it for the unmapped keys: on the left, the top row's third to sixth keys and the home row's first key (under Tab); on the right, the top row's second and third keys. They're dark on every layer that doesn't colour them. `_NAV` maps the right's third key (`KC_SFTARROW_U`) without a colour, so it gets `___b___`, a new name for `{0, 0}`: it shows the base effect as before but stops the layer walk, so the `___o___` below doesn't darken it.
 
 ### 5.2.0 (2026-12-10, the commit that removes the top-row Chrome keys)
 

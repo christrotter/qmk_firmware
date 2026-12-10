@@ -16,6 +16,10 @@ bool is_transparent_color(uint8_t h, uint8_t s) {
     return (h == 255 && s == 255); // Our ___t___ value
 }
 
+static bool is_off_color(uint8_t h, uint8_t s) {
+    return (h == 254 && s == 255); // ___o___
+}
+
 // global index of this half's first led
 static uint16_t half_base(void) {
     return is_keyboard_left() ? 0 : RGB_LEDS_PER_HALF;
@@ -53,6 +57,10 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
 }
 
 static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val) {
+    if (is_off_color(hsv.h, hsv.s)) {
+        rgb_matrix_set_color(led, 0, 0, 0);
+        return;
+    }
     hsv.v = val;
 
     if (hsv.h || hsv.s) { // Only set if the color isn't black/off

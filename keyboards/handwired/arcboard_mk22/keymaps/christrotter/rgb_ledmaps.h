@@ -35,6 +35,12 @@
     { L_0, L_1, L_2, L_3, R_0, R_1, R_2, R_3 }
 
 #define ___t___ {255, 255} // Transparent color that inherits from lower layers
+// off: drawn black over the base effect, and ends the layer walk like a colour does. black itself ({0, 0}) can't be
+// used, since it's skipped and shows the base effect (wont-do.md, issue 3). no HSV_* colour has hue 254
+#define ___o___ {254, 255}
+// base effect: like ___t___ the led shows the rgb matrix effect, but it stops the layer walk, so an ___o___ below
+// doesn't turn it off. hue 0 sat 0 is skipped when drawing
+#define ___b___ {0, 0}
 
 typedef uint8_t ledmap[RGB_MATRIX_LED_COUNT][3];
 extern const ledmap ledmaps[];

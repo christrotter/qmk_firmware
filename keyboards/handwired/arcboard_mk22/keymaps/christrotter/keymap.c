@@ -168,9 +168,9 @@ const dpadmap dpadmaps[] = {
 
 const ledmap ledmaps[] = {
     [_QWERTY] = LEDMAP(
-        CYAN, CYAN, ___t___, ___t___, ___t___, ___t___,                 ORANGE,   ___t___,  ___t___,  PINK,    CYAN,    CYAN,
+        CYAN, CYAN, ___o___, ___o___, ___o___, ___o___,                 ORANGE,   ___o___,  ___o___,  PINK,    CYAN,    CYAN,
         GOLD, ___t___, ___t___, ___t___, ___t___, ___t___,              ___t___, ___t___, ___t___, ___t___, ___t___, CYAN,
-        ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           ___t___, ___t___, ___t___, HRM_ALT, ___t___, ___t___,
+        ___o___, ___t___, ___t___, ___t___, ___t___, ___t___,           ___t___, ___t___, ___t___, HRM_ALT, ___t___, ___t___,
         ORANGE, ___t___, ___t___, ___t___, ___t___, ___t___,            ___t___, HRM_CTL, ___t___, ___t___, ___t___, HRM_GUI,
         RED, TOG_NAV, RED, RED, SPRING,                                 SPACE, ENTER, TOG_SYM, TOG_NAV, TOG_RECT
     ),
@@ -189,7 +189,7 @@ const ledmap ledmaps[] = {
         ___t___, ___t___, ___t___, ___t___, ___t___,                    ___t___, ___t___, ___t___, ___t___, ___t___
     ),
     [_NAV] = LEDMAP(
-        RED, ___t___, ___t___, ___t___, ___t___, ___t___,               ___t___, ___t___, ___t___, ___t___, ___t___, RED,
+        RED, ___t___, ___t___, ___t___, ___t___, ___t___,               ___t___, ___t___, ___b___, ___t___, ___t___, RED,
         ___t___, ___t___, ___t___, ___t___, ___t___, PURPLE,            GREEN,    CYAN,   GREEN,    CYAN,     RED, ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           YELLOW,   GREEN,   GREEN,   GREEN,  YELLOW, ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           PURPLE,  ORANGE,  ORANGE,  ORANGE,  PURPLE, ___t___,

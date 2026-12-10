@@ -402,7 +402,7 @@ Both helpers take `(start, count)`, not an inclusive end - that's what used to n
 
 Brightness per segment comes from `KEYS_BRIGHTNESS`, `INDICATOR_BRIGHTNESS_RING` (ring), `DPAD_BRIGHTNESS` (dpad), `FIN_BRIGHTNESS_LAYER` / `FIN_BRIGHTNESS_ONESHOT` / `FIN_BRIGHTNESS_MOUSE` / `FIN_BRIGHTNESS_BOOT` (layer, shift+cmd, automouse and `QK_BOOT` indicator fins), `ENCODER_BRIGHTNESS` (enc1 + enc2), `LOGO_BRIGHTNESS`, and `PANEL_BRIGHTNESS` in `keymaps/christrotter/config.h` - they're user preferences, so they live with the keymap, while the chain layout (hardware) stays in the keyboard `config.h`.
 
-Gotcha: any colour with hue 0 and sat 0 is skipped (meant for black/off), which also catches white. So the white parts of the wing insert show the base effect, not `HSV_WHITE` at `PANEL_BRIGHTNESS`. This is accepted: the skip is also what lets `___t___` leds show the base effect (see issue 3 in `wont-do.md`).
+Gotcha: any colour with hue 0 and sat 0 is skipped (meant for black/off), which also catches white. So the white parts of the wing insert show the base effect, not `HSV_WHITE` at `PANEL_BRIGHTNESS`. This is accepted: the skip is also what lets `___t___` leds show the base effect (see issue 3 in `wont-do.md`). To turn a key or dpad led off, use `___o___` (`{254, 255}`) in `ledmaps[]` or `dpadmaps[]`: it's drawn black and, like a colour, stops lower layers showing through. `_QWERTY` uses it for keys with nothing mapped (the left top row's four `_______`, the key under Tab, the right top row's second and third). An upper layer that maps one of those keys needs a colour there, or `___b___` (`{0, 0}`) for the base effect, or it'll be dark on that layer too.
 
 ## ledmaps
 I had to go back to mk17 to dig up ledmap docs, jeepers.

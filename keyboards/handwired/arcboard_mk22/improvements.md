@@ -88,7 +88,7 @@ Detail in `readme.md`, "display".
 
 Detail in `readme.md`, rgb section.
 
-- per-layer ledmaps for keys/thumbs (`ledmaps[]`) and dpad (`dpadmaps[]`), with `___t___` fall-through (2026-11-25)
+- per-layer ledmaps for keys/thumbs (`ledmaps[]`) and dpad (`dpadmaps[]`), with `___t___` fall-through (2026-11-25); `___o___` turns a led off, used for unmapped `_QWERTY` keys (2026-12-10, 5.3.0)
 - per-side ring and encoder colours (2026-11-27), per-segment brightness defines (2026-11-24/25)
 - four indicator fins: layer colour, shift, cmd, mouse. Oneshots fade out over `ONESHOT_TIMEOUT`; the mouse fin fades over the automouse timeout and is synced to the slave (2026-11-24 to 2026-11-28)
 - whole chain layout in `config.h` segment defines, with a build-time check against `keyboard.json`
@@ -219,7 +219,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 |---|---|---|
 | real LED x/y positions in `keyboard.json`, which unlocks ~20 more QMK effects (bands, pinwheels, waves) | `sleep-mode.md` | 2026-12-05 |
 | `"matrix"` entries for key LEDs, for `PIXEL_FRACTAL`/`DIGITAL_RAIN` | `sleep-mode.md` | 2026-12-05 |
-| unmapped keys dark: a key LED whose keycode is `KC_TRNS`/`KC_NO` all the way down the active layers is off instead of showing the base effect (e.g. under Tab, the left top row's four `_______`) | user | 2026-12-10 |
+| unmapped keys dark automatically: a key LED whose keycode is `KC_TRNS`/`KC_NO` all the way down the active layers is off, without marking it `___o___` by hand. needs an LED-to-matrix table (from the `LEDMAP` macro); the slave doesn't know `_APP`'s keycodes | user | 2026-12-10 |
 | a key to cycle sleep patterns at runtime | `sleep-mode.md` | 2026-12-05 |
 | dither the sleep sparkle only above a level (~4), smooth fades without the flicker | `sleep-mode.md` | 2026-12-05 |
 | ring/encoder/panel colours by layer (`set_rgb_range` per layer) | `readme.md` TODO | (old) |
