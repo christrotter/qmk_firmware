@@ -183,7 +183,7 @@ Detail and numbers in `performance.md`.
 | per-app layers (`_VSCODE`, `_FUSION`, `_CHROME`, `_KICAD`) and AppSense app IDs | firmware, qmk-hid-host | removed 2026-12-08 (3.0.0) | QMK's 32-layer cap, and each app needed a flash | app profiles (`_APP`, `profiles.json`) |
 | LVGL integration | firmware | removed 2026-12-01 | not used; UI is Quantum Painter | QP UI (`ui.c`) |
 | drashna `drag_scroll` community module | firmware | removed 2026-11-25 ("for now") | | own drag-scroll in `arcboard_mk22.c` (`DRG_TOG`) |
-| wpm graph panel mode | firmware | removed 2026-11-29 | | sparkle and bongocat (`readme.md` still lists it: issue 14) |
+| wpm graph panel mode | firmware | removed 2026-11-29 | | sparkle and bongocat |
 | blank (black) panel mode | firmware | removed 2026-11-29 | | as above |
 | app name in the top UI row | firmware | removed 2026-11-29 | | bigger layer label |
 | `APPSENSE` cell on the slave | firmware | removed 2026-12-01 | slave has no host state | blank cell |

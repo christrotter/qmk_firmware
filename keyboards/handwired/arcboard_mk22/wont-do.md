@@ -70,3 +70,11 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - **Why we won't:** no real case for it yet (the user, 2026-12-09: YAGNI). It adds a merge layer to the file format, the editor and the sync logic.
 - **Not tried:** any of it.
 - **Look again if:** a real app needs different controls on different Macs.
+
+## Hold the link-up chime until the solo startup melody ends (issue 29)
+
+- **Change:** in `piezo_task`, while `master_fresh` is set and `is_playing_notes()`, skip the link poll, so the master's solo melody finishes before the link-up duet starts. Proposed 2026-12-10; never applied.
+- **Why it looked worth doing:** the startup chime was sometimes cut off, mostly on the master, seen on the board but hard to reproduce. From the code (not reproduced): a master that doesn't reach the slave within `UI_STARTUP_WAIT_MS` plays the melody solo and keeps `master_fresh` set, and if the link comes up while that melody is still playing, the duet's `PLAY_SONG` restarts it (`audio_play_melody` stops the playing note first).
+- **Why we won't:** the user doesn't want the solo-then-duet behaviour the fix would give, and is happy with the chime as it is (2026-12-10).
+- **Not tried:** the fix, or reproducing the cut-off (boot the master alone, plug in the slave ~1.5 s later). A USB suspend (`suspend_power_down_quantum` stops all notes, master only) wasn't ruled out as the cause.
+- **Look again if:** the cut-off chime starts to bother the user, or happens often.

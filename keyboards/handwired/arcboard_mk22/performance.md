@@ -17,10 +17,10 @@ Figures are estimates from reading the code, not measurements. The `SCANS` label
 | Cost | Per scan | Why |
 |---|---|---|
 | Matrix settle delay | ~180 µs | ROW2COL, so 6 output columns × `MATRIX_IO_DELAY` (30 µs default, `quantum/matrix_common.c`). On ChibiOS/Cortex-M4 `wait_us` is a busy-wait (`chSysPolledDelayX`), not a sleep |
-| Split polling | ~80 µs | the master makes 2 serial round-trips every scan: slave matrix checksum + encoder checksum (`quantum/split_common/transactions.c`). Each byte is 12 bits on the wire (8 data + parity + start + 2 stop), so 10 µs/byte at 1.2 Mbaud |
+| Split polling | ~120 µs | the master makes 3 serial round-trips every scan, ~40 µs each: slave matrix checksum, encoder checksum, and trackball checksum (`pointing_handlers_master`, since `POINTING_DEVICE_COMBINED` is set; `POINTING_DEVICE_TASK_THROTTLE_MS` doesn't throttle this poll) (`quantum/split_common/transactions.c`). Each byte is 12 bits on the wire (8 data + parity + start + 2 stop), so 10 µs/byte at 1.2 Mbaud |
 | Everything else | tens of µs | matrix read, debounce, encoders, housekeeping, RGB chunk, timers |
 
-Roughly 300 µs per scan, about 3,000 scans/s.
+Roughly 300 µs per scan, about 3,000 scans/s. (This model first counted 2 round-trips, ~80 µs; with the trackball's it's nearer 340 µs. Later sections refer to it as the ~300 µs model.)
 
 Also worth knowing: every `timer_read32()` on ChibiOS does a 64-bit division (`__aeabi_uldivmod`, confirmed in the disassembly), and there are dozens of timer reads per loop between core and keymap. That's a core cost; the keymap can only avoid adding more.
 
@@ -60,7 +60,7 @@ Both start from the measured ~3,500 scans/s (286 µs). Estimates for items 1-5a 
 | 5b | APPSENSE pulse: don't send the text area twice | `keymaps/christrotter/ui.c` | ~25% of each pulse redraw | ~+25 while APPSENSE pulses, otherwise 0 | n/a | open |
 | 5c | sparkle: spread cells across loop passes | `keymaps/christrotter/ui.c` | max stall 2-3 ms → ~0.4 ms (latency, not average) | ~0 (latency only) | n/a | open |
 | 5d | `QUANTUM_PAINTER_PIXDATA_BUFFER_SIZE 4096` | keymap `config.h` | minor | ~+1 while APPSENSE pulses, otherwise ~0 | n/a | open |
-| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | ~+10, at most +18 (issue 18: the call count is too high) | n/a | open |
+| 6 | RGB indicators: convert colours once, cache on layer change | `keymaps/christrotter/rgb_ledmaps.c` | ~0.5% | ~+10, at most +18 (likely less: the calls are at most ~60, not ~130) | n/a | open |
 | 7 | Flush only this half's LEDs (133, not 266) | override not yet found | ~0.9%; ~150 µs off the RGB flush stall | ~+33 | n/a | open |
 | 8a | find the ~100 idle drop seen after 3.3.0 (LittleFS thread) | `storage_fs.c`, or code layout | ~8 µs/scan if real | up to +100 | n/a | open, parked: negligible |
 | 8b | `STORAGE_FS_PAGE_GAP_MS` 2 → 10 | keyboard `config.h` | fewer page writes per second while the file thread writes | ~+200 while writing, otherwise 0 | n/a | open |
@@ -107,9 +107,9 @@ Quantum Painter's SPI writes block the main loop, so draw time is scan time lost
 
 - **5a, SPI divisor 2 (applied).** SPI1 is on APB2 (84 MHz), so the display bus goes from 21 MHz to 42 MHz, the F4's SPI maximum.
   - An APPSENSE pulse step drops from ~7 ms to ~3.5 ms.
-  - A full-screen fill drops from ~50 ms to ~25 ms. `readme.md` still says ~50 ms.
+  - A full-screen fill drops from ~50 ms to ~25 ms.
   - Watch for corrupted pixels; if they appear, go back to 4.
-- **5b, APPSENSE pulse (open).** For the first `UI_APPSENSE_PULSE_TIMEOUT_MS` (5 s) without qmk-hid-host's heartbeat (after that the cell is solid red and costs nothing), `labels_task` (on the master only; the slave leaves the cell blank) redraws the 150×44 APPSENSE cell about 8 times/s through `filled_cell`.
+- **5b, APPSENSE pulse (open).** For the first `UI_APPSENSE_PULSE_TIMEOUT_MS` (5 s) without qmk-hid-host's heartbeat (after that the cell is solid red and costs nothing), `labels_task` (on the master only; the slave leaves the cell blank) redraws the 150×36 APPSENSE cell about 8 times/s through `filled_cell`.
   - `filled_cell` fills the whole cell, then draws "APPSENSE" over it with an opaque background, so the text box (~2.3k px) is sent twice.
   - Before 5a that was ~5% of loop time and a ~7 ms scan gap per step.
   - Fix: fill only the bands above, below, left and right of the text box (`qp_textwidth()` + `font->line_height`), then draw the text. Same look, ~25% less data.
@@ -121,10 +121,11 @@ Quantum Painter's SPI writes block the main loop, so draw time is scan time lost
 
 ### 6. RGB indicators (open)
 
-`rgb_matrix_indicators_user` runs once per RGB frame (`RGB_MATRIX_LED_FLUSH_LIMIT`, 16 ms). Each run does about 130 `hsv_to_rgb()` calls:
+`rgb_matrix_indicators_user` runs once per RGB frame (`RGB_MATRIX_LED_FLUSH_LIMIT`, 16 ms). Each run does at most about 60 `hsv_to_rgb()` calls on its half, fewer when keys are uncoloured: an LED whose colour is hue 0 + sat 0 (white, or transparent all the way down) returns before converting.
 
-- 60 of them are for the wing panel, which only has two colours (panel and logo): compute both RGBs once, then loop `rgb_matrix_set_color`.
-- 29 key/thumb + 8 dpad LEDs walk the layer stack (`layer_stack_color`) every frame, but only change when `layer_state` does: cache their `rgb_t`s and rebuild on layer change.
+- 20 of them are for the wing panel's logo LEDs; its 40 white LEDs skip the conversion. The logo is one colour: compute its RGB once, then loop `rgb_matrix_set_color`.
+- 29 key/thumb + 4 dpad LEDs walk the layer stack (`layer_stack_color`) every frame, but only change when `layer_state` does: cache their `rgb_t`s and rebuild on layer change.
+- The ring and both encoders convert once per range (3), and the fins once per fin (4).
 - The fins must stay per-frame (oneshot / auto-mouse fades).
 
 The cached path has to keep the hue 0 + sat 0 skip: see issue 3 in `wont-do.md`.
