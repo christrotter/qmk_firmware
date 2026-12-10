@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.0.1 | 2026-12-10 | issue 41 | patch | | | haptics, clock and app profiles keep running in a build without the display; no change on this board |
 | 5.0.0 | 2026-12-09 | config screen tabs, haptic per device | major | yes | | the config screen has tabs (`GENERAL`, `HAPTIC`, `MOUSE`); the ring, each top encoder and the keys get their own haptic effect, set from the `HAPTIC` tab; the sparkle palette resets once |
 | 4.6.0 | 2026-12-09 | trackball CPIs on the config screen | minor | yes | | `R BALL`, `L BALL` and `DRAGSCRL` back on the config screen, set live with left/right and saved; the screen scrolls |
 | 4.5.0 | 2026-12-09 | config screen dpad | minor | yes | | the right dpad on `_MGMT` moves a highlight over the config screen's lines; left/right change the sparkle palette; only `UI_CONFIG` or leaving `_MGMT` closes it |
@@ -74,6 +75,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.0.1 (2026-12-10, the commit that fixes issue 41)
+
+patch: `housekeeping_task_user` moves from `ui.c` to `keymap.c`, which calls each subsystem's task (`haptics_task`, `clock_task`, `app_profile_task`, then `ui.c`'s, now `ui_task`), like `keyboard_post_init_user` does for init. Before, all three ran from inside `ui.c`, so a build with `QUANTUM_PAINTER_ENABLE=no` failed to compile, and would have stopped passing buzzes to the other half and syncing the clock and app profile. The haptic functions only the config screen uses are guarded by `QUANTUM_PAINTER_ENABLE`. On this board the only difference is that those three tasks run before the display's work in each pass rather than partway through it.
 
 ### 5.0.0 (2026-12-09, the commit that adds the config screen's tabs and per-device haptics)
 

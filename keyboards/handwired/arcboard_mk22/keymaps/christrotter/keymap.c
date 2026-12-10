@@ -56,6 +56,22 @@ void keyboard_post_init_user(void) {
 #endif
 }
 
+// likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
+void housekeeping_task_user(void) {
+#if defined(HAPTIC_ENABLE)
+    haptics_task();
+#endif
+#if defined(CLOCK_ENABLE)
+    clock_task();
+#endif
+#if defined(APP_PROFILE_ENABLE)
+    app_profile_task();
+#endif
+#if defined(QUANTUM_PAINTER_ENABLE)
+    ui_task();
+#endif
+}
+
 
 /*
 template

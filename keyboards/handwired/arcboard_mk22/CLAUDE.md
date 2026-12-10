@@ -56,7 +56,7 @@ QMK firmware for a handwired split keyboard: STM32F407 per half (tinyuf2 bootloa
 - One subsystem per `.c` file: UI, encoders, haptics, audio, pointing, RGB and HID each get their own. Don't add a feature to a file because a hook it needs is already there; put the logic in its own file and call it from the hook.
 - Keep symbol visibility small too: `static` functions and variables, function-local statics where possible, `const` tables. Expose only what another file needs, through a header.
 - `ui.c`, `piezo.c`, `encoders.c`, `pointing.c` and `haptics.c` are `#include`d by `keymap.c`, so they share one translation unit: don't add them to `SRC`, and keep names unique across them. `hid_functionality.c` and `rgb_ledmaps.c` are compiled separately through `rules.mk`.
-- Before defining a `_user` or `_kb` hook, grep for it. Each can exist only once, and they're spread across files (e.g. `housekeeping_task_user` is in `ui.c`, `keyboard_pre_init_user` is in `piezo.c`). `keyboard_post_init_user` is in `keymap.c` and only calls each subsystem's `*_post_init`, so disabling one feature doesn't drop another's init.
+- Before defining a `_user` or `_kb` hook, grep for it. Each can exist only once, and they're spread across files (e.g. `keyboard_pre_init_user` is in `piezo.c`). `keyboard_post_init_user` and `housekeeping_task_user` are in `keymap.c` and only call each subsystem's `*_post_init` and `*_task`, so disabling one feature doesn't drop another's.
 - Keep diffs to what was asked. No drive-by refactors or reformatting; log other problems in `issues.md` and mention them instead of fixing them. Don't work through that list unless asked. If the requested change fixes an entry, move its row to `issues-fixed.md`.
 
 ## Fixing issues

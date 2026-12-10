@@ -44,6 +44,7 @@ static uint8_t haptics_effect(enum haptic_device device) {
     return device < HAPTIC_DEVICE_COUNT ? haptics_effects[device] : DRV2605L_EFFECT_CLEAR_SEQUENCE;
 }
 
+#if defined(QUANTUM_PAINTER_ENABLE) // the config screen and the ui sync are these functions' only callers
 // an effect's name for the config screen, 16 characters at most
 static const char *haptics_effect_name(uint8_t effect) {
     return effect < DRV2605L_EFFECT_COUNT ? haptic_effect_names[effect] : "?";
@@ -60,6 +61,7 @@ static void haptics_set_effects(const uint8_t effects[HAPTIC_DEVICE_COUNT]) {
         if (effects[i] < DRV2605L_EFFECT_COUNT) haptics_effects[i] = effects[i]; // a master on another build may send anything
     }
 }
+#endif
 
 enum haptics_side { HAPTICS_LEFT, HAPTICS_RIGHT, HAPTICS_BOTH };
 
@@ -73,12 +75,14 @@ static void haptics_play(enum haptics_side side, uint8_t effect) {
     if (side == HAPTICS_BOTH || !here) haptics_remote = effect; // a newer one replaces one not yet sent
 }
 
+#if defined(QUANTUM_PAINTER_ENABLE) // the config screen's
 // master: moves a device's effect through the library, round in either direction, and plays it on both halves as a preview
 static void haptics_step_effect(enum haptic_device device, int8_t step) {
     if (device >= HAPTIC_DEVICE_COUNT) return;
     haptics_effects[device] = (haptics_effects[device] + DRV2605L_EFFECT_COUNT + step) % DRV2605L_EFFECT_COUNT;
     if (haptic_get_enable()) haptics_play(HAPTICS_BOTH, haptics_effects[device]);
 }
+#endif
 
 // both halves, every pass: saves a changed effect, and passes a buzz between the halves. cheap when there's nothing to do
 static void haptics_task(void) {

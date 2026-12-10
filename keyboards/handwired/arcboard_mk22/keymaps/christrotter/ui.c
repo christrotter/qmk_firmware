@@ -1659,7 +1659,8 @@ static void fade_blocking(bool rising) {
     display_backlight_set(rising ? UI_BACKLIGHT_LEVEL : 0);
 }
 
-void housekeeping_task_user(void) {
+// every pass, from keymap.c's housekeeping_task_user
+static void ui_task(void) {
     sync_ui_task(); // a host sync's progress (master), for the fins and the slave's message area
     if (!is_keyboard_master()) {
         sync_ui_set(ui_state.sync); // from the ui sync; taken here, not in its handler, which runs on the serial thread
@@ -1667,9 +1668,6 @@ void housekeeping_task_user(void) {
         haptics_set_effects(ui_state.haptic_effects); // likewise
 #endif
     }
-#if defined(HAPTIC_ENABLE)
-    haptics_task(); // haptics.c's; here because housekeeping_task_user can only be defined once
-#endif
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on, no_link;
@@ -1687,12 +1685,6 @@ void housekeeping_task_user(void) {
     }
     user_config_save_task();
     startup_task();
-#if defined(CLOCK_ENABLE)
-    clock_task(); // clock.c's; here because housekeeping_task_user can only be defined once
-#endif
-#if defined(APP_PROFILE_ENABLE)
-    app_profile_task(); // app_profile.c's, for the same reason
-#endif
 
     const screen_t wanted = wanted_screen();
     const uint16_t level  = fade_task(screen == wanted && startup_begun);
