@@ -21,8 +21,15 @@
 
 #define DEBUG_MATRIX_SCAN_RATE // need this to show scan rate on display
 
-// split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, and app_profile.c's label, colour and dpad leds
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC
+// split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, app_profile.c's label, colour and dpad leds,
+// and haptics.c's buzz on the slave's motor
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC, RPC_ID_USER_HAPTIC_PLAY
+
+// the keymap's eeprom: qmk's user datablock, laid out by user_eeprom_t in keymap.h
+#define EECONFIG_USER_DATA_SIZE 16 // bytes; room to grow, since a field added on the end reads as 0 (its default) until set
+// stored in the user word when the datablock is set up; a mismatch at boot resets the datablock. it must not be a value
+// the user word held before the datablock (the sparkle palette, 0-7), or an older board's would pass as valid
+#define EECONFIG_USER_DATA_VERSION 0x41524301
 
 // clock.c: the slave shows the host's time (24h) in the appsense cell, kept in the rtc while the host is away
 #define CLOCK_SYNC_TOLERANCE_S 2 // seconds the rtc may be off before a sync from the host or master rewrites it
@@ -58,8 +65,13 @@
 
 #if defined(HAPTIC_ENABLE)
     // haptics.md explains each of these and what to try
-    // what plays, and when; both re-applied every boot in haptics.c, so they win over what's saved in eeprom
-    #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_CLICK_100 // key press effect, a DRV2605L_EFFECT_* name
+    // what each one plays: a DRV2605L_EFFECT_* name, DRV2605L_EFFECT_CLEAR_SEQUENCE for nothing. the config screen's
+    // haptic tab changes them at runtime, saved per half; a saved one wins over these until EE_CLR
+    #define HAPTIC_RING_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100      // each step of the ring encoder
+    #define HAPTIC_TOP_UPPER_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100 // each step of the upper top encoder
+    #define HAPTIC_TOP_LOWER_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100 // each step of the lower top encoder
+    #define HAPTIC_KEYS_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100      // every key, and combos
+    // when; re-applied every boot in haptics.c, so it wins over what's saved in eeprom
     #define HAPTIC_DEFAULT_FEEDBACK 0           // 0 on press, 1 on press and release, 2 on release
     #define HAPTICS_PER_HALF 1                  // 1 = only the half the key or encoder is on buzzes, 0 = both halves (qmk's default)
     #define DRV2605L_GREETING DRV2605L_EFFECT_CLEAR_SEQUENCE // skip the default 750ms power-on alert, it would buzz over the startup song

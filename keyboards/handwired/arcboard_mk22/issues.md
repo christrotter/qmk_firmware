@@ -11,7 +11,6 @@ A running tally of problems noticed while working on this board. Listing one isn
 
 | ID | Found | Type | Where | Issue | Confidence | Status |
 |---|---|---|---|---|---|---|
-| 6 | 2026-12-01 | cleanup | `ui.c`, `user_config_t` and `eeconfig_init_user` | the keymap's EEPROM block is owned by the UI file, so any other feature's saved settings would have to go through it | confirmed | open |
 | 7 | 2026-12-01 | cleanup | `hid_functionality.c` | layer switching, AppSense state and raw HID transport share a file (a comment there already suggests splitting it) | confirmed | open |
 | 8 | 2026-12-01 | cleanup | `arcboard_mk22.c`, `keymap.c` | tunables hardcoded outside `config.h`: 500 ms kb sync, 30 µs settle delay, alt-tab timeouts (1000 and 50 ms) | confirmed | open |
 | 9 | 2026-12-01 | cleanup | `arcboard_mk22.c`, `ENCODER_FILTER_MS` | default is defined in the `.c` file rather than `config.h` | confirmed | open |

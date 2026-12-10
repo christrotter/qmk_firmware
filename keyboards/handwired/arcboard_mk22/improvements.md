@@ -77,7 +77,7 @@ Detail in `readme.md`, "display".
 - `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
 - clock on the slave, overlaid on the middle of the sparkle panel (hidden on bongocat), white with a 3px black outline, in Avenir Next Bold at 52px (moved from the appsense cell 2026-12-07): `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
-- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved); since 4.5.0 the right dpad on `_MGMT` moves an inverted highlight over its lines and left/right step the highlighted setting (the sparkle palette; since 4.6.0 the three trackball CPIs, with the screen scrolling), and only `UI_CONFIG` or leaving `_MGMT` closes it
+- config screen (`UI_CONFIG`): this half's EEPROM decoded; since 5.0.0 on tabs (`GENERAL`, `HAPTIC`, `MOUSE`) along the top row, chosen with left/right on the strip; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved); since 4.5.0 the right dpad on `_MGMT` moves an inverted highlight over its lines and left/right step the highlighted setting (the sparkle palette; since 4.6.0 the three trackball CPIs, with the screen scrolling), and only `UI_CONFIG` or leaving `_MGMT` closes it
 - flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
 - the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
@@ -116,14 +116,15 @@ Detail in `keymaps/christrotter/songs.md`.
 
 Detail in `keymaps/christrotter/haptics.md`.
 
-- per-key click, only on the half the key is on (`HAPTICS_PER_HALF`), with no extra serial traffic (2026-12-01)
-- effect and timing re-applied every boot; auto-calibration aborted; power-on greeting off
+- per-key click, only on the half the key is on (`HAPTICS_PER_HALF`), with no extra serial traffic (2026-12-01); since 5.0.0 a slave buzz is one byte over its own RPC instead of core's split haptic sync, which would have written the slave's eeprom on every change of effect
+- an effect each for the ring encoder, the upper and lower top encoders and the keys, set from the config screen's `HAPTIC` tab (played as it changes, saved on both halves); `HAPTIC_*_EFFECT` in `config.h` are the defaults (2026-12-09, 5.0.0)
+- timing re-applied every boot; auto-calibration aborted; power-on greeting off
 - power-cycle with SDA/SCL held low so a soft reset doesn't leave the DRV2605L stuck (2026-12-05, issue 24)
 
 ### Split link
 
 - USART at 1.2 Mbaud; `FORCED_SYNC_THROTTLE_MS` 500
-- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, key count, config screen and its highlighted line, sleep, bootloader, startup time), clock sync (2026-12-06), kb_config (automouse state)
+- user RPCs: piezo sync, UI sync (app, heartbeat, mouse lock, panel, palette, haptic effects, key count, config screen with its tab and highlighted line, sleep, bootloader, startup time), clock sync (2026-12-06), kb_config (automouse state), haptic play (5.0.0)
 - WPM synced for the slave's panel
 
 ### Performance
@@ -166,6 +167,7 @@ Detail and numbers in `performance.md`.
 - `build.sh` lint + compile, uf2 copies to the userspace repo
 - firmware history and revert (2026-12-08): each good build is archived (last 20) in `qmk_userspace/firmware-history/`; `./build.sh revert` steps the root `.uf2` back one build, `flash` then flashes it without rebuilding, `build` returns to the latest, `history` lists them; `./build.sh keep [label]` copies the current build into `firmware-history/known-good/`, which is never pruned, and `restore [name]` puts one back for `flash`. `flash` now deploys the root `.uf2` with `util/uf2conv.py` instead of `qmk flash`
 - semver in `VERSION`, bumped with `claude-tools/bump-version.sh`; `release.md` logs releases, back-filled from git to 0.1.0 (2026-12-08)
+- qmk-hid-host `./pipeline.sh` (check, test, deploy, rollback, verify, logs), non-interactive for Claude; `install.sh --rollback`; tests for the WLED calls against a fake WLED and for the clock packet; `verify` switches apps and checks WLED's layer segment follows the profile colour, end to end through the keyboard (2026-12-09, checked on the board, including a deliberately broken host it caught)
 - `CLAUDE.md`, `issues.md` / `issues-fixed.md` / `wont-do.md` in both firmware and qmk-hid-host (2026-12-01); `CLAUDE.md` in wled-pipeline (2026-12-06)
 - `claude-tools/firmware-baseline.sh` and `firmware-compare.sh` for no-behaviour-change edits (2026-12-01)
 - debugging write-ups: `drv2605l-debugging.md`, `haptic-issue-24.md`
@@ -205,7 +207,8 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 | Idea | Source | Added |
 |---|---|---|
-| config screen: more lines adjustable with left/right, e.g. the haptic effect | conversation | 2026-12-09 |
+| config screen: more lines adjustable with left/right (the haptic effects done in 5.0.0); candidates: haptics on/off and feedback timing on the `HAPTIC` tab | conversation | 2026-12-09 |
+| haptic effects per half for the encoders (left ring vs right ring), if one shared setting per kind turns out not to be enough | conversation | 2026-12-09 |
 | `_MGMT`'s dpad LEDs lit while the config screen is up, so it's clear the dpad drives it | conversation | 2026-12-09 |
 | icons instead of text labels on the display, e.g. a mouse for mouse lock, a spinner for sync | conversation | 2026-12-09 |
 | keep the flashing screen lit through tinyuf2 (tinyuf2 drives B14/B1 high, or pull-ups on them next board rev) | `readme.md`, display | 2026-12-05 |

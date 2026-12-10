@@ -189,7 +189,8 @@ typedef struct {
     bool    mouse_lock;
     bool    bootloader; // the master is about to jump to its bootloader
     bool    config;     // showing the config screen
-    uint8_t config_line; // the config screen's highlighted line (enum config_line); both halves are built alike
+    uint8_t config_tab;  // the config screen's tab (config_tabs[]); both halves are built alike
+    uint8_t config_line; // the config screen's highlighted line (enum config_line), or CONFIG_ON_TABS for the tab strip
     uint8_t config_scroll; // the config screen's line in its top row
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
@@ -197,6 +198,9 @@ typedef struct {
     // freshly booted slave. the master only fills it in the copy it sends, so it doesn't count as a change
     uint16_t startup_in;
     sync_ui_state_t sync; // a host sync's fins and message (sync_ui.c)
+#if defined(HAPTIC_ENABLE)
+    uint8_t haptic_effects[HAPTIC_DEVICE_COUNT]; // the master's, so the slave can show and save them (haptics.c)
+#endif
 } ui_state_t;
 _Static_assert(sizeof(ui_state_t) <= RPC_M2S_BUFFER_SIZE, "ui_state_t doesn't fit the split rpc buffer");
 
@@ -214,15 +218,7 @@ static bool              startup_up = true;    // the startup screen is still sh
 static uint16_t   startup_fade = 1000;  // how lit the startup screen is while it fades out, 0-1000, for the fins to follow
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
-// the user block of eeprom; only ui.c uses it so far
-typedef union {
-    uint32_t raw;
-    struct {
-        uint8_t sparkle_palette;
-    };
-} user_config_t;
-
-static user_config_t user_config; // what this half's eeprom holds
+static uint8_t sparkle_saved; // the palette this half's eeprom holds, resolved, so a default isn't written back
 
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
@@ -232,6 +228,9 @@ static struct {
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
     uint8_t  config_sparkle;        // sparkle palette last drawn on the config screen
+#if defined(HAPTIC_ENABLE)
+    uint8_t  config_haptic[HAPTIC_DEVICE_COUNT]; // haptic effects last drawn on the config screen
+#endif
 #if defined(POINTING_DEVICE_ENABLE)
     uint16_t config_cpi[KB_CPI_COUNT]; // trackball cpi settings last drawn on the config screen
 #endif
@@ -475,16 +474,10 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-// the config screen's lines, top to bottom. more than fit, so the screen scrolls
+// the config screen's lines, every tab's, grouped by tab (config_tabs[]) and top to bottom within one
 enum config_line {
-#if defined(HAPTIC_ENABLE)
-    CONFIG_HAPTIC, // first: the top half stays readable on a cracked panel
-#endif
-#if defined(POINTING_DEVICE_ENABLE)
-    CONFIG_RBALL,
-    CONFIG_LBALL,
-    CONFIG_DRAGSCRL,
-#endif
+    // general
+    CONFIG_STORAGE, // where the settings live, and which half: first, so the top half stays readable on a cracked panel
     CONFIG_SPARKLE,
 #if defined(STORAGE_EEPROM)
     CONFIG_EE, // issue 35's diagnostic
@@ -494,26 +487,62 @@ enum config_line {
     CONFIG_FAILS,
     CONFIG_SCANS,
     CONFIG_APPSENSE,
+#if defined(HAPTIC_ENABLE)
+    // haptic: one line per device, by enum haptic_device
+    CONFIG_HAPTIC,
+    CONFIG_HAPTIC_LAST = CONFIG_HAPTIC + HAPTIC_DEVICE_COUNT - 1,
+#endif
+#if defined(POINTING_DEVICE_ENABLE)
+    // mouse
+    CONFIG_RBALL,
+    CONFIG_LBALL,
+    CONFIG_DRAGSCRL,
+#endif
     CONFIG_LINES,
 };
+#define CONFIG_ON_TABS 0xFF // config_line while the tab strip is highlighted, above a tab's first line
+
+// the tabs along the top row, left to right; a tab whose feature is off isn't there
+static const struct {
+    const char *name;
+    uint8_t     first, end; // its lines, enum config_line, end excluded
+} config_tabs[] = {
+    {"GENERAL", CONFIG_STORAGE, CONFIG_APPSENSE + 1},
+#if defined(HAPTIC_ENABLE)
+    {"HAPTIC", CONFIG_HAPTIC, CONFIG_HAPTIC_LAST + 1},
+#endif
+#if defined(POINTING_DEVICE_ENABLE)
+    {"MOUSE", CONFIG_RBALL, CONFIG_DRAGSCRL + 1},
+#endif
+};
+#define CONFIG_TABS (sizeof(config_tabs) / sizeof(config_tabs[0]))
 #define CONFIG_X 5      // 23 characters wide
 #define CONFIG_CHARS 23 // every line is padded to the screen's width, so the highlight is one solid bar
-#define CONFIG_ROWS MIN(8, CONFIG_LINES) // lines on screen at once: 8 fit the middle at 20px per line
+#define CONFIG_ROWS 8   // lines on screen at once: 8 fit the middle at 20px per line; a longer tab scrolls
+#define CONFIG_TAB_UNDERLINE 2 // px under the current tab while the highlight is on a line, so it still shows which tab
 
 static uint16_t config_top;                                  // the first row's y
-static char     config_text[CONFIG_LINES][CONFIG_CHARS + 1]; // every line's text, on screen or not, to redraw it when the highlight moves or the screen scrolls
-static uint8_t  config_lit;                                  // the line drawn highlighted (inverted)
+static char     config_text[CONFIG_LINES][CONFIG_CHARS + 1]; // every line's text, on screen or not, to redraw it when the highlight moves, the screen scrolls or the tab changes
+static uint8_t  config_tab;                                  // the tab drawn
+static uint8_t  config_lit;                                  // the line drawn highlighted (inverted), or CONFIG_ON_TABS
 static uint8_t  config_scroll;                               // the line drawn in the top row
+static uint8_t  config_tab_offset;                           // the tab strip's first character on screen, when it's wider than the screen
 
-// one whole line, margins included, inverted if it's the highlighted one; nothing if it's scrolled off
-static void config_draw_line(uint8_t line) {
-    if (line >= CONFIG_LINES || line < config_scroll || line >= config_scroll + CONFIG_ROWS) return; // also a highlight from a half on another build
+// a tab from the sync; a half on another build could send one this half doesn't have
+static uint8_t config_tab_index(uint8_t tab) {
+    return tab < CONFIG_TABS ? tab : 0;
+}
+
+// one whole row, margins included, inverted if its line is the highlighted one; blank past the tab's last line
+static void config_draw_row(uint8_t row) {
     static const uint8_t fg[3] = {UI_FG}, bg[3] = {UI_BG};
-    const uint8_t       *ink = line == config_lit ? bg : fg, *paper = line == config_lit ? fg : bg;
-    const uint16_t       y   = config_top + (line - config_scroll) * font->line_height;
+    const uint8_t        line  = config_scroll + row;
+    const bool           shown = line < config_tabs[config_tab].end;
+    const uint8_t       *ink = shown && line == config_lit ? bg : fg, *paper = shown && line == config_lit ? fg : bg;
+    const uint16_t       y   = config_top + row * font->line_height;
     char                 buf[CONFIG_CHARS + 1];
 
-    snprintf(buf, sizeof(buf), "%-*s", CONFIG_CHARS, config_text[line]);
+    snprintf(buf, sizeof(buf), "%-*s", CONFIG_CHARS, shown ? config_text[line] : "");
     const int16_t w = qp_drawtext_recolor(display, CONFIG_X, y, font, buf, ink[0], ink[1], ink[2], paper[0], paper[1], paper[2]);
     fill(0, y, CONFIG_X, font->line_height, paper[0], paper[1], paper[2]);
     if (w > 0 && CONFIG_X + w < LCD_WIDTH) {
@@ -521,52 +550,88 @@ static void config_draw_line(uint8_t line) {
     }
 }
 
+// one line, if it's on screen: in the tab drawn, and scrolled into view
+static void config_draw_line(uint8_t line) {
+    if (line >= config_tabs[config_tab].end || line < config_scroll || line >= config_scroll + CONFIG_ROWS) return; // also a highlight from a half on another build
+    config_draw_row(line - config_scroll);
+}
+
 static void config_set_line(uint8_t line, const char *text) {
     snprintf(config_text[line], sizeof(config_text[line]), "%.*s", CONFIG_CHARS, text);
     config_draw_line(line);
 }
 
-// this half's eeprom, decoded, plus the live scan rate and appsense state. the eeprom lines are drawn once on entering
-// the screen, the live ones (and the settings the dpad changes) by config_live_task. UI_CONFIG again, or leaving _MGMT,
-// goes back
+// the top row: every tab's name, the current one inverted while the highlight is on the strip and underlined while it's
+// on a line. wider than the screen, the strip scrolls just enough to show the current tab whole
+static void config_draw_tabs(void) {
+    static const uint8_t fg[3] = {UI_FG}, bg[3] = {UI_BG};
+    char                 strip[CONFIG_TABS * 12 + 1]; // each name padded by a space either side
+    uint8_t              start[CONFIG_TABS + 1];      // each tab's first character in the strip, then the strip's length
+    uint8_t              len = 0;
+    for (uint8_t i = 0; i < CONFIG_TABS; i++) {
+        start[i] = len;
+        len += snprintf(strip + len, sizeof(strip) - len, " %.10s ", config_tabs[i].name);
+    }
+    start[CONFIG_TABS] = len;
+
+    const uint16_t char_w = qp_textwidth(font, " ");
+    const uint8_t  fit    = MIN(LCD_WIDTH / char_w, sizeof(strip) - 1);
+    const uint8_t  tab    = config_tab;
+    if (start[tab] < config_tab_offset) {
+        config_tab_offset = start[tab];
+    } else if (start[tab + 1] > config_tab_offset + fit) {
+        config_tab_offset = start[tab + 1] - fit;
+    }
+    config_tab_offset = MIN(config_tab_offset, len > fit ? len - fit : 0);
+
+    // the visible window in three pieces, so the current tab can be drawn in its own colours
+    const uint8_t  cut[4] = {config_tab_offset, MAX(start[tab], config_tab_offset), MIN(start[tab + 1], config_tab_offset + fit), config_tab_offset + fit};
+    const uint16_t y      = (ROW_A_H - font->line_height) / 2;
+    const bool     lit    = config_lit == CONFIG_ON_TABS;
+    char           piece[sizeof(strip)];
+    fill(0, y + font->line_height, LCD_WIDTH, CONFIG_TAB_UNDERLINE, UI_BG); // the last tab's underline, wherever it was
+    for (uint8_t i = 0; i < 3; i++) {
+        if (cut[i + 1] <= cut[i]) continue;
+        const uint8_t  n     = cut[i + 1] - cut[i];
+        const bool     cur   = i == 1;
+        const uint8_t *ink   = cur && lit ? bg : fg, *paper = cur && lit ? fg : bg;
+        const uint16_t x     = (cut[i] - config_tab_offset) * char_w;
+        // past the strip's end (a short strip) is blank
+        snprintf(piece, sizeof(piece), "%-*.*s", n, cut[i] < len ? MIN(n, len - cut[i]) : 0, cut[i] < len ? strip + cut[i] : "");
+        qp_drawtext_recolor(display, x, y, font, piece, ink[0], ink[1], ink[2], paper[0], paper[1], paper[2]);
+        if (cur && !lit) {
+            fill(x, y + font->line_height, n * char_w, CONFIG_TAB_UNDERLINE, UI_FG);
+        }
+    }
+    if (fit * char_w < LCD_WIDTH) {
+        fill(fit * char_w, y, LCD_WIDTH - fit * char_w, font->line_height, UI_BG);
+    }
+}
+
+// this half's settings, plus the live scan rate and appsense state, over tabs. the fixed lines are drawn once on
+// entering the screen, the live ones (and the settings the dpad changes) by config_live_task. UI_CONFIG again, or
+// leaving _MGMT, goes back
 static void draw_config(void) {
     const uint16_t mid_y = ROW_A_H + BORDER;
     const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
 
     draw_static_frame();
-#if defined(STORAGE_EEPROM)
-    // settings on the spi flash (keyboard rules.mk STORAGE_EEPROM), not the mcu's internal sector
-    text_centred(0, 0, LCD_WIDTH, ROW_A_H, is_keyboard_left() ? "SPI EEPROM LEFT" : "SPI EEPROM RIGHT", 0, UI_FG, UI_BG);
-#else
-    text_centred(0, 0, LCD_WIDTH, ROW_A_H, is_keyboard_left() ? "EEPROM LEFT" : "EEPROM RIGHT", 0, UI_FG, UI_BG);
-#endif
     draw_version(ROW_C_Y, ROW_C_H);
     memset(&drawn, 0xFF, sizeof(drawn)); // so the live lines get drawn next
     memset(config_text, 0, sizeof(config_text));
 
-    config_top    = mid_y + (mid_h - CONFIG_ROWS * font->line_height) / 2;
-    config_lit    = ui_state.config_line;
-    config_scroll = ui_state.config_scroll;
+    config_top        = mid_y + (mid_h - CONFIG_ROWS * font->line_height) / 2;
+    config_tab        = config_tab_index(ui_state.config_tab);
+    config_lit        = ui_state.config_line;
+    config_scroll     = ui_state.config_scroll;
+    config_tab_offset = 0;
+    config_draw_tabs();
     config_draw_line(config_lit); // the bar, even on a line with nothing to show yet
-#if defined(HAPTIC_ENABLE)
-    char            buf[24];
-    haptic_config_t haptic;
-    eeconfig_read_haptic(&haptic);
-    // the configured effect's name comes from its config.h define, minus the DRV2605L_EFFECT_ prefix; a mode saved some
-    // other way has no name to hand, so it shows as a number. 8 + 15 characters just fits SHARP_CLICK_100
-#    define UI_STR_(x) #x
-#    define UI_STR(x) UI_STR_(x)
-    static const char effect_prefix[] = "DRV2605L_EFFECT_";
-    const char       *effect          = UI_STR(HAPTIC_DEFAULT_MODE);
-    if (strncmp(effect, effect_prefix, sizeof(effect_prefix) - 1) == 0) effect += sizeof(effect_prefix) - 1;
-    if (!haptic.enable) {
-        snprintf(buf, sizeof(buf), "HAPTIC  off");
-    } else if (haptic.mode == HAPTIC_DEFAULT_MODE) {
-        snprintf(buf, sizeof(buf), "HAPTIC  %s", effect);
-    } else {
-        snprintf(buf, sizeof(buf), "HAPTIC  mode %u", haptic.mode);
-    }
-    config_set_line(CONFIG_HAPTIC, buf);
+#if defined(STORAGE_EEPROM)
+    // settings on the spi flash (keyboard rules.mk STORAGE_EEPROM), not the mcu's internal sector
+    config_set_line(CONFIG_STORAGE, is_keyboard_left() ? "EEPROM   SPI LEFT" : "EEPROM   SPI RIGHT");
+#else
+    config_set_line(CONFIG_STORAGE, is_keyboard_left() ? "EEPROM   MCU LEFT" : "EEPROM   MCU RIGHT");
 #endif
 #if defined(STORAGE_EEPROM)
     // issue 35: qmk's keymap settings (1400 after a reset, oneshot on), the log entries played back at boot, erases
@@ -660,18 +725,24 @@ static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
 
-    if (config_scroll != ui_state.config_scroll) {
-        // every row changes, so redraw them all from the text kept for each line
+    const uint8_t tab        = config_tab_index(ui_state.config_tab);
+    const bool    tabs_stale = tab != config_tab || (config_lit == CONFIG_ON_TABS) != (ui_state.config_line == CONFIG_ON_TABS);
+    if (tab != config_tab || config_scroll != ui_state.config_scroll) {
+        // every row changes, so redraw them all from the text kept for each line (blank past a short tab's end)
+        config_tab    = tab;
         config_lit    = ui_state.config_line;
         config_scroll = ui_state.config_scroll;
-        for (uint8_t line = config_scroll; line < config_scroll + CONFIG_ROWS; line++) {
-            config_draw_line(line);
+        for (uint8_t row = 0; row < CONFIG_ROWS; row++) {
+            config_draw_row(row);
         }
     } else if (config_lit != ui_state.config_line) {
         const uint8_t was = config_lit;
         config_lit        = ui_state.config_line;
         config_draw_line(was);
         config_draw_line(config_lit);
+    }
+    if (tabs_stale) {
+        config_draw_tabs(); // the current tab moved, or the highlight went onto the strip or off it
     }
 #if defined(POINTING_DEVICE_ENABLE)
     // the master's settings, which the slave gets over the kb config sync
@@ -686,11 +757,26 @@ static void config_live_task(void) {
         }
     }
 #endif
+#if defined(HAPTIC_ENABLE)
+    // the effects in use; the slave has the master's from the ui sync
+    static const char *const haptic_labels[HAPTIC_DEVICE_COUNT] = {[HAPTIC_RING] = "RING", [HAPTIC_TOP_UPPER] = "TOP UP", [HAPTIC_TOP_LOWER] = "TOP LO", [HAPTIC_KEYS] = "KEYS"};
+    for (uint8_t i = 0; i < HAPTIC_DEVICE_COUNT; i++) {
+        const uint8_t effect = haptics_effect(i);
+        if (drawn.config_haptic[i] != effect) {
+            drawn.config_haptic[i] = effect;
+            snprintf(buf, sizeof(buf), "%-6s %s", haptic_labels[i], haptics_effect_name(effect)); // 7 + 16 characters
+            config_set_line(CONFIG_HAPTIC + i, buf);
+        }
+    }
+#endif
     if (drawn.config_sparkle != ui_state.sparkle_palette) {
         drawn.config_sparkle = ui_state.sparkle_palette;
-        // the saved palette: user_config_save_task has already saved a change, earlier in this housekeeping pass
-        const user_config_t eeprom = {.raw = eeconfig_read_user()};
-        snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
+        // the saved palette: user_config_save_task has already saved a change, earlier in this housekeeping pass. 0 is
+        // the config.h default, never saved
+        user_eeprom_t eeprom;
+        eeconfig_read_user_datablock_field(eeprom, sparkle_palette);
+        const uint8_t saved = eeprom.sparkle_palette ? eeprom.sparkle_palette - 1 : UI_SPARKLE_PALETTE;
+        snprintf(buf, sizeof(buf), "SPARKLE  %s", saved < UI_SPARKLE_COUNT ? sparkle_palette_names[saved] : "?");
         config_set_line(CONFIG_SPARKLE, buf);
     }
     config_flash_line();
@@ -1317,6 +1403,9 @@ static void ui_sync_task(void) {
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
     ui_state.sync       = sync_ui_state();
+#if defined(HAPTIC_ENABLE)
+    haptics_get_effects(ui_state.haptic_effects);
+#endif
     if (ui_state.config && !layer_state_is(_MGMT)) {
         ui_state.config = false; // any other layer key, or TG(_MGMT) again, takes the config screen with it
     }
@@ -1357,19 +1446,28 @@ void ui_keypress(void) {
     }
 }
 
-// bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom. opens on the top line. it
-// also closes when _MGMT goes off (ui_sync_task), since the dpad keys that drive it are on _MGMT
+// bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom. opens on the first tab, with
+// the tab strip highlighted. it also closes when _MGMT goes off (ui_sync_task), since the dpad keys that drive it are
+// on _MGMT
 void ui_toggle_config(void) {
     ui_state.config        = !ui_state.config;
-    ui_state.config_line   = 0;
-    ui_state.config_scroll = 0;
+    ui_state.config_tab    = 0;
+    ui_state.config_line   = CONFIG_ON_TABS;
+    ui_state.config_scroll = config_tabs[0].first;
 }
 
-// bound to UI_CFG_UP/DOWN (master): moves the config screen's highlight, stopping at the top and bottom lines. the
-// screen scrolls only once the highlight would leave it, and then by one line
+// bound to UI_CFG_UP/DOWN (master): moves the config screen's highlight between the tab strip and the tab's lines,
+// stopping at the strip and the last line. the lines scroll only once the highlight would leave them, and then by one
 void ui_config_move(int8_t step) {
-    const int16_t line = ui_state.config_line + step;
-    if (!ui_state.config || line < 0 || line >= CONFIG_LINES) return;
+    if (!ui_state.config) return;
+    const uint8_t first = config_tabs[ui_state.config_tab].first, end = config_tabs[ui_state.config_tab].end;
+    // the strip counts as the line just above the tab's first
+    const int16_t line = (ui_state.config_line == CONFIG_ON_TABS ? first - 1 : ui_state.config_line) + step;
+    if (line < first - 1 || line >= end) return;
+    if (line < first) {
+        ui_state.config_line = CONFIG_ON_TABS;
+        return;
+    }
     ui_state.config_line = line;
     if (line < ui_state.config_scroll) {
         ui_state.config_scroll = line;
@@ -1378,11 +1476,25 @@ void ui_config_move(int8_t step) {
     }
 }
 
-// bound to UI_CFG_LEFT/RIGHT (master): steps the highlighted line's setting, for the lines that have one. a cpi goes
-// by the sensor's increment and stops at its range; the sparkle palette goes round in either direction, and is saved
-// like UI_PALETTE's
+// bound to UI_CFG_LEFT/RIGHT (master): on the tab strip, the tab to either side, stopping at the ends; on a line, steps
+// its setting, for the lines that have one. a cpi goes by the sensor's increment and stops at its range; the sparkle
+// palette goes round in either direction, and is saved like UI_PALETTE's; a haptic effect goes round the library and
+// plays as it changes
 void ui_config_adjust(int8_t step) {
     if (!ui_state.config) return;
+    if (ui_state.config_line == CONFIG_ON_TABS) {
+        const int16_t tab = ui_state.config_tab + step;
+        if (tab < 0 || tab >= (int16_t)CONFIG_TABS) return;
+        ui_state.config_tab    = tab;
+        ui_state.config_scroll = config_tabs[tab].first;
+        return;
+    }
+#if defined(HAPTIC_ENABLE)
+    if (ui_state.config_line >= CONFIG_HAPTIC && ui_state.config_line <= CONFIG_HAPTIC_LAST) {
+        haptics_step_effect(ui_state.config_line - CONFIG_HAPTIC, step);
+        return;
+    }
+#endif
     switch (ui_state.config_line) {
 #if defined(POINTING_DEVICE_ENABLE)
         // applied at once, no restart: the master sets its own sensor and qmk's split cpi sync the other
@@ -1416,31 +1528,32 @@ void ui_cycle_sparkle_palette(void) {
     ui_state.sparkle_palette = (ui_state.sparkle_palette + 1) % UI_SPARKLE_COUNT;
 }
 
-// an eeprom reset (EE_CLR, or eeprom that was never initialised) starts from the config.h defaults
-void eeconfig_init_user(void) {
-    user_config.raw             = 0;
-    user_config.sparkle_palette = UI_SPARKLE_PALETTE;
-    eeconfig_update_user(user_config.raw);
-}
-
+// the palette from this half's eeprom (user_eeprom_t). 0, what an eeprom reset (EE_CLR, or a datablock never set up)
+// leaves, is the config.h default
 static void user_config_load(void) {
-    user_config.raw = eeconfig_read_user();
-    if (user_config.sparkle_palette < UI_SPARKLE_COUNT) {
-        ui_state.sparkle_palette = user_config.sparkle_palette;
+    user_eeprom_t eeprom;
+    eeconfig_read_user_datablock_field(eeprom, sparkle_palette);
+    if (eeprom.sparkle_palette && eeprom.sparkle_palette <= UI_SPARKLE_COUNT) {
+        ui_state.sparkle_palette = eeprom.sparkle_palette - 1;
     }
+    sparkle_saved = ui_state.sparkle_palette;
 }
 
 // both halves keep the palette in their own eeprom, so it's the same whichever half is plugged in next; the slave saves
 // what the master's sync brings. done here, not in the sync handler: that runs on the split serial thread, mid-transaction
 static void user_config_save_task(void) {
-    if (user_config.sparkle_palette != ui_state.sparkle_palette) {
-        user_config.sparkle_palette = ui_state.sparkle_palette;
-        eeconfig_update_user(user_config.raw);
+    if (sparkle_saved != ui_state.sparkle_palette) {
+        sparkle_saved               = ui_state.sparkle_palette;
+        const user_eeprom_t eeprom = {.sparkle_palette = sparkle_saved + 1};
+        eeconfig_update_user_datablock_field(eeprom, sparkle_palette);
     }
 }
 
 static void ui_post_init(void) {
     user_config_load();
+#if defined(HAPTIC_ENABLE)
+    haptics_get_effects(ui_state.haptic_effects); // this half's own, so a slave shows and keeps them until the master's arrive
+#endif
     transaction_register_rpc(RPC_ID_USER_UI_SYNC, ui_sync_handler);
 
     display = qp_st7789_make_spi_device(LCD_WIDTH, LCD_HEIGHT, DISPLAY_CS_PIN, DISPLAY_DC_PIN, DISPLAY_RST_PIN, DISPLAY_SPI_DIVISOR, DISPLAY_SPI_MODE);
@@ -1550,7 +1663,13 @@ void housekeeping_task_user(void) {
     sync_ui_task(); // a host sync's progress (master), for the fins and the slave's message area
     if (!is_keyboard_master()) {
         sync_ui_set(ui_state.sync); // from the ui sync; taken here, not in its handler, which runs on the serial thread
+#if defined(HAPTIC_ENABLE)
+        haptics_set_effects(ui_state.haptic_effects); // likewise
+#endif
     }
+#if defined(HAPTIC_ENABLE)
+    haptics_task(); // haptics.c's; here because housekeeping_task_user can only be defined once
+#endif
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on, no_link;

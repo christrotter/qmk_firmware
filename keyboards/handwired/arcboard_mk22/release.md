@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.0.0 | 2026-12-09 | config screen tabs, haptic per device | major | yes | | the config screen has tabs (`GENERAL`, `HAPTIC`, `MOUSE`); the ring, each top encoder and the keys get their own haptic effect, set from the `HAPTIC` tab; the sparkle palette resets once |
 | 4.6.0 | 2026-12-09 | trackball CPIs on the config screen | minor | yes | | `R BALL`, `L BALL` and `DRAGSCRL` back on the config screen, set live with left/right and saved; the screen scrolls |
 | 4.5.0 | 2026-12-09 | config screen dpad | minor | yes | | the right dpad on `_MGMT` moves a highlight over the config screen's lines; left/right change the sparkle palette; only `UI_CONFIG` or leaving `_MGMT` closes it |
 | 4.4.0 | 2026-12-09 | `_MGMT` locks on | minor | | | the `_MGMT` key on `_NAV` locks the layer on (`TG`, was `OSL`) until another layer key is pressed |
@@ -73,6 +74,15 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.0.0 (2026-12-09, the commit that adds the config screen's tabs and per-device haptics)
+
+major: the keymap's eeprom moves from QMK's 32-bit user word to its user datablock (`EECONFIG_USER_DATA_SIZE` 16, `user_eeprom_t` in `keymap.h`), so each subsystem owns its own field (issue 6). The user word becomes the datablock's version stamp, so the first boot on 5.0.0 resets the datablock, and with it the sparkle palette, to the `config.h` default (once per half); nothing else is reset.
+
+- The config screen's top row is a strip of tabs, `GENERAL`, `HAPTIC`, `MOUSE`, in place of the `SPI EEPROM LEFT`/`RIGHT` title, which becomes `GENERAL`'s first line (`EEPROM   SPI LEFT`). The screen opens on `GENERAL` with the strip highlighted; up/down go between the strip and the tab's lines, left/right on the strip change tab. The `HAPTIC` line (QMK's saved effect) is gone; the trackball CPIs move to `MOUSE`.
+- Four haptic devices, each with its own effect: the ring encoder, the upper and lower top encoders (shared by both halves), and the keys (combos too). Defaults are `HAPTIC_*_EFFECT` in the keymap `config.h` (all `SHARP_CLICK_100`, the old `DRV2605L_DEFAULT_MODE`, so nothing feels different until changed); left/right on a `HAPTIC` line step that device's effect through the library (0 `off` to 123), play it on both halves, and save it to both halves' datablock. Which encoder is which is `ENCODER_INDEX_*` in the keyboard `config.h`.
+- A buzz for the slave's half now goes over a new one-byte RPC, `RPC_ID_USER_HAPTIC_PLAY`, instead of core's `split_haptic_play`: the slave's end of core's transaction calls `haptic_set_mode()`, which would write its eeprom on every switch between devices with different effects. One transaction per slave buzz, where core's sent two (the effect, then its reset).
+- The ui sync gains the tab and the four effects (16 bytes to 21). New RPC and synced struct: both halves.
 
 ### 4.6.0 (2026-12-09, the commit that brings back the trackball CPIs)
 

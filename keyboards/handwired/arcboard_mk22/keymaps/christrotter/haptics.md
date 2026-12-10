@@ -1,21 +1,26 @@
 # haptics
 
-Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz). Only the half the key or encoder is on buzzes (`HAPTICS_PER_HALF`). The master decides whether a key buzzes, which effect plays and on which half; for a key on the slave's half it sends the effect over the split link (`SPLIT_HAPTIC_ENABLE`).
+Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz). Only the half the key or encoder is on buzzes (`HAPTICS_PER_HALF`). Four devices have an effect each: the ring encoder, the upper and lower top encoders (both halves' encoders share a setting), and the keys, which covers combos too. The master decides whether a key buzzes, which effect plays and on which half; for a key on the slave's half it sends the effect over the split link (`RPC_ID_USER_HAPTIC_PLAY`).
+
+The quickest way to try effects is the config screen's `HAPTIC` tab (`config-screen.md`): left/right on a device's line steps its effect, plays it on both halves, and saves it. The `config.h` values below are the defaults for a device you haven't changed there.
 
 This page is for trying out how it feels. The wiring and the init workarounds are in `readme.md`, under "haptic".
 
 | file | what's in it |
 |------|--------------|
 | keymap `config.h`, `HAPTIC_ENABLE` block | everything on this page you'd change: effect, when it plays, which keys, strength, feel |
-| `haptics.c` | re-applies the effect and feedback timing every boot, and picks which half's motor plays (you shouldn't need to touch it) |
+| `haptics.c` | each device's effect (loaded, saved, stepped from the config screen), the feedback timing re-applied every boot, and which half's motor plays (you shouldn't need to touch it) |
+| `haptic_names.h` | the short effect names the config screen shows |
 | keyboard `config.h` | the motor's limits: max strength, resonant frequency, drive time |
 | `arcboard_mk22.c` | power-up and the auto-calibration abort; hardware workarounds, leave alone |
 
 ## quick start
 
-1. Change a value in the keymap `config.h`'s haptic block, e.g. a softer click:
+For effects, the config screen is quicker (above). For a new default, or any other setting:
+
+1. Change a value in the keymap `config.h`'s haptic block, e.g. a softer click for keys:
    ```c
-   #define DRV2605L_DEFAULT_MODE DRV2605L_EFFECT_SHARP_TICK_3_60
+   #define HAPTIC_KEYS_EFFECT DRV2605L_EFFECT_SHARP_TICK_3_60
    ```
 2. Build:
    ```sh
@@ -25,13 +30,16 @@ This page is for trying out how it feels. The wiring and the init workarounds ar
    - **master**: the half with USB decides, and the slave plays what it's told. Flashing only that half is enough to feel it on both, but flash the other one too before swapping the cable.
    - **each**: each half sets up its own DRV2605L at boot, so a half only changes once it's flashed. To compare two values side by side, flash one half with each and press keys on both.
 
-The effect and the feedback timing are re-applied at every boot, so a new value takes effect on the next boot without an EEPROM reset (`EE_CLR`). The config screen (`UI_CONFIG`) shows the saved effect by name without the `DRV2605L_EFFECT_` prefix, e.g. `HAPTIC  SHARP_CLICK_100`, or `HAPTIC  off` if haptics are off. If the saved effect isn't the one in `config.h` (it shouldn't be, since boot re-applies it), it shows as `HAPTIC  mode N`, where N is the effect number from the table below.
+The feedback timing is re-applied at every boot, so a new value takes effect on the next boot without an EEPROM reset (`EE_CLR`). An effect default only applies to a device you haven't changed on the config screen: once you have, the saved one wins until `EE_CLR`. The config screen's `HAPTIC` tab shows each device's effect by a short name (`sharp click 100`); `haptic_names.h` explains the abbreviations.
 
 ## settings
 
 | setting | now | range | what it does | flash |
 |---|---|---|---|---|
-| `DRV2605L_DEFAULT_MODE` | `DRV2605L_EFFECT_STRONG_CLICK_1_100` (17) | a `DRV2605L_EFFECT_*` name, see [effects](#effects) | the effect played on each key press | master |
+| `HAPTIC_RING_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | a `DRV2605L_EFFECT_*` name, see [effects](#effects); `DRV2605L_EFFECT_CLEAR_SEQUENCE` (0) for none | the effect on each step of the ring encoder, until changed on the config screen | master |
+| `HAPTIC_TOP_UPPER_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | as above | each step of the upper top encoder | master |
+| `HAPTIC_TOP_LOWER_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | as above | each step of the lower top encoder | master |
+| `HAPTIC_KEYS_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | as above | each key press, and combos | master |
 | `HAPTIC_DEFAULT_FEEDBACK` | `0` | `0` press, `1` press and release, `2` release | when a key buzzes | master |
 | `HAPTICS_PER_HALF` | `1` | `0` or `1` | `1`: only the half the key or encoder is on buzzes (combos buzz both). `0`: every press buzzes both halves, QMK's default | master |
 | `NO_HAPTIC_*` | none set | see [quiet keys](#quiet-keys) | groups of keys that don't buzz | master |
@@ -48,9 +56,9 @@ The two voltages are defined in the keyboard `config.h` as the motor's maximum, 
 
 ## effects
 
-The DRV2605L's built-in LRA library has 123 effects. The number is what the config screen shows; the name can be pasted as-is into `DRV2605L_DEFAULT_MODE`. The suffix is strength in percent.
+The DRV2605L's built-in LRA library has 123 effects, numbered 1-123 (0 is none, `off` on the config screen, which steps through them in this order). The name can be pasted as-is into a `HAPTIC_*_EFFECT` define. The suffix is strength in percent.
 
-Good candidates for a key press, grouped by kind and weakest first within each. Only the current one has been felt on this board; the other notes come from the effect names.
+Good candidates for a key press, grouped by kind and weakest first within each. Only the current one and strong click 1 have been felt on this board; the other notes come from the effect names.
 
 | # | name | feel |
 |---|---|---|
@@ -65,11 +73,11 @@ Good candidates for a key press, grouped by kind and weakest first within each. 
 | 21 | `DRV2605L_EFFECT_MEDIUM_CLICK_1_100` | a click with more body than a tick |
 | 6 | `DRV2605L_EFFECT_SHARP_CLICK_30` | |
 | 5 | `DRV2605L_EFFECT_SHARP_CLICK_60` | |
-| 4 | `DRV2605L_EFFECT_SHARP_CLICK_100` | |
+| **4** | **`DRV2605L_EFFECT_SHARP_CLICK_100`** | **current** default for every device |
 | 20 | `DRV2605L_EFFECT_STRONG_CLICK_4_30` | |
 | 19 | `DRV2605L_EFFECT_STRONG_CLICK_3_60` | |
 | 18 | `DRV2605L_EFFECT_STRONG_CLICK_2_80` | |
-| **17** | **`DRV2605L_EFFECT_STRONG_CLICK_1_100`** | **current**: QMK's default; the strongest single click |
+| 17 | `DRV2605L_EFFECT_STRONG_CLICK_1_100` | QMK's default; the strongest single click |
 | 1 | `DRV2605L_EFFECT_STRONG_CLICK_100` | |
 
 Double clicks (10, 27-46), buzzes (47-51), pulses (52-57) and ramps (70-117) are too long for every key press, but could suit one-off events. The full list is in `drivers/haptic/drv2605l.h` in the repo root, and with descriptions in QMK's `docs/features/haptic_feedback.md`.
@@ -91,5 +99,5 @@ For anything finer (one key, or only on some layers), edit `haptics_key_allowed(
 
 ## not covered here
 
-- the haptic keycodes (`HF_TOGG`, `HF_NEXT`, `HF_FDBK` and friends) aren't on any layer. If you add them, note that `haptics.c` puts the effect and feedback timing back to the `config.h` values at every boot, so changes made with them last until the next power cycle; on/off (`HF_TOGG`) is kept
+- the haptic keycodes (`HF_TOGG`, `HF_NEXT`, `HF_FDBK` and friends) aren't on any layer. If you add them, note that the effect ones (`HF_NEXT`, `HF_PREV`, `HF_RST`) do nothing here: they change QMK's one saved effect, which `haptics.c` doesn't play since 5.0.0 (it plays each device's own). `haptics.c` puts the feedback timing back to `config.h`'s at every boot, so `HF_FDBK` lasts until the next power cycle; on/off (`HF_TOGG`) is kept and still gates every buzz
 - continuous mode and real-time playback (`HF_CONT`, `HF_CONU`/`HF_COND`) are untested on this board

@@ -171,3 +171,21 @@ enum custom_keycodes {
 #define HRM_GUI PURPLE
 #define HRM_SFT GREEN
 #define KICAD_INSPECT {92, 172, 240}
+
+// what has a haptic effect of its own (haptics.c), in the config screen's order; both halves' encoders share a setting
+enum haptic_device {
+    HAPTIC_RING,
+    HAPTIC_TOP_UPPER,
+    HAPTIC_TOP_LOWER,
+    HAPTIC_KEYS, // every key, and combos
+    HAPTIC_DEVICE_COUNT,
+};
+
+// the keymap's eeprom, qmk's user datablock (EECONFIG_USER_DATA_SIZE). each subsystem reads and writes only its own
+// field, with eeconfig_read/update_user_datablock_field. every setting is stored as its value + 1, so 0, what an eeprom
+// reset leaves, means the config.h default. a new field goes on the end, where it reads as 0 until set
+typedef struct {
+    uint8_t sparkle_palette;                    // ui.c
+    uint8_t haptic_effect[HAPTIC_DEVICE_COUNT]; // haptics.c, by enum haptic_device
+} user_eeprom_t;
+_Static_assert(sizeof(user_eeprom_t) <= EECONFIG_USER_DATA_SIZE, "user_eeprom_t doesn't fit the user datablock");

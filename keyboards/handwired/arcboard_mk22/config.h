@@ -12,6 +12,10 @@
 
 #define ENCODER_DEFAULT_POS 3
 #define ENCODER_RESOLUTIONS { 2, 2, 2 }
+// which encoder is which, by index within a half (keyboard.json's rotary order, the same on both halves)
+#define ENCODER_INDEX_TOP_LOWER 0 // D8/D9, top-encoder-pcb
+#define ENCODER_INDEX_TOP_UPPER 1 // D10/D11, top-encoder-pcb
+#define ENCODER_INDEX_RING 2      // D12/D13, mouse-encoder-pcb
 
 #define DISPLAY_POWER_PIN B14
 #define DISPLAY_BL_PIN B1
