@@ -102,7 +102,7 @@ Detail in `keymaps/christrotter/sleep-mode.md`.
 - whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
 - `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
 - `KC_MACLOCK` (`_NAV`) also sleeps the keyboard, without the screensaver (2026-12-06)
-- every sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`) also sleeps the WLED strip: the whole strip twinkles (Colortwinkles) in the sparkle palette until the keyboard wakes, then goes back to how it was (2026-12-09: `KC_MACLOCK` only in firmware 3.1.0 and qmk-hid-host, every sleep in 4.3.0)
+- every sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`) also sleeps the WLED strip: the whole strip twinkles (Colortwinkles) in the sparkle palette until the keyboard wakes, then goes back to how it was (2026-12-09: `KC_MACLOCK` only in firmware 3.1.0 and qmk-hid-host, every sleep in 4.3.0; 2026-12-10, host only: a sixteenth as many new twinkles, lasting twice as long, at half the brightness)
 
 ### Audio
 
