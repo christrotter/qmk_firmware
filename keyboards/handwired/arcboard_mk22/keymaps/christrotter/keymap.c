@@ -88,7 +88,7 @@ template
 
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [_QWERTY] = LAYOUT(
-        KC_TILD, LGUI(KC_1), _______, KC_TAB_L, _______, AM_Toggle,        KC_MACSHOT,KC_CHROMEWIN,KC_TAB_R,MAGIPLAY, LGUI(KC_9), KC_EQUAL,
+        KC_TILD, LGUI(KC_1), _______, _______, _______, _______,          KC_MACSHOT, _______, _______, MAGIPLAY, LGUI(KC_9), KC_EQUAL,
         KC_TAB, KC_Q, KC_W, KC_E, KC_R, KC_T,                           KC_Y, KC_U, KC_I, KC_O, KC_P, KC_MINUS,
         _______, KC_A, KC_S, KC_D, KC_F, KC_G,                          KC_H, KC_J, KC_K, HOME_L, KC_QUOT, KC_SCLN,
         DRG_TOG, KC_Z, KC_X, KC_C, KC_V, KC_B,               LT(0,KC_N),HOME_M,KC_COMM,KC_DOT,KC_SLASH,OSM(MOD_LGUI),
@@ -168,7 +168,7 @@ const dpadmap dpadmaps[] = {
 
 const ledmap ledmaps[] = {
     [_QWERTY] = LEDMAP(
-        CYAN, CYAN, ___t___, RED, SPRING, SPRING,                       ORANGE,   SPRING,   GREEN,    PINK,    CYAN,    CYAN,
+        CYAN, CYAN, ___t___, ___t___, ___t___, ___t___,                 ORANGE,   ___t___,  ___t___,  PINK,    CYAN,    CYAN,
         GOLD, ___t___, ___t___, ___t___, ___t___, ___t___,              ___t___, ___t___, ___t___, ___t___, ___t___, CYAN,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,           ___t___, ___t___, ___t___, HRM_ALT, ___t___, ___t___,
         ORANGE, ___t___, ___t___, ___t___, ___t___, ___t___,            ___t___, HRM_CTL, ___t___, ___t___, ___t___, HRM_GUI,

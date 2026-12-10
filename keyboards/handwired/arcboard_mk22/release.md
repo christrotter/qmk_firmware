@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.2.0 | 2026-12-10 | Chrome keys and `AM_Toggle` off the top row | minor | | | the base layer's top row loses Chrome tab left/right, the Chrome window cycle and `AM_Toggle`; those keys do nothing, and they and the left's fifth key show the base effect |
 | 5.1.2 | 2026-12-10 | issue 30 | patch | | | the host's `_TOGGLE_KB_RECT` packet turns on `_RECT` as a one-shot, not `_NAV`; nothing sends it yet, so no visible change |
 | 5.1.1 | 2026-12-10 | issue 31 | patch | | | one drag-scroll keycode, `DRG_TOG`: the dead `DRAG_SCROLL` and `DRGSCRL` are gone, and app profiles can name `DRG_TOG` |
 | 5.1.0 | 2026-12-10 | WLED dragscroll segment | minor | | yes | the WLED strip's dragscroll segment pulses orange while drag-scroll (`DRG_TOG`) is on |
@@ -78,6 +79,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.2.0 (2026-12-10, the commit that removes the top-row Chrome keys)
+
+minor: on `_QWERTY`'s top row, `KC_TAB_L` and `AM_Toggle` (left, fourth and sixth keys), `KC_CHROMEWIN` and `KC_TAB_R` (right, second and third keys) are now `_______`. Their `ledmaps[]` entries, and the left's fifth key's, are `___t___` (were red, spring, spring, spring, green), so those LEDs show the base effect. The thumb `KC_CHROMEWIN` and `AM_Toggle`s and the encoder's tab left/right stay.
 
 ### 5.1.2 (2026-12-10, issue 30)
 
