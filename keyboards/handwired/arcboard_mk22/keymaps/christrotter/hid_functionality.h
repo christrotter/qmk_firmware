@@ -21,7 +21,7 @@
         _SCREENSAVER = 0x08, // no data: UI_SLEEP was pressed, the host starts the macos screensaver
         _CLOCK      = 0x09, // host to keyboard: the host's local time in payload, laid out as clock.h's CLOCK_PAYLOAD_LEN says
         _PROFILE    = 0x0A, // app profiles, both ways: type_id is begin/entries/commit/ack; app_profile.c, app-profiles.md
-        _WLED_SLEEP = 0x0B, // type_id 1: asleep (KC_MACLOCK), wled sparkles; payload[0] 1 = rainbow, payload[1..9] three palette colours as rgb. 0: awake, the host puts wled back
+        _WLED_SLEEP = 0x0B, // type_id 1: asleep (any keyboard sleep), wled sparkles; payload[0] 1 = rainbow, payload[1..9] three palette colours as rgb. 0: awake, the host puts wled back
         _FILES      = 0x0C, // host files on the spi flash, both ways: type_id is the request; storage_files.h, keyboard-files.md
     } hid_types;
     
@@ -46,7 +46,7 @@ void cycle_pedal_layer(void);
 void send_wled_layer(layer_state_t layer);
 void wled_mouse_task(void);
 void send_host_screensaver(void);
-void send_wled_sleep(bool asleep);
+void wled_sleep_task(bool asleep);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;

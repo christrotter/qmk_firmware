@@ -80,11 +80,11 @@ uint32_t heartbeat_timer = 0; // add this line
     // wled segments hold three colours, and the host's sleep sparkle twinkles in those
     #    define WLED_SLEEP_COLOURS 3
 
-    // master only, from ui.c's sleep_task, for a KC_MACLOCK sleep. asleep: the host saves wled's state and sparkles the
+    // master only, from wled_sleep_task. asleep: the host saves wled's state and sparkles the
     // whole strip in the sparkle palette, sent as ui_palette_step's gradient (the boot fins' colours) at full
     // brightness, or flagged as rainbow, which wled has its own palette for. awake: the host puts the saved state back.
     // it ignores layer and mouse packets while asleep, so waking resends both, after the wake so they land on top
-    void send_wled_sleep(bool asleep) {
+    static void send_wled_sleep(bool asleep) {
         uint8_t data[32];
         memset(data, 0, 32);
         data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
@@ -111,6 +111,18 @@ uint32_t heartbeat_timer = 0; // add this line
             wled_mouse_resend = true;
     #    endif
         }
+    }
+
+    // master: wled's strip sleeps with the keyboard, however it went to sleep (SCREEN_TIMEOUT, UI_SLEEP or KC_MACLOCK),
+    // and wakes with it. sends only on a change; call every loop
+    void wled_sleep_task(bool asleep) {
+        static bool was_asleep;
+
+        if (asleep == was_asleep) {
+            return;
+        }
+        was_asleep = asleep;
+        send_wled_sleep(asleep);
     }
 
     // wled's mouse segment follows the mouse fin: solid while the automouse is active (pulsing while toggled), then a fade over the rest of the

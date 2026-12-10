@@ -100,7 +100,7 @@ Detail in `keymaps/christrotter/sleep-mode.md`.
 - whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
 - `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
 - `KC_MACLOCK` (`_NAV`) also sleeps the keyboard, without the screensaver (2026-12-06)
-- `KC_MACLOCK` also sleeps the WLED strip: the whole strip twinkles (Colortwinkles) in the sparkle palette until the keyboard wakes, then goes back to how it was (2026-12-09, firmware 3.1.0 and qmk-hid-host)
+- every sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`) also sleeps the WLED strip: the whole strip twinkles (Colortwinkles) in the sparkle palette until the keyboard wakes, then goes back to how it was (2026-12-09: `KC_MACLOCK` only in firmware 3.1.0 and qmk-hid-host, every sleep in 4.3.0)
 
 ### Audio
 
@@ -156,6 +156,7 @@ Detail and numbers in `performance.md`.
 - `./pipeline.sh` build → test → deploy; pytest suite as a pre-commit hook (2026-12-05)
 - presets never touch the mouse segment's on/off or brightness, so a preset load doesn't break a running fade (2026-12-05)
 - mouse segment's second colour at 30% so the pulse never goes dark (2026-12-06)
+- base segment (the rest of the strip) off in both presets, so only the layer and mouse segments light; the keyboard's sleep sparkle lights the whole strip and puts the base back off on wake (2026-12-09)
 
 ### Tooling and process
 

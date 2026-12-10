@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.3.0 | 2026-12-09 | WLED sleeps on every sleep | minor | | | the WLED strip sparkles on every keyboard sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`), not only `KC_MACLOCK` |
 | 4.2.2 | 2026-12-09 | `SYNCING` dots padded | patch | | | the slave's `SYNCING...` stays still while its dots cycle |
 | 4.2.1 | 2026-12-09 | `SYNC FAILED` pulses | patch | | | the slave's `SYNC FAILED` pulses orange then goes solid red, like a lost appsense |
 | 4.2.0 | 2026-12-09 | config stress run removed | minor | | | the config screen no longer stress-writes the flash; a finished sync isn't held on the fins by a slow one before it |
@@ -68,6 +69,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.3.0 (2026-12-09, the commit where WLED sleeps on every sleep)
+
+minor: the master sends `_WLED_SLEEP` whenever the keyboard goes to sleep (`ui_asleep()`: the screen timeout, `UI_SLEEP` or `KC_MACLOCK`) and the wake when it wakes, from `wled_sleep_task` next to `rgb_sleep_task`; before, only `KC_MACLOCK` sent it. The packet is unchanged, so the current qmk-hid-host works. Master only, nothing synced changes. Goes with wled-pipeline's base segment going dark, so the whole strip only lights up while asleep.
 
 ### 4.2.2 (2026-12-09, the commit that pads `SYNCING`'s dots)
 

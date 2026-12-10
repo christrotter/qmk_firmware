@@ -309,13 +309,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             return false;
         case UI_SLEEP:
             if (!record->event.pressed) {
-                ui_sleep(true, false);
+                ui_sleep(true);
             }
             return false;
         case KC_MACLOCK:
-            // the mac locks itself, so no screensaver; the key still goes through. wled sleeps too
+            // the mac locks itself, so no screensaver; the key still goes through
             if (!record->event.pressed) {
-                ui_sleep(false, true);
+                ui_sleep(false);
             }
             return true;
 #endif
