@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.1.2 | 2026-12-10 | issue 30 | patch | | | the host's `_TOGGLE_KB_RECT` packet turns on `_RECT` as a one-shot, not `_NAV`; nothing sends it yet, so no visible change |
 | 5.1.1 | 2026-12-10 | issue 31 | patch | | | one drag-scroll keycode, `DRG_TOG`: the dead `DRAG_SCROLL` and `DRGSCRL` are gone, and app profiles can name `DRG_TOG` |
 | 5.1.0 | 2026-12-10 | WLED dragscroll segment | minor | | yes | the WLED strip's dragscroll segment pulses orange while drag-scroll (`DRG_TOG`) is on |
 | 5.0.1 | 2026-12-10 | issue 41 | patch | | | haptics, clock and app profiles keep running in a build without the display; no change on this board |
@@ -77,6 +78,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.1.2 (2026-12-10, issue 30)
+
+patch: `raw_hid_receive`'s `_TOGGLE_KB_RECT` handler called `set_oneshot_layer(4, …)`, a number left from when `_RECT` was layer 4; since layers were added, 4 is `_NAV`. It now uses `_RECT`. qmk-hid-host doesn't send this packet, so nothing changes on the board.
 
 ### 5.1.1 (2026-12-10, issue 31)
 

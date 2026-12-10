@@ -252,7 +252,7 @@ uint32_t heartbeat_timer = 0; // add this line
             case _LAYER:
                 switch (msg->type_id) {
                     case _TOGGLE_KB_RECT:
-                        set_oneshot_layer(4, ONESHOT_START);
+                        set_oneshot_layer(_RECT, ONESHOT_START);
                         clear_oneshot_layer_state(ONESHOT_PRESSED);
                         break;
                 }
