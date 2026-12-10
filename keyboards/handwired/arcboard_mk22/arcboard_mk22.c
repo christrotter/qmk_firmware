@@ -10,6 +10,10 @@
 #include "storage_split.h"
 #endif  // STORAGE_ENABLE
 
+#ifdef STORAGE_EEPROM
+#include "storage_eeprom.h"
+#endif  // STORAGE_EEPROM
+
 #ifdef SPLIT_KEYBOARD
 #include "transactions.h"
 #endif  // SPLIT_KEYBOARD
@@ -219,6 +223,9 @@ void encoder_driver_task(void) {
 #endif // ENCODER_ENABLE
 
 void keyboard_pre_init_kb(void) {
+#ifdef STORAGE_EEPROM
+    storage_eeprom_boot_done(); // qmk's settings playback (keyboard_setup) is over: issue 35's counters stop there
+#endif
 #ifdef HAPTIC_ENABLE
     // haptic_init() talks to the drv2605l over i2c, so its supply has to come up first.
     // the load switch's CT cap gives a ~12ms ramp, well inside protocol_pre_init()'s 50ms wait.

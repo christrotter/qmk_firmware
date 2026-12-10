@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.3.1 | 2026-12-09 | issue 35 diagnostic | patch | | | the config screen's `EE` line: keymap settings and the settings store's boot playback, failed reads and unverified writes |
 | 4.3.0 | 2026-12-09 | WLED sleeps on every sleep | minor | | | the WLED strip sparkles on every keyboard sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`), not only `KC_MACLOCK` |
 | 4.2.2 | 2026-12-09 | `SYNCING` dots padded | patch | | | the slave's `SYNCING...` stays still while its dots cycle |
 | 4.2.1 | 2026-12-09 | `SYNC FAILED` pulses | patch | | | the slave's `SYNC FAILED` pulses orange then goes solid red, like a lost appsense |
@@ -69,6 +70,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.3.1 (2026-12-09, the commit that adds issue 35's diagnostic)
+
+patch: a diagnostic for issue 35 (oneshot dead until `EE_CLR`). The config screen gets an `EE` line: `EE <keymap settings> L<log entries played back at boot> B<erases during that playback> R<failed reads> V<writes that didn't read back>`. `storage_eeprom.c` now reads back every write it makes to the settings store and counts mismatches; nothing it stores or returns changes. `keyboard_pre_init_kb` marks the end of the boot playback. Healthy: `1400`, an `L` of about 7 or more (estimated: the entries a reset writes, plus one per setting changed since), and zeros elsewhere. Each half counts its own store. Nothing synced changes.
 
 ### 4.3.0 (2026-12-09, the commit where WLED sleeps on every sleep)
 

@@ -19,6 +19,7 @@
 #include "wear_leveling.h"
 #include "wear_leveling_internal.h"
 #include "storage_flash.h"
+#include "storage_eeprom.h"
 
 _Static_assert(STORAGE_EEPROM_ADDR >= STORAGE_FS_START + STORAGE_FS_BLOCKS * (uint32_t)STORAGE_FLASH_SECTOR_SIZE, "the settings block overlaps littlefs");
 _Static_assert(STORAGE_EEPROM_ADDR + WEAR_LEVELING_BACKING_SIZE <= STORAGE_TEST_SECTOR, "the settings block overlaps the self-test sector");
@@ -26,6 +27,22 @@ _Static_assert(WEAR_LEVELING_BACKING_SIZE == 65536, "the settings store is erase
 
 #define READ_CHUNK 4096 // bytes per read command (spi_receive takes a 16-bit length)
 #define WRITE_BULK 32   // values complemented and written per step
+
+// issue 35 diagnostics (storage_eeprom.h). booting is set from backing_store_init until keyboard_pre_init_kb, which
+// covers qmk's whole log playback (eeprom_driver_init runs first in keyboard_setup) and nothing else
+static storage_eeprom_stats_t stats;
+static bool                   booting;
+
+#define COUNT(field) \
+    if (stats.field < UINT8_MAX) stats.field++
+
+const storage_eeprom_stats_t *storage_eeprom_stats(void) {
+    return &stats;
+}
+
+void storage_eeprom_boot_done(void) {
+    booting = false;
+}
 
 // the chip's idle, or timeout_ms has passed
 static bool wait_idle(uint16_t timeout_ms) {
@@ -46,7 +63,12 @@ static bool wait_idle(uint16_t timeout_ms) {
 static bool read_range(uint32_t addr, uint8_t *out, size_t len) {
     while (len) {
         const uint16_t n = len > READ_CHUNK ? READ_CHUNK : len;
-        TRY(storage_flash_read(addr, out, n));
+        for (uint8_t tries = 0; !storage_flash_read(addr, out, n); tries++) {
+            if (tries >= STORAGE_FS_RETRIES || !wait_idle(STORAGE_ERASE_BLOCK_TIMEOUT_MS)) {
+                COUNT(read_fails);
+                return false;
+            }
+        }
         addr += n;
         out += n;
         len -= n;
@@ -60,6 +82,9 @@ static bool write_range(uint32_t addr, const uint8_t *in, size_t len) {
         const uint16_t n       = len < to_page ? len : to_page;
         TRY(storage_flash_program(addr, in, n));
         if (!wait_idle(STORAGE_ERASE_BLOCK_TIMEOUT_MS)) return false;
+        // read back, to catch a program the chip ignored (issue 35). counted only: what qmk does next is unchanged
+        static uint8_t check[STORAGE_FLASH_PAGE_SIZE]; // main ram: spi transfers use dma
+        if (!read_range(addr, check, n) || memcmp(check, in, n) != 0) COUNT(verify_fails);
         addr += n;
         in += n;
         len -= n;
@@ -68,6 +93,7 @@ static bool write_range(uint32_t addr, const uint8_t *in, size_t len) {
 }
 
 bool backing_store_init(void) {
+    booting = true;
     spi_init();
     gpio_set_pin_output(STORAGE_FLASH_CS_PIN);
     gpio_write_pin_high(STORAGE_FLASH_CS_PIN);
@@ -83,6 +109,7 @@ bool backing_store_lock(void) {
 }
 
 bool backing_store_erase(void) {
+    if (booting) COUNT(boot_erases);
     TRY(storage_flash_erase_block(STORAGE_EEPROM_ADDR));
     return wait_idle(STORAGE_ERASE_BLOCK_TIMEOUT_MS);
 }
@@ -95,7 +122,10 @@ bool backing_store_read_bulk(uint32_t address, backing_store_int_t *values, size
 }
 
 bool backing_store_read(uint32_t address, backing_store_int_t *value) {
-    return backing_store_read_bulk(address, value, 1);
+    if (!backing_store_read_bulk(address, value, 1)) return false;
+    // at boot, single reads past the consolidated data and its hash are qmk playing back the log; it stops at the first 0
+    if (booting && *value && address >= WEAR_LEVELING_LOGICAL_SIZE + sizeof(backing_store_int_t) && stats.log_entries < UINT16_MAX) stats.log_entries++;
+    return true;
 }
 
 bool backing_store_write_bulk(uint32_t address, backing_store_int_t *values, size_t item_count) {

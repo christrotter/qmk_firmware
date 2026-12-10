@@ -21,6 +21,9 @@
 #    include "storage.h"
 #    include "storage_fs.h"
 #endif
+#if defined(STORAGE_EEPROM)
+#    include "storage_eeprom.h"
+#endif
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
 #    include "rgb_ledmaps.h"
 #endif
@@ -466,7 +469,11 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-#define CONFIG_LINES 7 // fits the middle at 20px per line
+#if defined(STORAGE_EEPROM)
+#    define CONFIG_LINES 8 // fits the middle at 20px per line (the EE line is issue 35's diagnostic)
+#else
+#    define CONFIG_LINES 7
+#endif
 #define CONFIG_X 5     // 23 characters wide
 
 static uint16_t config_y, config_flash_y, config_files_y, config_fails_y, config_scans_y, config_appsense_y;
@@ -517,6 +524,14 @@ static void draw_config(void) {
     const user_config_t eeprom = {.raw = eeconfig_read_user()};
     snprintf(buf, sizeof(buf), "SPARKLE  %s", eeprom.sparkle_palette < UI_SPARKLE_COUNT ? sparkle_palette_names[eeprom.sparkle_palette] : "?");
     config_line(buf);
+#if defined(STORAGE_EEPROM)
+    // issue 35: qmk's keymap settings (1400 after a reset, oneshot on), the log entries played back at boot, erases
+    // during that playback, failed reads, and writes that didn't read back. drawn on entering the screen
+    const storage_eeprom_stats_t *ee = storage_eeprom_stats();
+    char                          ee_buf[32]; // the worst case runs past the screen's 23 characters; real counts don't
+    snprintf(ee_buf, sizeof(ee_buf), "EE %04X L%u B%u R%u V%u", keymap_config.raw, ee->log_entries, ee->boot_erases, ee->read_fails, ee->verify_fails);
+    config_line(ee_buf);
+#endif
     config_flash_y = config_y;
     config_y += font->line_height;
     config_files_y = config_y;

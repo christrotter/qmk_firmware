@@ -75,7 +75,7 @@ Detail in `readme.md`, "display".
 - `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
 - clock on the slave, overlaid on the middle of the sparkle panel (hidden on bongocat), white with a 3px black outline, in Avenir Next Bold at 52px (moved from the appsense cell 2026-12-07): `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
-- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name
+- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved)
 - flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
 - the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
