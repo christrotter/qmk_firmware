@@ -173,7 +173,7 @@ Both halves (the slave follows over the UI sync). The fins are taken over for th
 - **Filled fins:** solid orange, with a mild pulse.
 - **Done:** all four pulse, then fade back to normal.
 - **Text:** the slave's message area shows `SYNCING` with dots that cycle (`.`, `..`, `...`) while the fins fill. The dots redraw only their own few characters, every 400 ms or so (~0 scans).
-- **Failed:** all four red, 500 ms on, 500 ms off, for 3 s, then back to normal. The message area says "SYNC FAILED" for those 3 s and 3 more.
+- **Failed:** all four red, 500 ms on, 500 ms off, for 3 s, then back to normal. The message area says "SYNC FAILED" for those 3 s and 3 more, filled like the appsense cell when it loses the host: pulsing orange for the first 3 s, then solid red (4.2.1).
 - **While asleep:** the sync still runs, but shows nothing and doesn't wake the board. A failure still counts.
 
 All of these timings are named settings in the keymap `config.h`.

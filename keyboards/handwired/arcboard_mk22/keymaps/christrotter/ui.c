@@ -102,6 +102,7 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
 #define APPSENSE_PULSE_LEVELS 4 // orange, dark orange, dark grey, black
 #define APPSENSE_CONNECTED APPSENSE_PULSE_LEVELS
 #define APPSENSE_DISCONNECTED (APPSENSE_PULSE_LEVELS + 1)
+#define MESSAGE_PLAIN (APPSENSE_PULSE_LEVELS + 2) // the slave's message area as plain text, no fill
 #ifndef UI_APPSENSE_CONNECTED_COLOUR
 #    define UI_APPSENSE_CONNECTED_COLOUR 92, 255, 200 // between pure HSV_GREEN (looks yellowish on this panel) and 100, 255, 150 (looks grey-green)
 #endif
@@ -109,6 +110,12 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
 static const uint8_t appsense_pulse[APPSENSE_PULSE_LEVELS][3] = {
     {HSV_ORANGE}, {21, 255, 128}, {0, 0, 64}, {HSV_BLACK},
 };
+
+// the step of the orange pulse at this moment, there and back over UI_APPSENSE_PULSE_MS
+static uint8_t pulse_step(uint32_t now) {
+    const uint8_t step = (now % UI_APPSENSE_PULSE_MS) * (2 * APPSENSE_PULSE_LEVELS - 2) / UI_APPSENSE_PULSE_MS;
+    return step < APPSENSE_PULSE_LEVELS ? step : (2 * APPSENSE_PULSE_LEVELS - 2) - step;
+}
 
 #ifndef UI_NO_LINK_FLASH_MS
 #    define UI_NO_LINK_FLASH_MS 750 // the question mark on the no-connection screen toggles this often
@@ -220,6 +227,7 @@ static struct {
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
     char     message[16];           // the slave's message area (row C)
+    uint8_t  message_fill;          // its background: MESSAGE_PLAIN, a pulse step or APPSENSE_DISCONNECTED
     uint16_t config_files;          // storage_fs_generation() last drawn on the config screen
     char     clock[5]; // hh:mm
     uint32_t scans;
@@ -273,6 +281,18 @@ static void toggle_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const ch
         filled_cell(x, y, w, h, text, UI_BG, UI_FG);
     } else {
         filled_cell(x, y, w, h, text, UI_FG, UI_BG);
+    }
+}
+
+// a pulse step, or connected (green) / disconnected (red), as a cell's background
+static void alert_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t fill) {
+    if (fill == APPSENSE_CONNECTED) {
+        filled_cell(x, y, w, h, text, HSV_WHITE, UI_APPSENSE_CONNECTED_COLOUR);
+    } else if (fill == APPSENSE_DISCONNECTED) {
+        filled_cell(x, y, w, h, text, HSV_WHITE, HSV_RED);
+    } else {
+        const uint8_t *c = appsense_pulse[fill];
+        filled_cell(x, y, w, h, text, HSV_WHITE, c[0], c[1], c[2]);
     }
 }
 
@@ -841,13 +861,24 @@ static void labels_task(void) {
         toggle_cell(COL2_X, ROW_B_Y, COL_W, ROW_B_H, "DRAGSCROLL", dragscroll);
     }
     // the slave's row C is one message area (sync_ui.c: SYNCING..., SYNC FAILED, SYNCFAILS n), padded with spaces so a
-    // shorter message covers a longer one. the master keeps its scan rate and the appsense cell there
+    // shorter message covers a longer one. the master keeps its scan rate and the appsense cell there.
+    // SYNC FAILED fills the row like a lost appsense: the orange pulse while the fins flash, then solid red
     if (!is_keyboard_master()) {
-        const char *message = sync_ui_message();
-        if (strncmp(drawn.message, message, sizeof(drawn.message)) != 0) {
+        const char    *message   = sync_ui_message();
+        const uint32_t failed_ms = sync_ui_failed_ms();
+        uint8_t        bg        = MESSAGE_PLAIN;
+        if (failed_ms != UINT32_MAX) bg = failed_ms < SYNC_FAIL_FLASH_MS ? pulse_step(timer_read32()) : APPSENSE_DISCONNECTED;
+        if (drawn.message_fill != bg || strncmp(drawn.message, message, sizeof(drawn.message)) != 0) {
             strncpy(drawn.message, message, sizeof(drawn.message) - 1);
             drawn.message[sizeof(drawn.message) - 1] = 0;
-            text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, message, UI_MESSAGE_PAD, UI_FG, UI_BG);
+            if (bg != MESSAGE_PLAIN) {
+                alert_cell(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, message, bg);
+            } else {
+                // padded text only covers its own width, so clear the rest of a filled row first
+                if (drawn.message_fill != MESSAGE_PLAIN) fill(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, UI_BG);
+                text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, message, UI_MESSAGE_PAD, UI_FG, UI_BG);
+            }
+            drawn.message_fill = bg;
         }
         return;
     }
@@ -877,20 +908,12 @@ static void labels_task(void) {
             appsense      = APPSENSE_OFF;
             appsense_fill = APPSENSE_DISCONNECTED;
         } else {
-            const uint8_t step = (now % UI_APPSENSE_PULSE_MS) * (2 * APPSENSE_PULSE_LEVELS - 2) / UI_APPSENSE_PULSE_MS;
-            appsense_fill      = step < APPSENSE_PULSE_LEVELS ? step : (2 * APPSENSE_PULSE_LEVELS - 2) - step;
+            appsense_fill = pulse_step(now);
         }
     }
     if (drawn.appsense_fill != appsense_fill) {
         drawn.appsense_fill = appsense_fill;
-        if (appsense_fill == APPSENSE_CONNECTED) {
-            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, UI_APPSENSE_CONNECTED_COLOUR);
-        } else if (appsense_fill == APPSENSE_DISCONNECTED) {
-            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, HSV_RED);
-        } else {
-            const uint8_t *c = appsense_pulse[appsense_fill];
-            filled_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", HSV_WHITE, c[0], c[1], c[2]);
-        }
+        alert_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", appsense_fill);
     }
 }
 

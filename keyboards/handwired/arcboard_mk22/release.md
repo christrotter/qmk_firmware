@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.2.1 | 2026-12-09 | `SYNC FAILED` pulses | patch | | | the slave's `SYNC FAILED` pulses orange then goes solid red, like a lost appsense |
 | 4.2.0 | 2026-12-09 | config stress run removed | minor | | | the config screen no longer stress-writes the flash; a finished sync isn't held on the fins by a slow one before it |
 | 4.1.0 | 2026-12-09 | sync bar ends at `SYNC_END` | minor | | | a host sync's fins end when the half with USB has the files, the copy to the other half runs in the background, and the bar runs 2 s at least (was 6 s) |
 | 4.0.0 | 2026-12-09 | `STORAGE_EEPROM` on | major | yes | | settings on the SPI flash in every build; settings reset once (keyboard files phase 8) |
@@ -66,6 +67,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.2.1 (2026-12-09, the commit where `SYNC FAILED` pulses)
+
+patch: the slave's message area shows `SYNC FAILED` as a filled cell, like the master's appsense cell when it loses qmk-hid-host: the same orange pulse while the fins flash red (`SYNC_FAIL_FLASH_MS`), then solid red for `SYNC_FAIL_NOTICE_MS`. Slave only, nothing synced changes.
 
 ### 4.2.0 (2026-12-09, the commit that removes the config screen's stress run)
 

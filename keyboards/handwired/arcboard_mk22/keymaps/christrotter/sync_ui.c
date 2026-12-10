@@ -38,6 +38,10 @@ uint8_t sync_ui_fails(void) {
     return state.fails;
 }
 
+uint32_t sync_ui_failed_ms(void) {
+    return state.phase == SYNC_UI_FAILED ? timer_read32() - phase_at : UINT32_MAX;
+}
+
 void sync_ui_set(sync_ui_state_t s) {
     if (s.seq != state.seq) phase_at = timer_read32();
     state = s;

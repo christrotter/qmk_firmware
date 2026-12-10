@@ -24,3 +24,4 @@ void            sync_ui_set(sync_ui_state_t s);  // slave: from the ui sync, on 
 bool            sync_ui_fins(rgb_t fins[4]);     // the fins' colours, front to back, while a sync owns them
 const char     *sync_ui_message(void);           // the slave's message area: "" when there's nothing to say
 uint8_t         sync_ui_fails(void);
+uint32_t        sync_ui_failed_ms(void);         // ms since the last sync failed, while the message area says so; UINT32_MAX otherwise
