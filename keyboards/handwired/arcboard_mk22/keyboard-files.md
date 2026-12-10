@@ -190,7 +190,7 @@ One line of text, in priority order: `SYNCING...` during a sync, then `SYNCFAILS
 ### Config page
 
 - New line: `SYNCFAILS`, the same counter, plus the flash health line (above).
-- The trackball CPI lines (`R BALL`, `L BALL`, `DRAGSCRL`) are removed to make room.
+- The trackball CPI lines (`R BALL`, `L BALL`, `DRAGSCRL`) are removed to make room. (Back in 4.6.0, adjustable, with the config screen scrolling.)
 
 ## Performance (estimated, not measured)
 

@@ -78,6 +78,20 @@ enum userspace_layers {
     bool kb_get_pointer_dragscroll_enabled(void);
     void kb_set_pointer_dragscroll_enabled(bool enable);
     bool kb_get_auto_mouse_active(void);
+
+    // the trackball cpi settings, defaulting to their config.h defines: right = mouse (PMW33XX_CPI), left = always
+    // scroll (LEFT_SCROLL_CPI), dragscroll = the right trackball while DRG_TOG is on (DRAGSCROLL_CPI)
+    typedef enum {
+        KB_CPI_RIGHT,
+        KB_CPI_LEFT,
+        KB_CPI_DRAGSCROLL,
+        KB_CPI_COUNT,
+    } kb_cpi_t;
+    // the setting in use; the slave gets the master's over the kb config sync
+    uint16_t kb_get_cpi(kb_cpi_t which);
+    // master: moves a setting by steps of the sensor's increment (PMW33XX_CPI_STEP), within its range, and applies it at
+    // once. both halves save it in the eeprom's kb block
+    void kb_step_cpi(kb_cpi_t which, int8_t steps);
 #endif // POINTING_DEVICE_ENABLE
 
 bool kb_get_super_alt_tab_state(void);

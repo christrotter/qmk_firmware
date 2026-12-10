@@ -52,6 +52,7 @@ Full list and PCB links in `readme.md` ("Features", "Links").
 ### Pointing
 
 - right trackball: mouse at `PMW33XX_CPI` 500 (lowered from 600 for overshoot, 2026-12-01), drag-scroll toggle (`DRG_TOG`) at `DRAGSCROLL_CPI` (2026-11-24)
+- trackball CPIs (`R BALL`, `L BALL`, `DRAGSCRL`) set from the config screen's dpad, live, in steps of 100, saved on both halves; the `config.h` values are the defaults (2026-12-09, 4.6.0)
 - left trackball: always scroll, own CPI and divisor, doesn't trigger the automouse (2026-11-24)
 - automouse layer, with a manual toggle (`AM_Toggle`) (2026-12-03)
 - `MOUSE LOCK` / `DRAGSCROLL` shown on the display
@@ -76,7 +77,7 @@ Detail in `readme.md`, "display".
 - `APPSENSE` heartbeat: green, pulsing orange, then red; master only (2026-11-29, slave cell blanked 2026-12-01)
 - clock on the slave, overlaid on the middle of the sparkle panel (hidden on bongocat), white with a 3px black outline, in Avenir Next Bold at 52px (moved from the appsense cell 2026-12-07): `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
-- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved); since 4.5.0 the right dpad on `_MGMT` moves an inverted highlight over its lines and left/right step the highlighted setting (so far the sparkle palette), and only `UI_CONFIG` or leaving `_MGMT` closes it
+- config screen (`UI_CONFIG`): this half's EEPROM decoded, incl. haptic effect by name; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved); since 4.5.0 the right dpad on `_MGMT` moves an inverted highlight over its lines and left/right step the highlighted setting (the sparkle palette; since 4.6.0 the three trackball CPIs, with the screen scrolling), and only `UI_CONFIG` or leaving `_MGMT` closes it
 - flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05)
 - the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)

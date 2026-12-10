@@ -8,14 +8,21 @@ Drawn by `draw_config` (fixed lines, read once on entering the screen) and `conf
 
 The right dpad on `_MGMT` (`UI_CFG_UP`/`DOWN`/`LEFT`/`RIGHT`) drives the screen; outside it the four keys do nothing.
 
-- **up/down** move an inverted highlight over the lines between the title and the version, stopping at the top and bottom. The screen opens on the top line (`HAPTIC`). The master syncs the highlight, so both halves highlight the same line.
-- **left/right** step the highlighted line's setting. Only `SPARKLE` has one so far: the palette, round in either direction, saved to both halves' EEPROM like `UI_PALETTE`. The fins follow straight away; the line shows the palette once it's saved. On other lines they do nothing.
+- **up/down** move an inverted highlight over the lines between the title and the version, stopping at the top and bottom. There are more lines than the eight rows between the title and the version, so the middle scrolls: only once the highlight would leave it, and then by one line. The screen opens at the top, on `HAPTIC`. The master syncs the highlight and the scroll, so both halves show the same rows.
+- **left/right** step the highlighted line's setting, on the lines that have one; on the others they do nothing.
+  - `R BALL`, `L BALL`, `DRAGSCRL`: the CPI, by the sensor's increment (100 on the PMW3360), from 100 to 12000, stopping at the ends. It takes effect straight away, no restart: the master sets its own trackball and QMK's split CPI sync sets the other's. Saved to both halves' EEPROM (the kb block, `arcboard_mk22.c`).
+  - `SPARKLE`: the palette, round in either direction, saved to both halves' EEPROM like `UI_PALETTE`. The fins follow straight away; the line shows the palette once it's saved.
 
 ## Layout
+
+Eleven lines and eight rows, so the middle scrolls (below).
 
 ```
 SPI EEPROM RIGHT          title: where the settings live, and which half
 HAPTIC  SHARP_CLICK_100
+R BALL   500              live; left/right change it
+L BALL   100              live; left/right change it
+DRAGSCRL 100              live; left/right change it
 SPARKLE  <palette>        live; left/right change it
 EE 1400 L12 B0 R0 V0      (only with STORAGE_EEPROM)
 FLASH    ok 46ms          live
@@ -23,7 +30,7 @@ FILES    2b 28K 252ms     live
 SYNCFAILS 0               live
 SCANS    3500             live
 APPSENSE on <app>         live
-v4.5.0+<hash>             version and git hash
+v4.6.0+<hash>             version and git hash
 ```
 
 ## Lines
@@ -32,6 +39,9 @@ v4.5.0+<hash>             version and git hash
 |---|---|---|---|
 | title | `SPI EEPROM LEFT`/`RIGHT` with settings on the SPI flash (`STORAGE_EEPROM`, on since 4.0.0), `EEPROM LEFT`/`RIGHT` with them in the MCU's flash | the half you expect | a wrong side means the handedness pin reads wrong |
 | `HAPTIC` | the saved haptic effect, by name without `DRV2605L_EFFECT_` | the effect in the keymap `config.h` | `off`: haptics off in the saved settings. `mode N`: a saved effect that isn't the configured one (number in `haptics.md`'s table) |
+| `R BALL` | the right trackball's CPI as a mouse (`PMW33XX_CPI` until changed here) | what you set | a value you didn't set: the saved one is lost, or `EE_CLR` put the `config.h` default back |
+| `L BALL` | the left trackball's CPI, always scroll (`LEFT_SCROLL_CPI` until changed) | what you set | as `R BALL` |
+| `DRAGSCRL` | the right trackball's CPI while `DRG_TOG` is on (`DRAGSCROLL_CPI` until changed) | what you set | as `R BALL` |
 | `SPARKLE` | the saved sparkle palette, redrawn when it changes | the one you picked | `?`: a saved number past the end of the palette list |
 | `EE` | issue 35's diagnostic (since 4.3.1, to come out once it's solved): `EE <keymap> L<entries> B<erases> R<reads> V<writes>`, below | `1400`, `L` about 7 or more, the rest `0` | see below |
 | `FLASH` | this half's SPI flash self-test, a few seconds after boot (`storage.c`) | `ok <ms>`: a 4 KB erase took that long (45-46 ms when it was first checked) | `testing` until it runs. `id <hex>`: wrong or no chip. `stuck busy`, `erase slow`, `not blank`, `write slow`, `verify bad`: the step that failed |

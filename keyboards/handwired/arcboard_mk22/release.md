@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 4.6.0 | 2026-12-09 | trackball CPIs on the config screen | minor | yes | | `R BALL`, `L BALL` and `DRAGSCRL` back on the config screen, set live with left/right and saved; the screen scrolls |
 | 4.5.0 | 2026-12-09 | config screen dpad | minor | yes | | the right dpad on `_MGMT` moves a highlight over the config screen's lines; left/right change the sparkle palette; only `UI_CONFIG` or leaving `_MGMT` closes it |
 | 4.4.0 | 2026-12-09 | `_MGMT` locks on | minor | | | the `_MGMT` key on `_NAV` locks the layer on (`TG`, was `OSL`) until another layer key is pressed |
 | 4.3.1 | 2026-12-09 | issue 35 diagnostic | patch | | | the config screen's `EE` line: keymap settings and the settings store's boot playback, failed reads and unverified writes |
@@ -72,6 +73,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 4.6.0 (2026-12-09, the commit that brings back the trackball CPIs)
+
+minor: the config screen gets back its `R BALL`, `L BALL` and `DRAGSCRL` lines (removed in 3.2.0 for room), after `HAPTIC`, now adjustable: left/right step the CPI by the PMW3360's increment (`PMW33XX_CPI_STEP`, 100) between `PMW33XX_CPI_MIN` and `_MAX` (100-12000), stopping at the ends. It applies at once through `pointing_device_set_cpi_on_side`, the same path as `DRG_TOG`, so no restart. The settings live in `arcboard_mk22.c` (`kb_get_cpi`, `kb_step_cpi`), saved one byte each in the eeprom's kb block, where 0 (an untouched block, or `EE_CLR`) means the `config.h` default; nothing else used that block, so no settings reset. The master's settings ride the `kb_config` sync (1 byte to 4) and the slave saves them too, so either half can be the master next. With 11 lines and 8 rows the middle now scrolls, by one line once the highlight would leave it; the scroll is a new ui sync field. Both synced structs changed: both halves.
 
 ### 4.5.0 (2026-12-09, the commit that adds the config screen's dpad)
 

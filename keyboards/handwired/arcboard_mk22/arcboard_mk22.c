@@ -22,24 +22,67 @@
 #include "drv2605l.h"
 #endif  // HAPTIC_ENABLE
 
-typedef union {
-    uint8_t raw;
-    struct {
-        bool    is_dragscroll_enabled : 1;
-        bool    is_super_alt_tab_active : 1;
-        bool    is_alt_tab_active     : 1;
-        bool    is_auto_mouse_active  : 1; // master only knows this; synced so the slave's leds can follow
-    } __attribute__((packed));
-} kb_config_t;
+typedef struct {
+    bool    is_dragscroll_enabled : 1;
+    bool    is_super_alt_tab_active : 1;
+    bool    is_alt_tab_active     : 1;
+    bool    is_auto_mouse_active  : 1; // master only knows this; synced so the slave's leds can follow
+#ifdef POINTING_DEVICE_ENABLE
+    uint8_t cpi[KB_CPI_COUNT]; // in PMW33XX_CPI_STEPs, by kb_cpi_t; the master's, so the slave can show and save them
+#endif  // POINTING_DEVICE_ENABLE
+} __attribute__((packed)) kb_config_t;
 
 static kb_config_t kb_config = {0};
 
 #ifdef POINTING_DEVICE_ENABLE
-static void maybe_update_pointing_device_cpi(kb_config_t* config) {
-    pointing_device_set_cpi_on_side(true, LEFT_SCROLL_CPI);
-    pointing_device_set_cpi_on_side(false, config->is_dragscroll_enabled ? DRAGSCROLL_CPI : PMW33XX_CPI);
+// the eeprom's kb block holds the cpi settings, one byte each in sensor steps; 0 (what an eeprom reset leaves) means
+// the config.h default, so an untouched setting follows config.h
+_Static_assert(PMW33XX_CPI_MAX / PMW33XX_CPI_STEP <= UINT8_MAX, "cpi steps don't fit a byte");
+_Static_assert(KB_CPI_COUNT <= sizeof(uint32_t), "cpi settings don't fit the eeprom's kb block");
+_Static_assert(LEFT_SCROLL_CPI % PMW33XX_CPI_STEP == 0 && DRAGSCROLL_CPI % PMW33XX_CPI_STEP == 0, "cpi defaults must be whole sensor steps");
+static const uint16_t cpi_defaults[KB_CPI_COUNT] = {[KB_CPI_RIGHT] = PMW33XX_CPI, [KB_CPI_LEFT] = LEFT_SCROLL_CPI, [KB_CPI_DRAGSCROLL] = DRAGSCROLL_CPI};
+static uint8_t        cpi_saved[KB_CPI_COUNT]; // what this half's eeprom holds, resolved, so a default isn't written back
+
+static void cpi_load(void) {
+    const uint32_t raw = eeconfig_read_kb();
+    for (uint8_t i = 0; i < KB_CPI_COUNT; i++) {
+        uint8_t steps = (raw >> (8 * i)) & 0xFF;
+        if (steps < PMW33XX_CPI_MIN / PMW33XX_CPI_STEP || steps > PMW33XX_CPI_MAX / PMW33XX_CPI_STEP) {
+            steps = cpi_defaults[i] / PMW33XX_CPI_STEP;
+        }
+        kb_config.cpi[i] = cpi_saved[i] = steps;
+    }
 }
+
+// both halves: the slave saves what the master's sync brings. here, not in the sync handler, which runs on the serial thread
+static void cpi_save_task(void) {
+    if (!memcmp(cpi_saved, kb_config.cpi, sizeof(cpi_saved))) return;
+    memcpy(cpi_saved, kb_config.cpi, sizeof(cpi_saved));
+    uint32_t raw = 0;
+    for (uint8_t i = 0; i < KB_CPI_COUNT; i++) {
+        raw |= (uint32_t)cpi_saved[i] << (8 * i);
+    }
+    eeconfig_update_kb(raw);
+}
+
+uint16_t kb_get_cpi(kb_cpi_t which) {
+    return which < KB_CPI_COUNT ? kb_config.cpi[which] * PMW33XX_CPI_STEP : 0;
+}
+
+static void maybe_update_pointing_device_cpi(kb_config_t* config) {
+    pointing_device_set_cpi_on_side(true, kb_get_cpi(KB_CPI_LEFT));
+    pointing_device_set_cpi_on_side(false, kb_get_cpi(config->is_dragscroll_enabled ? KB_CPI_DRAGSCROLL : KB_CPI_RIGHT));
+}
+
+void kb_step_cpi(kb_cpi_t which, int8_t steps) {
+    if (which >= KB_CPI_COUNT) return;
+    const int16_t next = kb_config.cpi[which] + steps;
+    kb_config.cpi[which] = CONSTRAIN(next, PMW33XX_CPI_MIN / PMW33XX_CPI_STEP, PMW33XX_CPI_MAX / PMW33XX_CPI_STEP);
+    maybe_update_pointing_device_cpi(&kb_config);
+}
+
 void pointing_device_init_kb(void) {
+    cpi_load(); // pointing_device_init runs after quantum_init has checked the eeprom
     pointing_device_init_user(); // set auto mouse layer
     maybe_update_pointing_device_cpi(&kb_config);
 }
@@ -82,14 +125,11 @@ void kb_set_alt_tab_off(void) {
 #    ifdef CONSOLE_ENABLE
 static void debug_kb_config_to_console(kb_config_t* config) {
     dprintf("(arcboard) process_record_kb: config = {\n"
-            "\traw = 0x%X,\n"
-            "\t{\n"
-            "\t\tis_dragscroll_enabled=%u\n"
-            "\t\tis_super_alt_tab_active=%u\n"
-            "\t\tis_alt_tab_active=%u\n"
-            "\t}\n"
+            "\tis_dragscroll_enabled=%u\n"
+            "\tis_super_alt_tab_active=%u\n"
+            "\tis_alt_tab_active=%u\n"
             "}\n",
-            config->raw, config->is_dragscroll_enabled, config->is_super_alt_tab_active, config->is_alt_tab_active);
+            config->is_dragscroll_enabled, config->is_super_alt_tab_active, config->is_alt_tab_active);
 }
 #    endif // CONSOLE_ENABLE
 
@@ -289,6 +329,10 @@ void housekeeping_task_kb(void) {
     #ifdef STORAGE_ENABLE
     storage_task(); // both halves: each tests its own chip
     #endif  // STORAGE_ENABLE
+
+    #ifdef POINTING_DEVICE_ENABLE
+    cpi_save_task();
+    #endif  // POINTING_DEVICE_ENABLE
 
     #ifdef SPLIT_KEYBOARD
     if (is_keyboard_master()) {

@@ -32,7 +32,8 @@
     #define ROTATIONAL_TRANSFORM_ANGLE 90
     #define POINTING_DEVICE_INVERT_Y
     #define POINTING_DEVICE_AUTO_MOUSE_ENABLE
-    // trackball cpi; right = mouse (+ drag-scroll toggle), left = always scroll
+    // trackball cpi defaults; right = mouse (+ drag-scroll toggle), left = always scroll. the config screen's dpad changes
+    // them at runtime, in steps of 100, saved per half; a saved value wins over these until EE_CLR
     #undef PMW33XX_CPI
     #define PMW33XX_CPI 500
     #undef DRAGSCROLL_CPI

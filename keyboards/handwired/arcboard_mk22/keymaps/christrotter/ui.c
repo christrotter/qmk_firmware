@@ -190,6 +190,7 @@ typedef struct {
     bool    bootloader; // the master is about to jump to its bootloader
     bool    config;     // showing the config screen
     uint8_t config_line; // the config screen's highlighted line (enum config_line); both halves are built alike
+    uint8_t config_scroll; // the config screen's line in its top row
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
@@ -231,6 +232,9 @@ static struct {
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
     uint8_t  config_sparkle;        // sparkle palette last drawn on the config screen
+#if defined(POINTING_DEVICE_ENABLE)
+    uint16_t config_cpi[KB_CPI_COUNT]; // trackball cpi settings last drawn on the config screen
+#endif
     char     message[16];           // the slave's message area (row C)
     uint8_t  message_fill;          // its background: MESSAGE_PLAIN, a pulse step or APPSENSE_DISCONNECTED
     uint16_t config_files;          // storage_fs_generation() last drawn on the config screen
@@ -471,10 +475,15 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-// the config screen's lines, top to bottom. 8 fit the middle at 20px per line
+// the config screen's lines, top to bottom. more than fit, so the screen scrolls
 enum config_line {
 #if defined(HAPTIC_ENABLE)
     CONFIG_HAPTIC, // first: the top half stays readable on a cracked panel
+#endif
+#if defined(POINTING_DEVICE_ENABLE)
+    CONFIG_RBALL,
+    CONFIG_LBALL,
+    CONFIG_DRAGSCRL,
 #endif
     CONFIG_SPARKLE,
 #if defined(STORAGE_EEPROM)
@@ -489,17 +498,19 @@ enum config_line {
 };
 #define CONFIG_X 5      // 23 characters wide
 #define CONFIG_CHARS 23 // every line is padded to the screen's width, so the highlight is one solid bar
+#define CONFIG_ROWS MIN(8, CONFIG_LINES) // lines on screen at once: 8 fit the middle at 20px per line
 
-static uint16_t config_top;                                  // the first line's y
-static char     config_text[CONFIG_LINES][CONFIG_CHARS + 1]; // each line's text, to redraw it when the highlight moves
+static uint16_t config_top;                                  // the first row's y
+static char     config_text[CONFIG_LINES][CONFIG_CHARS + 1]; // every line's text, on screen or not, to redraw it when the highlight moves or the screen scrolls
 static uint8_t  config_lit;                                  // the line drawn highlighted (inverted)
+static uint8_t  config_scroll;                               // the line drawn in the top row
 
-// one whole line, margins included, inverted if it's the highlighted one
+// one whole line, margins included, inverted if it's the highlighted one; nothing if it's scrolled off
 static void config_draw_line(uint8_t line) {
-    if (line >= CONFIG_LINES) return; // a highlight from a half on another build
+    if (line >= CONFIG_LINES || line < config_scroll || line >= config_scroll + CONFIG_ROWS) return; // also a highlight from a half on another build
     static const uint8_t fg[3] = {UI_FG}, bg[3] = {UI_BG};
     const uint8_t       *ink = line == config_lit ? bg : fg, *paper = line == config_lit ? fg : bg;
-    const uint16_t       y   = config_top + line * font->line_height;
+    const uint16_t       y   = config_top + (line - config_scroll) * font->line_height;
     char                 buf[CONFIG_CHARS + 1];
 
     snprintf(buf, sizeof(buf), "%-*s", CONFIG_CHARS, config_text[line]);
@@ -516,8 +527,8 @@ static void config_set_line(uint8_t line, const char *text) {
 }
 
 // this half's eeprom, decoded, plus the live scan rate and appsense state. the eeprom lines are drawn once on entering
-// the screen, the live ones (and the sparkle palette, which the dpad changes) by config_live_task. UI_CONFIG again, or
-// leaving _MGMT, goes back
+// the screen, the live ones (and the settings the dpad changes) by config_live_task. UI_CONFIG again, or leaving _MGMT,
+// goes back
 static void draw_config(void) {
     const uint16_t mid_y = ROW_A_H + BORDER;
     const uint16_t mid_h = ROW_C_Y - BORDER - mid_y;
@@ -533,8 +544,9 @@ static void draw_config(void) {
     memset(&drawn, 0xFF, sizeof(drawn)); // so the live lines get drawn next
     memset(config_text, 0, sizeof(config_text));
 
-    config_top = mid_y + (mid_h - CONFIG_LINES * font->line_height) / 2;
-    config_lit = ui_state.config_line;
+    config_top    = mid_y + (mid_h - CONFIG_ROWS * font->line_height) / 2;
+    config_lit    = ui_state.config_line;
+    config_scroll = ui_state.config_scroll;
     config_draw_line(config_lit); // the bar, even on a line with nothing to show yet
 #if defined(HAPTIC_ENABLE)
     char            buf[24];
@@ -648,12 +660,32 @@ static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
 
-    if (config_lit != ui_state.config_line) {
+    if (config_scroll != ui_state.config_scroll) {
+        // every row changes, so redraw them all from the text kept for each line
+        config_lit    = ui_state.config_line;
+        config_scroll = ui_state.config_scroll;
+        for (uint8_t line = config_scroll; line < config_scroll + CONFIG_ROWS; line++) {
+            config_draw_line(line);
+        }
+    } else if (config_lit != ui_state.config_line) {
         const uint8_t was = config_lit;
         config_lit        = ui_state.config_line;
         config_draw_line(was);
         config_draw_line(config_lit);
     }
+#if defined(POINTING_DEVICE_ENABLE)
+    // the master's settings, which the slave gets over the kb config sync
+    static const char *const cpi_labels[KB_CPI_COUNT] = {[KB_CPI_RIGHT] = "R BALL", [KB_CPI_LEFT] = "L BALL", [KB_CPI_DRAGSCROLL] = "DRAGSCRL"};
+    static const uint8_t     cpi_lines[KB_CPI_COUNT]  = {[KB_CPI_RIGHT] = CONFIG_RBALL, [KB_CPI_LEFT] = CONFIG_LBALL, [KB_CPI_DRAGSCROLL] = CONFIG_DRAGSCRL};
+    for (uint8_t i = 0; i < KB_CPI_COUNT; i++) {
+        const uint16_t cpi = kb_get_cpi(i);
+        if (drawn.config_cpi[i] != cpi) {
+            drawn.config_cpi[i] = cpi;
+            snprintf(buf, sizeof(buf), "%-8s %u", cpi_labels[i], cpi);
+            config_set_line(cpi_lines[i], buf);
+        }
+    }
+#endif
     if (drawn.config_sparkle != ui_state.sparkle_palette) {
         drawn.config_sparkle = ui_state.sparkle_palette;
         // the saved palette: user_config_save_task has already saved a change, earlier in this housekeeping pass
@@ -1328,23 +1360,42 @@ void ui_keypress(void) {
 // bound to UI_CONFIG; the sync carries it over to the slave, which shows its own eeprom. opens on the top line. it
 // also closes when _MGMT goes off (ui_sync_task), since the dpad keys that drive it are on _MGMT
 void ui_toggle_config(void) {
-    ui_state.config      = !ui_state.config;
-    ui_state.config_line = 0;
+    ui_state.config        = !ui_state.config;
+    ui_state.config_line   = 0;
+    ui_state.config_scroll = 0;
 }
 
-// bound to UI_CFG_UP/DOWN (master): moves the config screen's highlight, stopping at the top and bottom lines
+// bound to UI_CFG_UP/DOWN (master): moves the config screen's highlight, stopping at the top and bottom lines. the
+// screen scrolls only once the highlight would leave it, and then by one line
 void ui_config_move(int8_t step) {
     const int16_t line = ui_state.config_line + step;
-    if (ui_state.config && line >= 0 && line < CONFIG_LINES) {
-        ui_state.config_line = line;
+    if (!ui_state.config || line < 0 || line >= CONFIG_LINES) return;
+    ui_state.config_line = line;
+    if (line < ui_state.config_scroll) {
+        ui_state.config_scroll = line;
+    } else if (line >= ui_state.config_scroll + CONFIG_ROWS) {
+        ui_state.config_scroll = line - CONFIG_ROWS + 1;
     }
 }
 
-// bound to UI_CFG_LEFT/RIGHT (master): steps the highlighted line's setting, for the lines that have one. the sparkle
-// palette goes round in either direction, and is saved like UI_PALETTE's
+// bound to UI_CFG_LEFT/RIGHT (master): steps the highlighted line's setting, for the lines that have one. a cpi goes
+// by the sensor's increment and stops at its range; the sparkle palette goes round in either direction, and is saved
+// like UI_PALETTE's
 void ui_config_adjust(int8_t step) {
     if (!ui_state.config) return;
     switch (ui_state.config_line) {
+#if defined(POINTING_DEVICE_ENABLE)
+        // applied at once, no restart: the master sets its own sensor and qmk's split cpi sync the other
+        case CONFIG_RBALL:
+            kb_step_cpi(KB_CPI_RIGHT, step);
+            break;
+        case CONFIG_LBALL:
+            kb_step_cpi(KB_CPI_LEFT, step);
+            break;
+        case CONFIG_DRAGSCRL:
+            kb_step_cpi(KB_CPI_DRAGSCROLL, step);
+            break;
+#endif
         case CONFIG_SPARKLE:
             ui_state.sparkle_palette = (ui_state.sparkle_palette + UI_SPARKLE_COUNT + step) % UI_SPARKLE_COUNT;
             break;
