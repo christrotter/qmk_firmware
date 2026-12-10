@@ -149,6 +149,7 @@ Detail and numbers in `performance.md`.
 - WLED sleep packet (`_WLED_SLEEP`, `0x0B`): saves the three segments' state to `wled-sleep.json` next to the config, runs Colortwinkles on the whole strip in the keyboard's palette colours, ignores layer and mouse packets while asleep, and puts the saved state back on wake (2026-12-09)
 - time provider re-enabled on macOS, rewritten for this fork's packet layout (`_CLOCK`, `0x09`, with date and seconds): sent 1.5 s after connecting, then every minute (2026-12-06)
 - SwiftBar menu-bar app and `install.sh` (2026-12-01)
+- menu-bar icon: the QMK logo (`docs/public/qmk-logo-*.svg`) with 3 wider pins per side so it reads at 18 pt, as a template image; a tinted badge cut into its corner (orange ! for a sync conflict, red × while the host restarts), dimmed when stopped, and a slash while a device that connected since the host started is unplugged, or none is connected (qmk-hid-host `macos/Icon.swift`, 2026-12-09, checked in the menu bar)
 - `apiEndpoint` and `chromeTabMappings` in config, added if missing (2026-02-14)
 
 ### WLED (wled-pipeline)
@@ -256,7 +257,6 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | host files travel with the keyboard: LittleFS on the board's W25Q128 SPI flash, the host backs its files up after each change and pulls them automatically when it's behind, merges per profile when both sides changed and asks when the same profile changed on both, keeps a restorable history; progress on the board as the four fins filling in orange; design in [`keyboard-files.md`](keyboard-files.md) | conversation | 2026-12-09 |
 | History window: restore one of the keyboard's own 5 kept versions, not only this Mac's snapshots (qmk-hid-host) | `keyboard-files.md` phase 4 | 2026-12-09 |
 | faster copies to the other half (the rest of "faster syncs"; the host sleeps, debounce and ending the bar early were done 2026-12-09, 4.1.0): start the copy on `SYNC_END` instead of after the 2 s settle, and re-poll a "busy" split RPC sooner than 10 ms (~1 KB/s now; costs scans while copying) | conversation | 2026-12-09 |
-| menu-bar icon: the monochrome QMK logo (`docs/public/qmk-logo-*.svg`) instead of the SF Symbol keyboard, simplified to 3 wider pins per side for legibility at 18 pt, with badges cut out of its corner and tinted (orange ! for a sync conflict, red × for a host retrying; stopped stays dimmed; maybe a slash for no keyboard) (qmk-hid-host `macos/App.swift` `updateIcon`) | conversation | 2026-12-09 |
 | licence compliance before selling boards: QMK is GPL-2.0-or-later, so tag each shipped firmware version and link its source; LittleFS (BSD-3-Clause, in `littlefs/` since 3.3.0) needs its copyright notice and licence text in the docs or a licences page | conversation | 2026-12-09 |
 
 ### Hardware (next revision)
