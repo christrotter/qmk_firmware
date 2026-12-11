@@ -12,6 +12,8 @@ Two keys, one for mute and one for the camera, that work the same in Zoom, Micro
 | green | mic live | camera on |
 | dim white (`MEETING_IDLE_*`) | no meeting, or the host isn't answering | same |
 
+In a meeting the red and green breathe gently (30% dimmer and back every 2 s, `MEETING_PULSE_*`, firmware 5.7.0); idle white is steady. The WLED bezel sides don't breathe.
+
 The WLED strip around the monitor shows the same: the bezel's left side for the mic, its right side for the camera, in the same three colours (see "WLED" below).
 
 The keys are `MTG_MIC` and `MTG_CAM`, on `_QWERTY`'s right top row, next to `KC_MACSHOT`. The LEDs follow the keycodes, not the positions, so moving the keys in the keymap moves their LEDs too.

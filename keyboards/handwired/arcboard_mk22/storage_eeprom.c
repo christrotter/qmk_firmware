@@ -97,6 +97,18 @@ bool backing_store_init(void) {
     spi_init();
     gpio_set_pin_output(STORAGE_FLASH_CS_PIN);
     gpio_write_pin_high(STORAGE_FLASH_CS_PIN);
+    // issue 35: qmk reads the settings here, in keyboard_setup, long before the trackball and display drivers set up
+    // their chip selects. neither has a pull-up on the mainboard or loom and the trackball shares spi1's miso with the
+    // flash, so a floating select could let it answer over the boot read. deselect both first; their drivers set the
+    // same pins up again later
+#if defined(PMW33XX_CS_PIN)
+    gpio_set_pin_output(PMW33XX_CS_PIN);
+    gpio_write_pin_high(PMW33XX_CS_PIN);
+#endif
+#if defined(DISPLAY_CS_PIN)
+    gpio_set_pin_output(DISPLAY_CS_PIN);
+    gpio_write_pin_high(DISPLAY_CS_PIN);
+#endif
     return true;
 }
 

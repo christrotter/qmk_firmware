@@ -170,6 +170,8 @@
     #define MEETING_BRIGHTNESS 120         // red and green
     #define MEETING_IDLE_COLOUR HSV_WHITE  // no meeting, or no host to say there is one
     #define MEETING_IDLE_BRIGHTNESS (MEETING_BRIGHTNESS / 4)
+    #define MEETING_PULSE_MS 2000          // in a meeting, red and green breathe: ms for one dip and back
+    #define MEETING_PULSE_DEPTH 30         // percent of MEETING_BRIGHTNESS the breath dips by (0 = steady)
     // ring and encoder led colours per half (hsv initialisers); encoders are in chain order (enc1 then enc2)
     #define LEFT_RING_COLOUR HSV_GREEN
     #define RIGHT_RING_COLOUR HSV_ORANGE

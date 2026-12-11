@@ -7,6 +7,7 @@
 #include "hid_functionality.h"
 #include "meeting.h"
 #include "rgb_ledmaps.h"
+#include "lib/lib8tion/lib8tion.h" // cos8, scale8 for the breath
 
 #define MEETING_TOGGLE_MIC 0x01 // keyboard to host
 #define MEETING_TOGGLE_CAM 0x02
@@ -123,7 +124,18 @@ static void key_led(bool found, keypos_t pos, uint16_t led, uint16_t keycode, ui
     rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
 }
 
+// in a meeting the red and green breathe, dipping MEETING_PULSE_DEPTH percent and back, so a glance tells a live
+// meeting's state from a stale one. timed off the rgb frame's own timestamp, so it costs no timer read
+static uint8_t breathe(uint8_t val) {
+    const uint8_t phase = (g_rgb_timer % MEETING_PULSE_MS) * 256 / MEETING_PULSE_MS;
+    const uint8_t dip   = scale8(255 - cos8(phase), MEETING_PULSE_DEPTH * 255 / 100); // raised cosine: 0 at the ends
+    return scale8(val, 255 - dip);
+}
+
 void meeting_leds(uint16_t base, uint16_t count, uint8_t val) {
+    if (state.mic != MEETING_UNKNOWN || state.cam != MEETING_UNKNOWN) {
+        val = breathe(val); // idle white ignores val, so it stays steady
+    }
     key_led(mic_found, mic_pos, mic_led, MTG_MIC, state.mic, base, count, val);
     key_led(cam_found, cam_pos, cam_led, MTG_CAM, state.cam, base, count, val);
 }

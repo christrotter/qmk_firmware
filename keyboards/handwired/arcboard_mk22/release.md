@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.7.1 | 2026-12-11 | issue 35, chip selects at boot | patch | | | the trackball's and display's chip selects are driven high before the boot read of the settings, so neither can answer over it |
+| 5.7.0 | 2026-12-11 | meeting keys breathe | minor | | | in a meeting, the meeting keys' red and green breathe, dipping 30% and back every 2 s; idle white stays steady |
 | 5.6.0 | 2026-12-11 | adds `_PALETTE` | minor | | yes | the master sends the sparkle palette to qmk-hid-host (`_PALETTE`, `0x0F`), so the menu-bar app can take its colours |
 | 5.5.0 | 2026-12-10 | meeting keys dim white | minor | | | with no meeting (or no host), the meeting keys show dim white instead of dark |
 | 5.4.1 | 2026-12-10 | meeting key leds | patch | | | the meeting keys' leds light: they were looked up through `g_led_config.matrix_co`, which is empty on this board, so they never showed the state |
@@ -84,6 +86,14 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.7.1 (2026-12-11, issue 35, chip selects at boot)
+
+patch: `backing_store_init` (`storage_eeprom.c`) drives `PMW33XX_CS_PIN` (E8) and `DISPLAY_CS_PIN` (C4) high along with the flash's own (B0). QMK reads the saved settings there, in `keyboard_setup`, before the pointing device and display drivers set those pins up; neither has a pull-up and the trackball shares spi1's miso with the flash, so a floating select could corrupt the boot read (issue 35's second lead: `OSL` dead for one boot, cleared by a re-flash without `EE_CLR`). Not yet confirmed: the issue is intermittent, so it needs a few days of flashes and replugs. Nothing saved changes, so no `EE_CLR`. Each half reads its own settings, so flash both.
+
+### 5.7.0 (2026-12-11, meeting keys breathe)
+
+minor: while the host reports a meeting, `MTG_MIC` and `MTG_CAM`'s red or green breathes: a raised cosine dips the brightness by `MEETING_PULSE_DEPTH` (30%, so 120 to 84) and back every `MEETING_PULSE_MS` (2 s), both keys in step. Idle white (no meeting, or no host) stays steady. The phase comes from `g_rgb_timer`, the rgb frame's timestamp, so it reads no timer; the cost is one division and a few multiplies per rgb frame, not per scan (~0 scans, estimated). Nothing saved changes, so no `EE_CLR`. The keys are on the right half, so flashing it is enough to see it; flash the left too to keep the halves on one version.
 
 ### 5.6.0 (2026-12-11, the commit that adds `_PALETTE`)
 
