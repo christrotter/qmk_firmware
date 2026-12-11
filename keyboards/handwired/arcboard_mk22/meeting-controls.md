@@ -10,7 +10,7 @@ Two keys, one for mute and one for the camera, that work the same in Zoom, Micro
 |---|---|---|
 | red | muted | camera off |
 | green | mic live | camera on |
-| off (the ledmap's `___o___`) | no meeting, or the host isn't answering | same |
+| dim white (`MEETING_IDLE_*`) | no meeting, or the host isn't answering | same |
 
 The keys are `MTG_MIC` and `MTG_CAM`, on `_QWERTY`'s right top row, next to `KC_MACSHOT`. The LEDs follow the keycodes, not the positions, so moving the keys in the keymap moves their LEDs too.
 

@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.5.0 | 2026-12-10 | meeting keys dim white | minor | | | with no meeting (or no host), the meeting keys show dim white instead of dark |
+| 5.4.1 | 2026-12-10 | meeting key leds | patch | | | the meeting keys' leds light: they were looked up through `g_led_config.matrix_co`, which is empty on this board, so they never showed the state |
 | 5.4.0 | 2026-12-10 | meeting keys | minor | yes | yes | `MTG_MIC` and `MTG_CAM` on the right top row (after `KC_MACSHOT`) mute and turn the camera on and off in the live Zoom, Teams, Slack or Meet call, through qmk-hid-host; their leds go red (muted, camera off) or green (live) while the host reports a meeting |
 | 5.3.0 | 2026-12-10 | `___o___` off leds | minor | | | `___o___` in a ledmap turns that led off; on `_QWERTY` the unmapped keys (left top row's four, the key under Tab, the right top row's second and third) are dark instead of showing the base effect |
 | 5.2.0 | 2026-12-10 | Chrome keys and `AM_Toggle` off the top row | minor | | | the base layer's top row loses Chrome tab left/right, the Chrome window cycle and `AM_Toggle`; those keys do nothing, and they and the left's fifth key show the base effect |
@@ -81,6 +83,14 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.5.0 (2026-12-10, meeting keys dim white)
+
+minor: with no meeting state, `MTG_MIC` and `MTG_CAM` are drawn `MEETING_IDLE_COLOUR` (white) at `MEETING_IDLE_BRIGHTNESS` (a quarter of `MEETING_BRIGHTNESS`, so 30) over the ledmap's `___o___`, instead of dark. The keyboard can't tell no meeting from no host, so a stopped host shows the same. Nothing saved changes, so no `EE_CLR`. The keys are on the right half, so flashing it is enough to see it; flash the left too to keep the halves on one version.
+
+### 5.4.1 (2026-12-10, meeting key leds)
+
+patch: 5.4.0's meeting keys never lit. `meeting.c` found each key's led in `g_led_config.matrix_co`, but `keyboard.json` gives none of its 266 leds a matrix position, so every lookup was `NO_LED` and the leds were skipped. They're now found as the ledmaps find them: the keyboard's `LAYOUT` macro gives each matrix position its layout argument, and `LEDMAP` puts those in chain order (mic led 140, camera 144, the right half's top row). Nothing saved changes, so no `EE_CLR`. Each half colours its own leds and the keys are on the right, so flashing the right half is enough to see it; flash the left too to keep the halves on one version.
 
 ### 5.4.0 (2026-12-10, meeting keys)
 

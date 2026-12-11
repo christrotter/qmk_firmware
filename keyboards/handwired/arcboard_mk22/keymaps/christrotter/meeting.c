@@ -6,6 +6,7 @@
 #include "keymap.h"
 #include "hid_functionality.h"
 #include "meeting.h"
+#include "rgb_ledmaps.h"
 
 #define MEETING_TOGGLE_MIC 0x01 // keyboard to host
 #define MEETING_TOGGLE_CAM 0x02
@@ -15,9 +16,33 @@
 static meeting_state_t state;
 static uint32_t        state_at; // master: when the host last sent the state
 
-// each key's matrix position on _QWERTY, found once; the led follows the keycode, so moving the key moves its led
+// each key's matrix position on _QWERTY and its led, found once; the led follows the keycode, so moving the key moves
+// its led
 static keypos_t mic_pos, cam_pos;
+static uint16_t mic_led, cam_led;
 static bool     mic_found, cam_found;
+
+// keyboard.json gives its leds no matrix positions (g_led_config.matrix_co is all NO_LED), so a key's led is found the
+// way the ledmaps find it: the keyboard's LAYOUT gives each matrix position its LAYOUT argument (+1; 0 is no key), and
+// LEDMAP, whose arguments are LAYOUT's first five rows, puts those arguments in chain order. both are the macros
+// themselves, so a layout change that moved the mapping fails to compile here rather than lighting the wrong led
+static const uint8_t layout_arg[MATRIX_ROWS][MATRIX_COLS] = LAYOUT(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
+static const uint8_t ledmap_arg[] = LEDMAP(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57);
+
+// a matrix position's led, the same one set_rgb_ledmap colours, or NO_LED if it has none
+static uint16_t key_led_index(keypos_t pos) {
+    const uint8_t arg = layout_arg[pos.row][pos.col];
+    if (arg == 0) {
+        return NO_LED;
+    }
+    for (uint16_t entry = 0; entry < ARRAY_SIZE(ledmap_arg); entry++) {
+        if (ledmap_arg[entry] == arg - 1) {
+            // ledmaps[] holds the left half's entries, then the right half's, as in set_rgb_ledmap
+            return entry < RGB_LEDMAP_PER_HALF ? RGB_KEYS_START + entry : RGB_LEDS_PER_HALF + RGB_KEYS_START + entry - RGB_LEDMAP_PER_HALF;
+        }
+    }
+    return NO_LED;
+}
 
 void meeting_post_init(void) {
     for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
@@ -26,10 +51,12 @@ void meeting_post_init(void) {
             const uint16_t keycode = keymap_key_to_keycode(_QWERTY, pos);
             if (keycode == MTG_MIC && !mic_found) {
                 mic_pos   = pos;
-                mic_found = true;
+                mic_led   = key_led_index(pos);
+                mic_found = mic_led != NO_LED;
             } else if (keycode == MTG_CAM && !cam_found) {
                 cam_pos   = pos;
-                cam_found = true;
+                cam_led   = key_led_index(pos);
+                cam_found = cam_led != NO_LED;
             }
         }
     }
@@ -74,24 +101,29 @@ void meeting_set(meeting_state_t s) {
 }
 
 // a key's led in the state's colour, if the key is on this half and still MTG_* on the layers showing now
-static void key_led(bool found, keypos_t pos, uint16_t keycode, uint8_t key_state, uint16_t base, uint16_t count, uint8_t val) {
-    if (!found || key_state == MEETING_UNKNOWN) {
-        return; // the ledmap colour stays
+static void key_led(bool found, keypos_t pos, uint16_t led, uint16_t keycode, uint8_t key_state, uint16_t base, uint16_t count, uint8_t val) {
+    if (!found) {
+        return;
     }
-    const uint8_t led = g_led_config.matrix_co[pos.row][pos.col];
-    if (led == NO_LED || led < base || led >= base + count) {
+    if (led < base || led >= base + count) {
         return;
     }
     if (keymap_key_to_keycode(layer_switch_get_layer(pos), pos) != keycode) {
         return; // a layer above has something else there
     }
-    hsv_t hsv = key_state == MEETING_LIVE ? (hsv_t){MEETING_LIVE_COLOUR} : (hsv_t){MEETING_OFF_COLOUR};
-    hsv.v     = val;
+    hsv_t hsv;
+    if (key_state == MEETING_UNKNOWN) {
+        hsv   = (hsv_t){MEETING_IDLE_COLOUR};
+        hsv.v = MEETING_IDLE_BRIGHTNESS;
+    } else {
+        hsv   = key_state == MEETING_LIVE ? (hsv_t){MEETING_LIVE_COLOUR} : (hsv_t){MEETING_OFF_COLOUR};
+        hsv.v = val;
+    }
     const rgb_t rgb = hsv_to_rgb(hsv);
     rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
 }
 
 void meeting_leds(uint16_t base, uint16_t count, uint8_t val) {
-    key_led(mic_found, mic_pos, MTG_MIC, state.mic, base, count, val);
-    key_led(cam_found, cam_pos, MTG_CAM, state.cam, base, count, val);
+    key_led(mic_found, mic_pos, mic_led, MTG_MIC, state.mic, base, count, val);
+    key_led(cam_found, cam_pos, cam_led, MTG_CAM, state.cam, base, count, val);
 }
