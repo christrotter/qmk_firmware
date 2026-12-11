@@ -58,11 +58,13 @@
 #define INDICATOR_SHIFT \
     HSV_GREEN
 
+// _APP is the host's: on while the focused app has a profile, off otherwise. it sits just above the base so the
+// layers you pick (mouse, mgmt) always win over a profile, as on the mk22 (its app-profiles.md)
 enum userspace_layers {
     _SCROLL             = 0,
     FIRST_DEFAULT_LAYER = 0,
+    _APP,
     _MOUSE,
-    _FUSION,
     _MGMT,
 };
 

@@ -20,3 +20,6 @@
     #define POINTING_DEVICE_INVERT_Y_RIGHT
     #define ROTATIONAL_TRANSFORM_ANGLE 90
 #endif
+
+// split rpcs: the app profile's colours from the master to the slave (app_profile.c)
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_APP_SYNC

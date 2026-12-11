@@ -13,6 +13,64 @@
 
 * Keyboard Maintainer: [christrotter](https://github.com/christrotter)
 
+Firmware version: `VERSION` (history in `release.md`). Open problems: `issues.md`. Features and ideas: `improvements.md`.
+
+## Hardware
+
+Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` columns, `GP15` row), and eight WS2812 LEDs on `GP20`: one under each pedal, then four indicators. The right foot also has a PMW3360 trackball (SPI1, CS `GP13`) inside a 24-LED ring, chained after its eight, so the right half drives 32 LEDs (`split_count` `[8, 32]`). The halves talk half-duplex serial on `GP1` through PIO1, at 800 kbaud (PIO0 dropped packets). Parts and build notes are under "Old notes".
+
+## Layers
+
+| # | Layer | Set by | Left foot (left, toe, ball, right) | Right foot (left, toe, ball, right) | Ring |
+|---|---|---|---|---|---|
+| 0 | `_SCROLL` | base | left click, scroll down, cycle, scroll right | scroll left, scroll up, cycle, middle click | spring green |
+| 1 | `_APP` | the host (app profiles) | from the profile; else the layer below | from the profile; else the layer below | the profile's colour, white without one |
+| 2 | `_MOUSE` | ball pedal, ball flick left | –, middle, cycle, left click | –, left, cycle, right click | pink |
+| 3 | `_MGMT` | ball pedal, ball flick down | mk22 drag-scroll, `EE_CLR`, cycle, mk22 oneshot ⌘ | mk22 rect layer, `QK_BOOT`, cycle, – | red |
+
+- The ball pedals (`KC_CYCLE_LAYERS`) step `_SCROLL` → `_MOUSE` → `_MGMT` → `_SCROLL`, and so does the mk22's `KC_PD_LAYER` (packet `0xBA`, relayed by the host). A flick of the trackball right picks `_SCROLL`, left `_MOUSE`, down `_MGMT`; up does nothing (it picked `_FUSION` before 1.1.0). The ball never moves the pointer.
+- All of these go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
+- `_APP` sits just above the base, as on the mk22, so a layer you pick always wins over an app's profile.
+
+## App profiles
+
+The pedals take part in the mk22's app profiles (`../arcboard_mk22/app-profiles.md`). qmk-hid-host pushes the focused app's profile (begin, entries, commit, `_PROFILE` `0x0A`) on every app or Chrome tab switch and on connect, and sends every packet to every device. So the pedals read the same push as the mk22 (`app_profile.c`):
+
+- **Their slots:** `PEDAL_L_LEFT`, `PEDAL_L_TOE`, `PEDAL_L_BALL`, `PEDAL_L_RIGHT`, and the same with `PEDAL_R_`: slot IDs `0xE0 + row × 4 + column`, `0xE0`–`0xE7`. The pedals keep those entries and skip the rest; the mk22 skips theirs. A slot can set a keycode, an LED colour, or both. Keycodes are plain QMK ones (`KC_*`, `MS_*`, modifier wrappers like `LGUI(KC_C)`): the custom keycodes the host knows are the mk22's, and their numbers mean something else here.
+- **`_APP`** is on while the profile has a label or any entry (for either board), the mk22's rule, so the ring shows the app's colour even when its profile has nothing for the pedals. An empty profile (an app with none) turns it off. A pedal the profile doesn't set is `KC_TRNS`, so it does what the layer below does.
+- **LEDs on `_APP`:** the pedals and indicators start from the base layer's ledmap. The indicators and the ring take the profile's colour (white without one), and each pedal with an LED in the profile takes that.
+- **Swaps** wait until every pedal on both feet is up, so a pedal held across an app switch can't come back up as a different keycode and stick.
+- **No replies:** the pedals never send an `ACK` or answer the host's custom keycode request. The host waits for one ack per push and resends if it doesn't come; if the pedals answered, an ack from them could hide a push the mk22 missed, and their keycode list would mix with the mk22's. An incomplete push is dropped quietly here: the mk22 asks for it again, and the resend reaches the pedals too. With only the pedals connected, the host retries each push 3 times and logs that it gave up (host #28), but the pedals still take the first one.
+- **Split:** keycodes only matter on the master. The master syncs the profile's colour and the pedal LED colours to the slave over an RPC (`RPC_ID_USER_APP_SYNC`), on change and every second; the layer state is synced by QMK. Either foot can have USB.
+- **Editing:** the App Profiles window in qmk-hid-host's menu-bar app has a "Foot pedals" section, whose menus offer mouse keys and held modifiers as well as the app's shortcuts. `profiles.json` takes the same slot names. qmk-hid-host's `dist/profiles.json` gives Fusion (and Onshape) the old `_FUSION` pedal layer: left foot –, hold ⌘, cycle, scroll down; right foot scroll up, middle click, cycle, –. An installed `profiles.json` isn't changed; copy those slots over or set them in the editor.
+
+## Raw HID
+
+`hid_functionality.c`, on the master only. The packet types are the mk22's (`../arcboard_mk22/keymaps/christrotter/hid_functionality.h`).
+
+| Direction | Packet | What |
+|---|---|---|
+| host → pedals | `_PROFILE` (`0x0A`) | app profiles, above |
+| mk22 → pedals, relayed | `0xBA` | `KC_PD_LAYER`: cycle the pedal layer |
+| pedals → mk22, relayed | `_LAYER` / `_TOGGLE_KB_RECT` | `_MGMT`'s right foot left pedal: the mk22's `_RECT` layer as a one-shot |
+| pedals → mk22, relayed | `_ONESHOT` / `_ONESHOT_LGUI` | `_MGMT`'s left foot right pedal: a one-shot ⌘ on the mk22 |
+| pedals → mk22, relayed | `_DRAGSCROLL` | `_MGMT`'s left foot left pedal: the mk22 ignores it today (issue 5) |
+
+Everything else the host relays (the mk22's WLED packets and so on) is ignored. The host no longer sends `_APPSENSE` (`0x01`) app IDs, which picked `_FUSION` before 1.1.0.
+
+## Building and flashing
+
+`./build.sh build` lints and builds both halves; `./build.sh flash left` (or `right`) builds and flashes one. `revert`, `history`, `keep [label]` and `restore [name]` step back through the archived builds; `./build.sh` with no argument lists them all.
+
+- **Each half has its own firmware.** Handedness is `EE_HANDS`, kept in EEPROM, and `EE_CLR` erases it. Each half's build (`PEDAL_HAND=left|right`) writes it back at boot. Flash the left foot with the left firmware: the wrong one swaps the feet until it's reflashed.
+- **Bootloader:** double-press the half's boot button within 200 ms, hold that half's left pedal while plugging it in (bootmagic), or `QK_BOOT` on `_MGMT` (right foot toe). `flash` waits for the `RPI-RP2` drive and copies the `.uf2` to it.
+- Every build is archived as a left/right pair in `~/git/keyboards/qmk_userspace/firmware-history/arcpedals_mk2/`, the last 20 kept, named by build time, version and commit. `revert` puts the previous pair in the root `.uf2`s, and `flash` then flashes it without building; `build` returns to the latest. `keep` copies the current pair into `known-good/`, never pruned; `restore` puts one back.
+- A change to the app profile sync (`app_view_t`, the RPC ID) or the serial settings means flashing both halves.
+
+## Old notes
+
+Everything below is from the original build (2023), kept as it was. The build steps in "Bootloader and flashing" are out of date: see "Building and flashing" above.
+
 ## Four weeks in usage notes
 * Really need to fix the toe button, but I think the real issue is that at the end of the day, the spring/mx-switch mechanism is too much travel, full stop.
   * so, i will be making some microswitch pcbs for this

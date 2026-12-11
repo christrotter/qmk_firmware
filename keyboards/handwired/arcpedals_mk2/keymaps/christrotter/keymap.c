@@ -4,7 +4,12 @@
 #include "quantum.h"
 #include "arcpedals_mk2.h"
 #include "keymap.h"
-#include "raw_hid.h"
+#if defined(RAW_ENABLE)
+    #include "hid_functionality.h"
+#endif
+#if defined(APP_PROFILE_ENABLE)
+    #include "app_profile.h"
+#endif
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
     #include "rgb_ledmaps.h"
@@ -16,14 +21,47 @@
 
 #if defined(CONSOLE_ENABLE)
     #include "print.h"
-    void keyboard_post_init_user(void) {
-        // Customise these values to desired behaviour
-        debug_enable=true;
-        // debug_matrix=true;
-        // debug_keyboard=true;
-        // debug_mouse=true;
-    }
 #endif
+
+// only calls each subsystem's post init, so turning one feature off doesn't drop another's
+void keyboard_post_init_user(void) {
+#if defined(CONSOLE_ENABLE)
+    // Customise these values to desired behaviour
+    debug_enable=true;
+    // debug_matrix=true;
+    // debug_keyboard=true;
+    // debug_mouse=true;
+#endif
+#if defined(APP_PROFILE_ENABLE)
+    app_profile_post_init();
+#endif
+}
+
+// only calls each subsystem's task, for the same reason
+void housekeeping_task_user(void) {
+#if defined(APP_PROFILE_ENABLE)
+    app_profile_task();
+#endif
+}
+
+static const uint8_t cycle_layers[] = PEDAL_CYCLE_LAYERS;
+
+void pedal_layer_move(uint8_t layer) {
+    const layer_state_t app_bit = (layer_state_t)1 << _APP;
+    layer_state_set(((layer_state_t)1 << layer) | (layer_state & app_bit));
+}
+
+void pedal_layer_cycle(void) {
+    const uint8_t current = get_highest_layer(layer_state & ~((layer_state_t)1 << _APP));
+    uint8_t       next    = cycle_layers[0]; // from a layer that isn't on the cycle, start it again
+    for (uint8_t i = 0; i < ARRAY_SIZE(cycle_layers); i++) {
+        if (cycle_layers[i] == current) {
+            next = cycle_layers[(i + 1) % ARRAY_SIZE(cycle_layers)];
+            break;
+        }
+    }
+    pedal_layer_move(next);
+}
 
 #if defined(TAP_DANCE_ENABLE)
 // Tap Dance definitions
@@ -45,17 +83,6 @@ enum keycodes {
     KC_KB_ONESHOT_GUI,
     KC_KB_RECT,
 };
-// 1st layer on the cycle
-#define LAYER_CYCLE_START 0
-// Last layer on the cycle
-#define LAYER_CYCLE_END   3
-
-#if defined(RAW_ENABLE)
-static void toggle_keyboard_dragscroll(void);
-static void toggle_keyboard_oneshot_gui(void);
-static void toggle_keyboard_rect(void);
-#endif
-
 __attribute__((weak)) bool process_record_keymap(uint16_t keycode, keyrecord_t *record) { return true; }
 __attribute__((weak)) void post_process_record_keymap(uint16_t keycode, keyrecord_t *record) {}
 void                       post_process_record_user(uint16_t keycode, keyrecord_t *record) { post_process_record_keymap(keycode, record); }
@@ -70,9 +97,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
 [_MOUSE] = LAYOUT(
     KC_NO, MS_BTN3, KC_CYCLE_LAYERS, MS_BTN1,                            KC_NO, MS_BTN1, KC_CYCLE_LAYERS, MS_BTN2
 ),
-[_FUSION] = LAYOUT(
-    KC_NO, KC_LGUI, KC_CYCLE_LAYERS, MS_WHLD,              MS_WHLU, MS_BTN3, KC_CYCLE_LAYERS, KC_NO
-),
+// _APP has no keymap here: its keycodes come from the host's profile (app_profile.c)
 [_MGMT] = LAYOUT(
     KC_KB_DRAGSCROLL, EE_CLR, KC_CYCLE_LAYERS, KC_KB_ONESHOT_GUI,       KC_KB_RECT, QK_BOOT, KC_CYCLE_LAYERS, KC_NO
 )
@@ -86,9 +111,6 @@ const ledmap ledmaps[] = {
    ),
    [_MOUSE]     = LEDMAP(
       WHITE, WHITE, WHITE, PINK, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE,            WHITE, PINK, WHITE, PURPLE, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE
-   ),
-    [_FUSION]   = LEDMAP(
-      RED, PURPLE, WHITE, WHITE, LAYER_FUSION, LAYER_FUSION, LAYER_FUSION, LAYER_FUSION,        PINK, PINK, WHITE, PURPLE, LAYER_FUSION, LAYER_FUSION, LAYER_FUSION, LAYER_FUSION
    ),
    [_MGMT]     = LEDMAP(
       WHITE, RED, RED, WHITE, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT,                   WHITE, RED, RED, WHITE, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT
@@ -119,16 +141,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 // dprintf("KC_CYCLE_LAYERS released\n");
                 return false;
               }
-              uint8_t current_layer = get_highest_layer(layer_state);
-              // Check if we are within the range, if not quit
-              if (current_layer > LAYER_CYCLE_END || current_layer < LAYER_CYCLE_START) {
-                return false;
-              }
-              uint8_t next_layer = current_layer + 1;
-              if (next_layer > LAYER_CYCLE_END) {
-                  next_layer = LAYER_CYCLE_START;
-              }
-              layer_move(next_layer);
+              pedal_layer_cycle();
               return false;
             case KC_PD_LAYER:
               if (record->event.pressed) {
@@ -140,7 +153,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case KC_KB_DRAGSCROLL:
               if (record->event.pressed) {
                   #if defined(RAW_ENABLE)
-                    toggle_keyboard_dragscroll();
+                    send_keyboard_dragscroll();
                   #endif
                   return false;
               }
@@ -148,7 +161,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case KC_KB_ONESHOT_GUI:
               if (record->event.pressed) {
                   #if defined(RAW_ENABLE)
-                    toggle_keyboard_oneshot_gui();
+                    send_keyboard_oneshot_gui();
                   #endif
                   return false;
               }
@@ -156,14 +169,14 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
             case KC_KB_RECT:
               if (record->event.pressed) {
                   #if defined(RAW_ENABLE)
-                    toggle_keyboard_rect();
+                    send_keyboard_rect();
                   #endif
                   return false;
               }
               return true;
             case KC_TEST:
                 if (record->event.pressed) {
-                    layer_move(0);
+                    pedal_layer_move(_SCROLL);
                     return false;
                 }
             return true;
@@ -171,67 +184,3 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
     #endif // end CUSTOM_KEYCODES (for troubleshooting)
     return true;
 }
-
-#if defined(RAW_ENABLE)
-static void send_hid_message(uint8_t type, uint8_t type_id) {
-    uint8_t data[32] = {0};
-    data[0] = (uint8_t)(PRODUCT_ID >> 8);
-    data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
-    data[2] = type;
-    data[3] = type_id;
-    raw_hid_send(data, sizeof(data));
-}
-
-static void toggle_keyboard_dragscroll(void) {
-    send_hid_message(_DRAGSCROLL, 0);
-}
-
-static void toggle_keyboard_oneshot_gui(void) {
-    send_hid_message(_ONESHOT, _ONESHOT_LGUI);
-}
-
-static void toggle_keyboard_rect(void) {
-    send_hid_message(_TOGGLE_KB_RECT, 0);
-}
-
-void raw_hid_receive(uint8_t *data, uint8_t length) {
-    if (length < 4) {
-        return;
-    }
-
-    const hid_msg_t *msg = (const hid_msg_t *)data;
-    uint16_t incoming_pid = __builtin_bswap16(msg->source_id);
-    if (incoming_pid == PRODUCT_ID) {
-        return;
-    }
-
-    switch (msg->type) {
-        case _APPSENSE:
-            switch (msg->type_id) {
-                case _APP_FUSION:
-                    layer_move(_FUSION);
-                    break;
-                // mk2 has no dedicated app layers; these use its default Scroll layer.
-                case _APP_VSCODE:
-                case _APP_CHROME:
-                case _APP_KICAD:
-                case _APP_OTHER:
-                    layer_move(_SCROLL);
-                    break;
-                default:
-                    xprintf("Raw-hid: unknown app command: %02x\n", msg->type_id);
-                    break;
-            }
-            break;
-        case _LAYER:
-            if (msg->type_id == _TOGGLE_KB_RECT) {
-                // mk2 has no rectangle layer corresponding to mk3's layer 4.
-                xprintf("Raw-hid: rectangle layer command unsupported on mk2\n");
-            }
-            break;
-        default:
-            xprintf("Raw-hid: received unexpected type: %02x\n", msg->type);
-            break;
-    }
-}
-#endif // RAW_ENABLE

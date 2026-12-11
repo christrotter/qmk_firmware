@@ -620,10 +620,14 @@ A slot ID is one byte, worked out from the matrix so the firmware can index its 
 |---|---|---|
 | `0x00`–`0x83` | key positions | `row × 6 + col` (matrix is 22 × 6; unused positions are ignored) |
 | `0x90`–`0x9B` | encoder directions | `0x90 + encoder × 2 + direction`, direction 0 = counter-clockwise, 1 = clockwise, the same order as `ENCODER_CCW_CW` |
-| `0xA0`–`0xFE` | reserved | foundation slots (zoom, pan, back, …), later |
+| `0xA0`–`0xDF` | reserved | foundation slots (zoom, pan, back, …), later |
+| `0xE0`–`0xEF` | foot pedals | `0xE0 + row × 4 + col` on the pedals (`arcpedals_mk2`); this firmware ignores them (2026-12-11) |
+| `0xF0`–`0xFE` | reserved | |
 | `0xFF` | none | padding |
 
 The firmware takes any key position, so later phases can widen what the editor offers without a flash. The first iteration's editor offers only the left dpad and the encoders.
+
+**The foot pedals** (added 2026-12-11, pedal firmware 1.1.0) read the same push. The host sends every packet to every device, so the pedals keep the entries in their range and the colour, and the mk22 counts theirs as ignored in its ack. The pedals never send an `ACK` or answer `KEYCODE`, so every reply the host sees is this keyboard's, and a push the mk22 missed is still resent. Pedal slots take plain QMK keycodes only, since the custom keycodes the mk22 lists have other numbers on the pedals. Names: `PEDAL_L_LEFT`, `PEDAL_L_TOE`, `PEDAL_L_BALL`, `PEDAL_L_RIGHT` (`0xE0`–`0xE3`) and the same with `PEDAL_R_` (`0xE4`–`0xE7`). How the pedals use them: `../arcpedals_mk2/readme.md`, "App profiles".
 
 Profiles use names, not IDs. The first iteration's names (matrix and encoder numbers from `keyboard.json` and `encoders.c`):
 

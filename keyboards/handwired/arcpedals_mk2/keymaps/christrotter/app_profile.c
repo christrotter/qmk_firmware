@@ -1,0 +1,266 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// app profiles on the pedals. qmk-hid-host broadcasts each profile push (begin, entries, commit) to every device, so
+// the pedals read the same packets as the mk22 and keep only the pedal slots (PEDAL_SLOT_FIRST on; the mk22 ignores
+// them). the pedals never reply: the host waits for one ack per push and asks for custom keycodes, and both are the
+// mk22's to answer, so a reply from here could hide a push the mk22 missed or mix up its keycode list. the master
+// stages the profile and swaps it in once every pedal is up, as the mk22 does. the slave only needs what it shows
+// (colour, pedal leds), which the master syncs over an rpc. formats: the mk22's app-profiles.md, "Formats (phase 0)"
+
+#include QMK_KEYBOARD_H
+#include <string.h>
+#include "transactions.h"
+#include "keymap_introspection.h"
+#include "keymap.h"
+#include "app_profile.h"
+
+#ifndef APP_PROFILE_SYNC_MS
+#    define APP_PROFILE_SYNC_MS 1000 // master resends the profile's colours to the slave this often, even if unchanged
+#endif
+#ifndef APP_PROFILE_SYNC_RETRY_MS
+#    define APP_PROFILE_SYNC_RETRY_MS 100 // after a failed send; each one can block a scan for the 20ms rpc timeout
+#endif
+
+// the sync is looked at once per this many housekeeping passes, so it costs no timer read per scan
+#define SYNC_CHECK_PASSES 64
+
+// wire format (the mk22's app-profiles.md, "Raw HID packets")
+#define PROTOCOL_VERSION 1
+enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03 };
+enum { ENTRY_KEYCODE = 1 };
+#define ENTRY_SIZE 8
+#define ENTRIES_PER_PACKET 3
+#define NO_COLOUR 255 // h and s both 255: no override
+
+// pedal slot ids: PEDAL_SLOT_FIRST + row * MATRIX_COLS + col, row 0 the left foot and 1 the right, columns left, toe,
+// ball, right. 0xe0-0xef is the pedals' range in the shared slot table
+#define PEDAL_SLOT_FIRST 0xE0
+#define PEDAL_SLOTS (MATRIX_ROWS * MATRIX_COLS)
+_Static_assert(PEDAL_SLOTS <= 16, "pedal slots overflow their range");
+
+// each pedal's led (keyboard.json's rgb_matrix layout): the left foot's four come first, the right's start at 8
+#define RIGHT_KEY_LED_FIRST 8
+
+// what both halves show; the master syncs it to the slave
+typedef struct PACKED {
+    uint16_t generation; // counts swaps on the master, so the slave can tell a new profile from the old one
+    bool     active;     // _APP is on
+    uint8_t  colour[2];  // h, s
+    uint8_t  keys[PEDAL_SLOTS][2]; // h, s per pedal led, in slot order
+} app_view_t;
+_Static_assert(sizeof(app_view_t) <= RPC_M2S_BUFFER_SIZE, "app_view_t doesn't fit the split rpc buffer");
+
+typedef struct {
+    uint16_t   keys[PEDAL_SLOTS];
+    app_view_t view;
+} app_profile_t;
+
+static app_profile_t live;   // both halves; the slave only fills in view
+static app_profile_t staged; // master: the one being received, then waiting for every pedal to be up
+
+static struct {
+    uint16_t generation; // the host's
+    uint8_t  count;
+    bool     begun; // a begin arrived and its commit hasn't
+    bool     ready; // committed and complete, waiting for every pedal to be up
+    uint8_t  received[256 / 8];
+} stage;
+
+static app_view_t    incoming; // slave: the master's latest, copied in on the serial thread
+static volatile bool incoming_ready;
+
+static void clear_profile(app_profile_t *p) {
+    for (uint8_t i = 0; i < PEDAL_SLOTS; i++) {
+        p->keys[i] = KC_TRNS;
+    }
+    memset(&p->view, 0, sizeof(p->view));
+    memset(p->view.colour, NO_COLOUR, sizeof(p->view.colour));
+    memset(p->view.keys, NO_COLOUR, sizeof(p->view.keys));
+}
+
+// master: the matrix holds both feet
+static bool any_key_down(void) {
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        if (matrix_get_row(row)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// one 8-byte entry into the staged profile. anything that isn't a pedal slot is the mk22's, and skipped
+static void stage_entry(const uint8_t *e) {
+    if (e[1] != ENTRY_KEYCODE || e[0] < PEDAL_SLOT_FIRST || e[0] >= PEDAL_SLOT_FIRST + PEDAL_SLOTS) {
+        return;
+    }
+    const uint8_t slot    = e[0] - PEDAL_SLOT_FIRST;
+    staged.keys[slot]     = (uint16_t)e[2] << 8 | e[3];
+    staged.view.keys[slot][0] = e[6];
+    staged.view.keys[slot][1] = e[7];
+}
+
+// master: the staged profile goes live, if every pedal is up. _APP is on while the profile has a label or any entry,
+// the mk22's rule, so the ring shows the app's colour even when its profile has nothing for the pedals
+static void try_apply(void) {
+    if (!stage.ready || any_key_down()) {
+        return;
+    }
+    stage.ready               = false;
+    const uint16_t generation = live.view.generation + 1;
+    memcpy(&live, &staged, sizeof(live));
+    live.view.generation = generation;
+
+    if (live.view.active != layer_state_is(_APP)) {
+        const layer_state_t app_bit = (layer_state_t)1 << _APP;
+        layer_state_set(live.view.active ? layer_state | app_bit : layer_state & ~app_bit);
+    }
+}
+
+static void receive_begin(const uint8_t *data, uint16_t generation) {
+    stage.begun = false;
+    if (data[6] != PROTOCOL_VERSION) {
+        return; // the mk22 answers unsupported; the pedals keep what they have
+    }
+    clear_profile(&staged);
+    memset(&stage, 0, sizeof(stage));
+    stage.generation      = generation;
+    stage.count           = data[7];
+    stage.begun           = true;
+    staged.view.colour[0] = data[8];
+    staged.view.colour[1] = data[9];
+    staged.view.active    = stage.count > 0 || data[12] != '\0'; // data[12..19] is the label
+}
+
+static void receive_entries(const uint8_t *data, uint16_t generation) {
+    if (!stage.begun || generation != stage.generation) {
+        return;
+    }
+    const uint8_t first = data[6];
+    const uint8_t n     = MIN(data[7], ENTRIES_PER_PACKET);
+    for (uint8_t i = 0; i < n; i++) {
+        const uint16_t index = first + i;
+        if (index >= stage.count) {
+            break;
+        }
+        const uint8_t bit = 1 << (index % 8);
+        if (stage.received[index / 8] & bit) {
+            continue; // a resent packet
+        }
+        stage.received[index / 8] |= bit;
+        stage_entry(&data[8 + i * ENTRY_SIZE]);
+    }
+}
+
+// an incomplete push is dropped without a word: the mk22 asks for it again, and the resend comes here too
+static void receive_commit(const uint8_t *data, uint16_t generation) {
+    bool complete = stage.begun && generation == stage.generation && data[6] == stage.count;
+    for (uint16_t i = 0; complete && i < stage.count; i++) {
+        complete = stage.received[i / 8] & (1 << (i % 8));
+    }
+    stage.begun = false;
+    if (complete) {
+        stage.ready = true;
+        try_apply();
+    }
+}
+
+void app_profile_receive(const uint8_t *data) {
+    const uint16_t generation = (uint16_t)data[4] << 8 | data[5];
+    switch (data[3]) {
+        case PROFILE_BEGIN:
+            receive_begin(data, generation);
+            break;
+        case PROFILE_ENTRIES:
+            receive_entries(data, generation);
+            break;
+        case PROFILE_COMMIT:
+            receive_commit(data, generation);
+            break;
+        default:
+            break; // acks are the mk22's; keycode requests are for the mk22
+    }
+}
+
+// slave, on the serial thread mid-transaction: only copies; app_profile_task takes it
+static void app_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+    if (in_len == sizeof(incoming)) {
+        memcpy(&incoming, in_data, sizeof(incoming));
+        incoming_ready = true;
+    }
+}
+
+// master: sends the view on a change, and again every APP_PROFILE_SYNC_MS in case the slave missed it or restarted
+static void sync_task(void) {
+    static uint16_t sent_generation;
+    static bool     sent, failed;
+    static uint8_t  passes;
+    static uint32_t last_try;
+
+    if (++passes % SYNC_CHECK_PASSES) {
+        return;
+    }
+    const bool     changed = !sent || live.view.generation != sent_generation;
+    const uint32_t wait    = failed ? APP_PROFILE_SYNC_RETRY_MS : changed ? 0 : APP_PROFILE_SYNC_MS;
+    if (wait && timer_elapsed32(last_try) < wait) {
+        return;
+    }
+    last_try = timer_read32();
+    failed   = !transaction_rpc_send(RPC_ID_USER_APP_SYNC, sizeof(live.view), &live.view);
+    if (!failed) {
+        sent_generation = live.view.generation;
+        sent            = true;
+    }
+}
+
+void app_profile_post_init(void) {
+    clear_profile(&live);
+    transaction_register_rpc(RPC_ID_USER_APP_SYNC, app_sync_handler);
+}
+
+void app_profile_task(void) {
+    if (is_keyboard_master()) {
+        try_apply();
+        sync_task();
+    } else if (incoming_ready) {
+        incoming_ready = false;
+        memcpy(&live.view, &incoming, sizeof(live.view));
+    }
+}
+
+bool app_profile_colour(uint8_t *h, uint8_t *s) {
+    if (!live.view.active || (live.view.colour[0] == NO_COLOUR && live.view.colour[1] == NO_COLOUR)) {
+        return false;
+    }
+    *h = live.view.colour[0];
+    *s = live.view.colour[1];
+    return true;
+}
+
+bool app_profile_key_colour(uint8_t led, uint8_t *h, uint8_t *s) {
+    uint8_t slot;
+    if (led < MATRIX_COLS) {
+        slot = led;
+    } else if (led >= RIGHT_KEY_LED_FIRST && led < RIGHT_KEY_LED_FIRST + MATRIX_COLS) {
+        slot = MATRIX_COLS + led - RIGHT_KEY_LED_FIRST;
+    } else {
+        return false;
+    }
+    if (!live.view.active) {
+        return false;
+    }
+    *h = live.view.keys[slot][0];
+    *s = live.view.keys[slot][1];
+    return !(*h == NO_COLOUR && *s == NO_COLOUR);
+}
+
+// _APP's keycodes come from the live profile; every other layer is looked up as qmk core does (keymap_common.c)
+uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
+    if (key.row >= MATRIX_ROWS || key.col >= MATRIX_COLS) {
+        return KC_NO; // the pedals have no encoders or dip switches
+    }
+    if (layer == _APP) {
+        return live.keys[key.row * MATRIX_COLS + key.col];
+    }
+    return keycode_at_keymap_location(layer, key.row, key.col);
+}

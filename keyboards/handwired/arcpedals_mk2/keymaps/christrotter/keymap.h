@@ -22,43 +22,19 @@
     #define ___n___ {0, 0, 0}
     #define LAYER_SCROLL SPRING
     #define LAYER_MOUSE PINK
-    #define LAYER_FUSION ORANGE
     #define LAYER_MGMT RED
+    // the trackball ring's colour on each layer, as HSV_* triples
+    #define RING_SCROLL HSV_SPRINGGREEN
+    #define RING_MOUSE HSV_PINK
+    #define RING_MGMT HSV_RED
+    #define RING_APP HSV_MOONLANDER // _APP when the profile has no colour of its own
 #endif
 
-#if defined(RAW_ENABLE)
-    // Raw-HID packet format shared with the mk3 peripherals.
-    typedef struct PACKED {
-        uint16_t source_id;
-        uint8_t type;
-        uint8_t type_id;
-        uint8_t payload[16];
-    } hid_msg_t;
+// the layers the ball pedals (KC_CYCLE_LAYERS) and the mk22's KC_PD_LAYER step through, in order. _APP isn't one:
+// the host turns it on and off, and switching layers leaves it as it is
+#define PEDAL_CYCLE_LAYERS {_SCROLL, _MOUSE, _MGMT}
 
-    typedef enum {
-        _APPSENSE   = 0x01,
-        _LAYER      = 0x02,
-        _ONESHOT    = 0x03,
-        _DRAGSCROLL = 0x04,
-        _WLED       = 0x05,
-    } hid_types;
-
-    typedef enum {
-        _ONESHOT_SHIFT = 0x01,
-        _ONESHOT_LGUI  = 0x02,
-        _ONESHOT_LCTRL = 0x03,
-        _ONESHOT_LALT  = 0x04,
-    } hid_oneshot_ids;
-
-    typedef enum {
-        _APP_OTHER  = 0x00,
-        _APP_VSCODE = 0x01,
-        _APP_CHROME = 0x02,
-        _APP_FUSION = 0x03,
-        _APP_KICAD  = 0x04,
-    } hid_appsense_apps;
-
-    typedef enum {
-        _TOGGLE_KB_RECT = 0xDF,
-    } hid_layers;
-#endif // RAW_ENABLE
+// moves to one of the cycle's layers, keeping _APP as the host left it (keymap.c)
+void pedal_layer_move(uint8_t layer);
+// the next layer of PEDAL_CYCLE_LAYERS, wrapping round (keymap.c)
+void pedal_layer_cycle(void);

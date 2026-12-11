@@ -6,7 +6,6 @@
     "diode_direction": "COL2ROW",
     "features": {
         "bootmagic": true,
-        "command": false,
         "console": true,
         "extrakey": true,
         "mousekey": true,
@@ -15,12 +14,9 @@
         "quantum_painter": false,
         "rgb_matrix": true
     },
-    "bootmagic": {
-        "matrix": [0, 0]
-    },
     "split": {
         "bootmagic": {
-            "matrix": [0, 0]
+            "matrix": [1, 0]
         },
         "enabled": true,
         "transport": {
@@ -89,7 +85,7 @@
         "driver": "vendor"
     },
     "processor": "RP2040",
-    "url": "",
+    "url": "https://github.com/christrotter/qmk_firmware/tree/arcboard-series/keyboards/handwired/arcpedals_mk2",
     "usb": {
         "device_version": "1.0.0",
         "pid": "0xF001",

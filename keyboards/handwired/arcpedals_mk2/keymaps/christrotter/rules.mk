@@ -3,3 +3,22 @@ ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	SRC += keymaps/christrotter/rgb_ledmaps.c
 	OPT_DEFS += -DRGB_MATRIX_LEDMAPS_ENABLED
 endif
+
+ifeq ($(strip $(RAW_ENABLE)), yes)
+	SRC += keymaps/christrotter/hid_functionality.c
+	# app profiles: the _APP layer, filled by qmk-hid-host (app_profile.c); needs raw hid for the pushes and the split
+	# rpc for the slave's leds
+	APP_PROFILE_ENABLE ?= yes
+	ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
+		SRC += keymaps/christrotter/app_profile.c
+		OPT_DEFS += -DAPP_PROFILE_ENABLE
+	endif
+endif
+
+# which half a build is for: ./build.sh builds both. EE_HANDS keeps the half in eeprom, which EE_CLR erases, so each
+# half's firmware writes it back at boot (quantum/split_common/split_util.c)
+ifeq ($(strip $(PEDAL_HAND)), left)
+	OPT_DEFS += -DINIT_EE_HANDS_LEFT
+else ifeq ($(strip $(PEDAL_HAND)), right)
+	OPT_DEFS += -DINIT_EE_HANDS_RIGHT
+endif
