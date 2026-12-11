@@ -12,6 +12,8 @@ Two keys, one for mute and one for the camera, that work the same in Zoom, Micro
 | green | mic live | camera on |
 | dim white (`MEETING_IDLE_*`) | no meeting, or the host isn't answering | same |
 
+The WLED strip around the monitor shows the same: the bezel's left side for the mic, its right side for the camera, in the same three colours (see "WLED" below).
+
 The keys are `MTG_MIC` and `MTG_CAM`, on `_QWERTY`'s right top row, next to `KC_MACSHOT`. The LEDs follow the keycodes, not the positions, so moving the keys in the keymap moves their LEDs too.
 
 Webex and other platforms are out of scope. Zoom and Teams are desktop apps (Teams only on the user's other Mac; Zoom on both); Slack is the desktop app; Meet runs in Chrome.
@@ -22,11 +24,32 @@ Webex and other platforms are out of scope. Zoom and Teams are desktop apps (Tea
 key press ──_MEETING 0x01/0x02──▶ qmk-hid-host ──"mic"/"cam"──▶ qmk-meeting (Swift helper)
                                                                      │ finds the live meeting, presses its button
 LED ◀── ui sync (slave) ◀── firmware ◀──_MEETING 0x00 state── host ◀─┘ reads mic/camera state, every second
+                                                                 │
+                                         WLED bezel sides ◀─HTTP─┘ same moment, its own thread
 ```
 
 - **Firmware** (`meeting.c`): sends a toggle packet when a key is pressed (on the master, the only half that sees key presses), keeps the host's last reported state, and colours the keys' LEDs. The state goes to the slave in the ui sync, because either half can be the master and the keys are on the right half. With no state packet for `MEETING_STATE_TIMEOUT_MS`, the state is forgotten, so a dead host doesn't leave a stale green.
 - **qmk-hid-host** (`src/providers/meeting.rs`): starts the helper, sends it the keyboard's toggles, and passes the helper's state on to the keyboard, on a change and again every `RESEND_MS`.
 - **qmk-meeting** (`macos/meeting/`): a small Swift program the menu-bar app's bundle ships beside the tray app. It does the Accessibility and Apple Events work, which is much easier in Swift, and because the tray app launches the host, which launches the helper, macOS counts the tray app as responsible: the helper gets the Accessibility and Chrome Automation permissions the tray app already holds.
+
+## WLED
+
+The host posts the state to WLED itself, from `providers/meeting.rs`, the moment the helper reports it: the strip doesn't wait for the keyboard, and the call doesn't queue behind the keyboard's own WLED calls (layer, mouse, drag-scroll), which go through a separate thread. Since the helper reports a toggle's expected state on the press, the strip changes on the press too, as the leds do. Lag is the one HTTP post to WLED over Wi-Fi (estimated tens of ms, not measured), with `"tt": 0` so WLED doesn't fade.
+
+A meeting starting or ending is the exception, as it's not something you're waiting on: on the start the sides fade from the idle white into the meeting's colours with white sparkles (WLED's Solid Glitter), hold the twinkle about a second, then settle to solid; on the end they twinkle in the meeting's colours, then fade out to the idle white. About 2-3 s each, timed by `MEETING_*_MS` in `providers/meeting.rs`. A toggle during either drops the rest of it and shows at once.
+
+Each side lights only its middle 90% (`MEETING_FILL` in wled-pipeline), so a dark gap separates it from the top and bottom.
+
+| Segment | Shows | Colour |
+|---|---|---|
+| bezel-left (4) | mic | red muted, green live, dim white no meeting |
+| bezel-right (0) | camera | red off, green on, dim white no meeting |
+
+- Colours and brightness are constants in the host's `keyboard.rs` (`WLED_MEETING_*`), matching the firmware's `MEETING_*_COLOUR`; idle is a quarter of red and green's brightness, as on the keys. Changing a firmware colour means changing the host's too.
+- Only the latest state is posted: a burst of changes costs one call.
+- The keyboard's sleep sparkle covers these segments too, as it covers the keys' leds. A change while asleep is held and posted after the wake.
+- The host posts idle when its providers start and again when they stop (keyboard unplugged), so a stale colour doesn't stay up. With the host gone, the strip keeps its last colour (the keys go to idle after `MEETING_STATE_TIMEOUT_MS`).
+- wled-pipeline's presets leave these segments' `on`, `bri`, `col` and `fx` alone, and its boot preset starts them idle. A WLED reboot mid-call shows idle until the state next changes (host #26).
 
 ## Per app
 
@@ -71,6 +94,7 @@ Lines over the helper's stdin and stdout:
 1. **Firmware** (5.4.0, both halves): keycodes, the packets, state timeout, LEDs, slave sync. Testable alone with a fake state packet (`claude-tools/` has none yet; the host's phase 2 is the real test).
 2. **Host:** the provider, the helper with all four apps, install. Meet and Slack can be checked on this Mac; Zoom and Teams only on the other.
 3. **Tune on real calls:** run qmk-hid-host's `./meeting-doctor.sh zoom|teams|slack|meet` in each app's call (it runs the helper's dump with the app's permissions, which a dump from Terminal doesn't have), fix the matchers, then check each app's toggle and LEDs, unfocused. Meet and Zoom done.
+4. **WLED** (2026-12-11, qmk-hid-host and wled-pipeline): the bezel sides mirror the keys. Not yet checked on the strip.
 
 ## Open questions
 
