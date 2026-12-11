@@ -15,6 +15,8 @@ hsv_t ui_sparkle_colour(void);
 hsv_t ui_palette_step(uint8_t step, uint8_t steps);
 // true for the rainbow palette, which has no colour list (ui_palette_step goes round the wheel for it)
 bool ui_palette_rainbow(void);
+// the sparkle panel's current palette, one of ui.c's UI_SPARKLE_* (0 is rainbow)
+uint8_t ui_palette(void);
 // true once QK_BOOT has been pressed on the master (the slave learns it from the ui sync)
 bool ui_bootloader(void);
 // while this half's startup screen is up: how far through its UI_STARTUP_SCREEN_MS hold it is (0-1000, staying at 1000

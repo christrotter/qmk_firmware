@@ -25,6 +25,7 @@
         _FILES      = 0x0C, // host files on the spi flash, both ways: type_id is the request; storage_files.h, keyboard-files.md
         _WLED_DRAGSCROLL = 0x0D, // type_id 1: drag-scroll on, wled pulses the dragscroll segment; 0: off
         _MEETING    = 0x0E, // meeting mute and camera, both ways: type_id 1/2 toggle mic/camera, 0 the host's state; meeting.c, meeting-controls.md
+        _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
     } hid_types;
     
     typedef enum {
@@ -50,6 +51,7 @@ void wled_mouse_task(void);
 void wled_dragscroll_task(void);
 void send_host_screensaver(void);
 void wled_sleep_task(bool asleep);
+void palette_host_task(void);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;

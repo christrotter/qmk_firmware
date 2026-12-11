@@ -23,6 +23,9 @@
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
+#if defined(RAW_ENABLE) && defined(QUANTUM_PAINTER_ENABLE)
+static uint8_t palette_heartbeats; // heartbeats since palette_host_task last sent the palette
+#endif
 
 
 #if defined(RAW_ENABLE)
@@ -87,9 +90,24 @@ uint32_t heartbeat_timer = 0; // add this line
     // wled segments hold three colours, and the host's sleep sparkle twinkles in those
     #    define WLED_SLEEP_COLOURS 3
 
+    #    if defined(QUANTUM_PAINTER_ENABLE)
+    // the sparkle palette into a packet, for _WLED_SLEEP and _PALETTE: data[4] 1 for rainbow (which wled has its own
+    // palette for), data[5..13] ui_palette_step's gradient (the boot fins' colours) at full brightness, as rgb
+    static void put_palette(uint8_t *data) {
+        data[4] = ui_palette_rainbow();
+        for (uint8_t i = 0; i < WLED_SLEEP_COLOURS; i++) {
+            hsv_t hsv = ui_palette_step(i, WLED_SLEEP_COLOURS);
+            hsv.v     = 255;
+            const rgb_t rgb = hsv_to_rgb(hsv);
+            data[5 + 3 * i] = rgb.r;
+            data[6 + 3 * i] = rgb.g;
+            data[7 + 3 * i] = rgb.b;
+        }
+    }
+    #    endif
+
     // master only, from wled_sleep_task. asleep: the host saves wled's state and sparkles the
-    // whole strip in the sparkle palette, sent as ui_palette_step's gradient (the boot fins' colours) at full
-    // brightness, or flagged as rainbow, which wled has its own palette for. awake: the host puts the saved state back.
+    // whole strip in the sparkle palette (put_palette). awake: the host puts the saved state back.
     // it ignores layer and mouse packets while asleep, so waking resends both, after the wake so they land on top
     static void send_wled_sleep(bool asleep) {
         uint8_t data[32];
@@ -100,15 +118,7 @@ uint32_t heartbeat_timer = 0; // add this line
         data[3] = asleep;
     #    if defined(QUANTUM_PAINTER_ENABLE)
         if (asleep) {
-            data[4] = ui_palette_rainbow();
-            for (uint8_t i = 0; i < WLED_SLEEP_COLOURS; i++) {
-                hsv_t hsv = ui_palette_step(i, WLED_SLEEP_COLOURS);
-                hsv.v     = 255;
-                const rgb_t rgb = hsv_to_rgb(hsv);
-                data[5 + 3 * i] = rgb.r;
-                data[6 + 3 * i] = rgb.g;
-                data[7 + 3 * i] = rgb.b;
-            }
+            put_palette(data);
         }
     #    endif
         raw_hid_send(data, 32);
@@ -133,6 +143,41 @@ uint32_t heartbeat_timer = 0; // add this line
         }
         was_asleep = asleep;
         send_wled_sleep(asleep);
+    }
+
+    // the menu-bar app in qmk-hid-host can take its colours from the sparkle palette, so the master sends it on a
+    // change, when the host's heartbeat starts, and again every PALETTE_RESEND_HEARTBEATS heartbeats, so a host that
+    // restarts within UI_HEARTBEAT_TIMEOUT still gets it. heartbeats do the counting, so this reads no timer; call
+    // every loop
+    #    ifndef PALETTE_RESEND_HEARTBEATS
+    #        define PALETTE_RESEND_HEARTBEATS 10 // heartbeats (qmk-hid-host sends one a second) between resends of an unchanged palette
+    #    endif
+    void palette_host_task(void) {
+    #    if defined(QUANTUM_PAINTER_ENABLE)
+        static uint8_t sent = UINT8_MAX; // the palette last sent; none yet
+        static bool    host;             // the host's heartbeat was there last time
+
+        if (!heartbeat_state) {
+            host = false;
+            return;
+        }
+        const uint8_t palette = ui_palette();
+        if (host && palette == sent && palette_heartbeats < PALETTE_RESEND_HEARTBEATS) {
+            return;
+        }
+        host               = true;
+        sent               = palette;
+        palette_heartbeats = 0;
+
+        uint8_t data[32];
+        memset(data, 0, 32);
+        data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
+        data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
+        data[2] = _PALETTE;
+        data[3] = palette;
+        put_palette(data);
+        raw_hid_send(data, 32);
+    #    endif
     }
 
     // wled's mouse segment follows the mouse fin: solid while the automouse is active (pulsing while toggled), then a fade over the rest of the
@@ -251,6 +296,11 @@ uint32_t heartbeat_timer = 0; // add this line
                 // xprintf("Raw-hid: received heartbeat.\n");
                 heartbeat_state = true;
                 heartbeat_timer = timer_read32(); // reset timer on heartbeat
+#    if defined(QUANTUM_PAINTER_ENABLE)
+                if (palette_heartbeats < UINT8_MAX) {
+                    palette_heartbeats++;
+                }
+#    endif
                 break;
             case _LAYER:
                 switch (msg->type_id) {

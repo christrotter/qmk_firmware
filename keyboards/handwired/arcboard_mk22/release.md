@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.6.0 | 2026-12-11 | adds `_PALETTE` | minor | | yes | the master sends the sparkle palette to qmk-hid-host (`_PALETTE`, `0x0F`), so the menu-bar app can take its colours |
 | 5.5.0 | 2026-12-10 | meeting keys dim white | minor | | | with no meeting (or no host), the meeting keys show dim white instead of dark |
 | 5.4.1 | 2026-12-10 | meeting key leds | patch | | | the meeting keys' leds light: they were looked up through `g_led_config.matrix_co`, which is empty on this board, so they never showed the state |
 | 5.4.0 | 2026-12-10 | meeting keys | minor | yes | yes | `MTG_MIC` and `MTG_CAM` on the right top row (after `KC_MACSHOT`) mute and turn the camera on and off in the live Zoom, Teams, Slack or Meet call, through qmk-hid-host; their leds go red (muted, camera off) or green (live) while the host reports a meeting |
@@ -83,6 +84,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.6.0 (2026-12-11, the commit that adds `_PALETTE`)
+
+minor: a new HID packet, `_PALETTE` (`0x0F`, keyboard to host): `type_id` is the sparkle palette (`UI_SPARKLE_*`), and the payload is laid out as `_WLED_SLEEP`'s (`data[4]` 1 for rainbow, `data[5..13]` three colours as rgb, from the shared `put_palette`). `palette_host_task` (`hid_functionality.c`, called from `ui_task` on the master) sends it when the palette changes, when the host's heartbeat starts, and every `PALETTE_RESEND_HEARTBEATS` (10) heartbeats; heartbeats do the counting, so it reads no timer (~0 scans: a bool and two compares per pass). qmk-hid-host saves it for its menu-bar app's "keyboard palette" colours; an older host ignores it. Nothing saved changes, so no `EE_CLR`. Only the master sends it: flashing the usb half is enough to see it; flash the other to keep the halves on one version.
 
 ### 5.5.0 (2026-12-10, meeting keys dim white)
 

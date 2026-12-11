@@ -1231,6 +1231,10 @@ bool ui_palette_rainbow(void) {
     return !sparkle_palettes[ui_state.sparkle_palette].colours;
 }
 
+uint8_t ui_palette(void) {
+    return ui_state.sparkle_palette;
+}
+
 bool ui_bootloader(void) {
     return ui_state.bootloader;
 }
@@ -1693,6 +1697,7 @@ static void ui_task(void) {
 #endif
 #if defined(RAW_ENABLE)
         wled_sleep_task(!screen_on);
+        palette_host_task();
 #endif
     }
     user_config_save_task();
