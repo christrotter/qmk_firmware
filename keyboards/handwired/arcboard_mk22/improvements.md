@@ -225,6 +225,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | a key to cycle sleep patterns at runtime | `sleep-mode.md` | 2026-12-05 |
 | dither the sleep sparkle only above a level (~4), smooth fades without the flicker | `sleep-mode.md` | 2026-12-05 |
 | ring/encoder/panel colours by layer (`set_rgb_range` per layer) | `readme.md` TODO | (old) |
+| encoder leds that follow the turn: three colours per encoder (turning up, still, turning down), with the up or down colour on the top or bottom leds (the top encoders: 2 of 4, 50%; the ring: 4 of 16, 25%) for a moment after a step, the rest in the still colour. Which leds count as top and bottom depends on how each encoder's leds sit in the chain. App profiles could then set the turn colours per encoder direction (qmk-hid-host's editor had an LED colour per turn by mistake until 2026-12-11; that slot's `led` is ignored by the firmware today) | user | 2026-12-11 |
 | cache ledmap colours on layer change | `performance.md` 6 | 2026-11-29 |
 | `RGB_MATRIX_LED_FLUSH_LIMIT` 33 | `performance.md` 6 | 2026-11-29 |
 | flush only this half's 133 LEDs | `performance.md` 7 | 2026-11-29 |
