@@ -64,7 +64,7 @@ Packet layout as always: `[2-byte source id][type][type id][payload]`.
 Lines over the helper's stdin and stdout:
 
 - host → helper: `mic` or `cam`
-- helper → host: `state <app> <mic> <cam>` with the numbers above (e.g. `state 1 2 1`: Zoom, mic live, camera off), on a change and after each toggle; `log <text>` for the host's log
+- helper → host: `state <app> <mic> <cam>` with the numbers above (e.g. `state 1 2 1`: Zoom, mic live, camera off), on a change and after each toggle; `log <text>` for the host's log. On a toggle the helper sends the expected state at once and holds it until the app shows it too, for at most 2 s (`holdPredicted`), so the LED changes on the press although Zoom's menu and Slack's buttons can take over a second to update; if the app still shows the old state after that (the press didn't take), its own state wins
 
 ## Phases
 
