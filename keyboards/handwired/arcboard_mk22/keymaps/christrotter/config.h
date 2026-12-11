@@ -25,7 +25,7 @@
 
 // split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, app_profile.c's label, colour and dpad leds,
 // and haptics.c's buzz on the slave's motor
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC, RPC_ID_USER_HAPTIC_PLAY
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC, RPC_ID_USER_HAPTIC_PLAY, RPC_ID_USER_APP_ENC_SYNC
 
 // the keymap's eeprom: qmk's user datablock, laid out by user_eeprom_t in keymap.h
 #define EECONFIG_USER_DATA_SIZE 16 // bytes; room to grow, since a field added on the end reads as 0 (its default) until set

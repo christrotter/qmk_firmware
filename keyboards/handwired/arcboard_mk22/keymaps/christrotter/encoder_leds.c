@@ -4,6 +4,9 @@
 #include "encoder_leds.h"
 #include "arcboard_mk22.h"
 #include "keymap.h"
+#if defined(APP_PROFILE_ENABLE)
+#    include "app_profile.h"
+#endif
 
 #define ENC_LED_ENCODERS 3 // per half: the ring and the two top encoders, by ENCODER_INDEX_*
 
@@ -79,6 +82,19 @@ static void enc_leds_read_turns(uint32_t now) {
 }
 #endif
 
+// an encoder's colour for a turn state: the app profile's while it sets one, else config.h's. a profile names its turn
+// colours by direction (ccw, cw), so up is whichever direction is this encoder's turn up
+static hsv_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw) {
+#if defined(APP_PROFILE_ENABLE) && defined(ENCODER_ENABLE)
+    const uint8_t which = turn == TURN_STILL ? APP_ENC_LED_STILL : ((turn == TURN_UP) == up_is_cw ? APP_ENC_LED_CW : APP_ENC_LED_CCW);
+    hsv_t         hsv;
+    if (app_profile_encoder_colour((half ? NUM_ENCODERS_LEFT : 0) + enc, which, &hsv)) {
+        return hsv;
+    }
+#endif
+    return enc_colours[half][enc][turn];
+}
+
 static rgb_t enc_leds_rgb(hsv_t hsv, uint8_t brightness) {
     hsv.v = brightness;
     return hsv_to_rgb(hsv);
@@ -109,6 +125,7 @@ void encoder_leds_draw(uint16_t base) {
     const uint32_t  dt    = MIN(now - last_frame, UINT16_MAX);
     const uint8_t   half  = is_keyboard_left() ? 0 : 1;
     const uint8_t   top_a = is_keyboard_left() ? LEFT_ENCODER_TOP_A : RIGHT_ENCODER_TOP_A;
+    const uint8_t   up_cw = is_keyboard_left() ? LEFT_ENCODER_UP_CW : RIGHT_ENCODER_UP_CW;
     last_frame            = now;
 #if defined(ENCODER_ENABLE)
     enc_leds_read_turns(now);
@@ -121,14 +138,15 @@ void encoder_leds_draw(uint16_t base) {
         }
         const bool     top_is_a = top_a & (1 << enc);
         const uint16_t sides[2] = {top_is_a ? leds->side_a : leds->side_b, top_is_a ? leds->side_b : leds->side_a}; // up, down
-        const rgb_t    still    = enc_leds_rgb(enc_colours[half][enc][TURN_STILL], leds->brightness);
+        const bool     up_is_cw = up_cw & (1 << enc);
+        const rgb_t    still    = enc_leds_rgb(enc_leds_colour(half, enc, TURN_STILL, up_is_cw), leds->brightness);
         rgb_t          side_rgb[2];
         for (uint8_t side = 0; side < 2; side++) {
             const uint8_t turn     = side ? TURN_DOWN : TURN_UP;
             enc_level[enc][side]   = enc_leds_fade(enc_level[enc][side], enc_turn[enc] == turn, dt);
             side_rgb[side]         = still;
             if (enc_level[enc][side]) {
-                side_rgb[side] = enc_leds_blend(still, enc_leds_rgb(enc_colours[half][enc][turn], leds->brightness), enc_level[enc][side]);
+                side_rgb[side] = enc_leds_blend(still, enc_leds_rgb(enc_leds_colour(half, enc, turn, up_is_cw), leds->brightness), enc_level[enc][side]);
             }
         }
         for (uint8_t i = 0; i < leds->count; i++) {

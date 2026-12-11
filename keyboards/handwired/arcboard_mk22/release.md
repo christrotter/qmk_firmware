@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.9.0 | 2026-12-11 | encoder colours from app profiles | minor | yes | yes | an app profile can set each encoder's own colour and its colour for each turn, from the board view's encoder popover in the menu-bar app |
 | 5.8.0 | 2026-12-11 | encoder leds follow the turn | minor | | | after a step, the ring's top or bottom quarter and a top encoder's top or bottom half fade in to white (up) or red (down), hold 300 ms from the last step and fade back |
 | 5.7.1 | 2026-12-11 | issue 35, chip selects at boot | patch | | | the trackball's and display's chip selects are driven high before the boot read of the settings, so neither can answer over it |
 | 5.7.0 | 2026-12-11 | meeting keys breathe | minor | | | in a meeting, the meeting keys' red and green breathe, dipping 30% and back every 2 s; idle white stays steady |
@@ -87,6 +88,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.9.0 (2026-12-11, encoder colours from app profiles)
+
+minor: an app profile can set an encoder's own colour (new slots `0xF0`–`0xF5`, from the reserved range) and its colour for each turn direction (the encoder direction slots' led bytes, which were ignored), while the profile is on; unset ones keep `config.h`'s. `encoder_leds.c` maps a direction to the top or bottom leds with `*_ENCODER_UP_CW`. The wire format is unchanged apart from the new slots, so the old host still works (no colours) and older firmware ignores the new entries. Both halves: a new rpc, `RPC_ID_USER_APP_ENC_SYNC`, carries the slave half's 18 bytes of encoder colours with the view sync (the view is 29 of the rpc's 32 bytes), so flash both. Host: qmk-hid-host with `ccwLed`, `cwLed` and an encoder's `led` in `profiles.json`, set from the board view's encoder popover. Nothing saved changes, so no `EE_CLR`. Cost: up to three more lookups per encoder per rgb frame, and one more rpc per profile sync (on a change and every 1 s), ~0 scans (estimated).
 
 ### 5.8.0 (2026-12-11, encoder leds follow the turn)
 

@@ -624,7 +624,8 @@ A slot ID is one byte, worked out from the matrix so the firmware can index its 
 | `0x90`–`0x9B` | encoder directions | `0x90 + encoder × 2 + direction`, direction 0 = counter-clockwise, 1 = clockwise, the same order as `ENCODER_CCW_CW` |
 | `0xA0`–`0xDF` | reserved | foundation slots (zoom, pan, back, …), later |
 | `0xE0`–`0xEF` | foot pedals | `0xE0 + row × 4 + col` on the pedals (`arcpedals_mk2`); this firmware ignores them (2026-12-11) |
-| `0xF0`–`0xFE` | reserved | |
+| `0xF0`–`0xF5` | encoder leds | `0xF0 + encoder`: the encoder's own colour, its leds while it isn't turning (firmware 5.9.0). The keycode means nothing; the host sends `KC_TRNS`. The turn colours ride on the direction slots' leds |
+| `0xF6`–`0xFE` | reserved | |
 | `0xFF` | none | padding |
 
 The firmware takes any key position, so later phases can widen what the editor offers without a flash. The first iteration's editor offers only the left dpad and the encoders.
@@ -687,7 +688,8 @@ The keymap's custom keycodes (`ALT_TAB`, `KC_FINDER`, …) are numbered from `SA
     "Some app": {
       "match":  [{ "bundleId": "…" }],
       "slots": {
-        "R_TOP_UPPER": { "ccw": "LGUI(KC_LBRC)", "cw": "LGUI(KC_RBRC)" }  // encoders take ccw and/or cw
+        "R_TOP_UPPER": { "ccw": "LGUI(KC_LBRC)", "cw": "LGUI(KC_RBRC)" },  // encoders take ccw and/or cw
+        "L_RING": { "led": "GREEN", "ccwLed": "WHITE", "cwLed": "RED" }     // and colours: its own, and one per turn
       }
     }
   }
@@ -698,6 +700,7 @@ The keymap's custom keycodes (`ALT_TAB`, `KC_FINDER`, …) are numbered from `SA
 - **`match`:** a list. Each item is one of `bundleId`, `name` (the app's display name, for apps without a stable bundle ID) or `domain` (the active Chrome tab's host, exact match). A `domain` match beats an app match, so Onshape gets Fusion's profile inside Chrome.
 - **`label`** and **`colour`** are optional. Without a label, the layer cell shows the profile's name, cut to fit.
 - **`slots`:** a missing `keycode` means "keep the base function", which is how an LED-only override (Fusion today) is written. A missing `led` means no LED change.
+- **Encoder colours** (firmware 5.9.0): an encoder's `led` is its own colour, which its leds show while it isn't turning (slot `0xF0 + encoder`). `ccwLed` and `cwLed` are the colours of its top or bottom leds for a moment after a step that way (`encoder_leds.c`; readme "RGB"), sent as the direction slot's led, with `KC_TRNS` when that direction has no keycode. They're named by direction, like the keycodes, since which way is up depends on how each half's encoder is mounted (the keyboard's `config.h`); the firmware lights the side the turn heads towards. Unset ones keep the keymap `config.h`'s colours. Like the dpad's, they apply while the profile is on. The editor sets them in an encoder's popover on the board view, or its rows in the list. Older firmware ignores them (the encoder led slots count as ignored in the ack).
 - Bundle IDs checked on this Mac 2026-12-08: VS Code `com.microsoft.VSCode`, Chrome `com.google.Chrome`, KiCad `org.kicad.kicad`, Fusion `com.autodesk.fusion360`.
 - An unknown name, keycode or colour skips that slot with a warning in the host log. The rest of the profile still loads.
 
@@ -734,7 +737,7 @@ Every packet keeps the existing 32-byte framing: `[0..1]` source ID (big-endian;
 | 1 | type: `1` = keycode (the only one in the first iteration); other values are reserved for scroll, drag and host action |
 | 2–3 | keycode (`KC_TRNS` for LED only) |
 | 4–5 | reserved for other types, 0 |
-| 6–7 | LED h, s (`255, 255` = none) |
+| 6–7 | LED h, s (`255, 255` = none); on an encoder direction, that turn's colour (firmware 5.9.0) |
 
 **`COMMIT`** (host → keyboard, subtype `0x03`): `[4..5]` generation, `[6]` entry count again. If every entry from 0 to count − 1 has arrived for this generation, the keyboard stages the profile and swaps it in **once every key is up**.
 

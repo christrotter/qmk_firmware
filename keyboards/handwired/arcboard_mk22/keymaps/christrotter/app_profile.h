@@ -12,6 +12,9 @@
 
 #define APP_PROFILE_LABEL_LEN 8 // label bytes on the wire and in the sync; not NUL-terminated when full
 
+// an encoder's colours a profile can set: its own (still) and one per turn, in the encoder map's direction terms
+enum { APP_ENC_LED_STILL, APP_ENC_LED_CCW, APP_ENC_LED_CW, APP_ENC_LEDS };
+
 // both halves: registers the slave sync rpc
 void app_profile_post_init(void);
 // both halves, every housekeeping pass: the master swaps a staged profile in once every key is up and keeps the slave
@@ -29,3 +32,6 @@ const char *app_profile_label(void);
 bool app_profile_colour(hsv_t *hsv);
 // a dpad led's override (index as in DPADMAP: left half's four, then the right's); false when it has none
 bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s);
+// both halves, for this half's encoders: the live profile's colour for an encoder (global index, left half's first)
+// and APP_ENC_LED_*; false when it sets none. the slave has only its own half's
+bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv);

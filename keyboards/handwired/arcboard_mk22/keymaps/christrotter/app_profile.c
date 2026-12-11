@@ -61,6 +61,12 @@ static const board_keycode_t board_keycodes[] = {
 #define SLOT_ENCODER_END (SLOT_ENCODER_FIRST + NUM_ENCODERS * NUM_DIRECTIONS)
 _Static_assert(SLOT_KEYS_END <= SLOT_ENCODER_FIRST, "key slots overlap the encoder slots");
 _Static_assert(SLOT_ENCODER_END <= 0xA0, "encoder slots overlap the reserved slots");
+// an encoder's own leds (its still colour), 0xf0 + encoder; the turn colours ride on the direction slots' leds
+#define SLOT_ENCODER_LED_FIRST 0xF0
+#define SLOT_ENCODER_LED_END (SLOT_ENCODER_LED_FIRST + NUM_ENCODERS)
+_Static_assert(SLOT_ENCODER_LED_END <= 0xFF, "encoder led slots overlap the padding slot");
+#define ENCODERS_PER_HALF NUM_ENCODERS_LEFT
+_Static_assert(NUM_ENCODERS_LEFT == NUM_ENCODERS_RIGHT, "the encoder led sync expects the same encoders on both halves");
 
 // the dpads' matrix rows (keyboard.json), and each column's led in DPADMAP order, which runs counter-clockwise from
 // 12 o'clock: up, left, down, right. the press (column 4) has no led
@@ -79,9 +85,17 @@ typedef struct PACKED {
 } app_view_t;
 _Static_assert(sizeof(app_view_t) <= RPC_M2S_BUFFER_SIZE, "app_view_t doesn't fit the split rpc buffer");
 
+// the slave half's encoder colours, synced alongside the view (both don't fit one rpc)
+typedef struct PACKED {
+    uint16_t generation; // the view's, so the slave can tell which profile these belong to
+    uint8_t  leds[ENCODERS_PER_HALF][APP_ENC_LEDS][2]; // h, s
+} app_enc_sync_t;
+_Static_assert(sizeof(app_enc_sync_t) <= RPC_M2S_BUFFER_SIZE, "app_enc_sync_t doesn't fit the split rpc buffer");
+
 typedef struct {
     uint16_t   keys[SLOT_KEYS_END];
     uint16_t   encoders[NUM_ENCODERS * NUM_DIRECTIONS];
+    uint8_t    encoder_leds[NUM_ENCODERS][APP_ENC_LEDS][2]; // h, s: still, ccw, cw; the slave fills in only its half's
     app_view_t view;
 } app_profile_t;
 
@@ -99,6 +113,8 @@ static struct {
 
 static app_view_t    incoming; // slave: the master's latest, copied in on the serial thread
 static volatile bool incoming_ready;
+static app_enc_sync_t incoming_enc;
+static volatile bool  incoming_enc_ready;
 
 static void clear_profile(app_profile_t *p) {
     for (uint16_t i = 0; i < SLOT_KEYS_END; i++) {
@@ -110,6 +126,7 @@ static void clear_profile(app_profile_t *p) {
     memset(&p->view, 0, sizeof(p->view));
     memset(p->view.colour, NO_COLOUR, sizeof(p->view.colour));
     memset(p->view.dpad, NO_COLOUR, sizeof(p->view.dpad));
+    memset(p->encoder_leds, NO_COLOUR, sizeof(p->encoder_leds));
 }
 
 static void send_ack(uint16_t generation, uint8_t status, uint8_t ignored) {
@@ -156,8 +173,19 @@ static bool stage_entry(const uint8_t *e) {
         return true;
     }
     if (slot >= SLOT_ENCODER_FIRST && slot < SLOT_ENCODER_END) {
-        // encoder leds and their turn colours come from config.h (encoder_leds.c), so an entry's led is ignored here
-        staged.encoders[slot - SLOT_ENCODER_FIRST] = keycode;
+        // a direction's led is that turn's colour (encoder_leds.c), ccw then cw as in the slot order
+        const uint8_t index = slot - SLOT_ENCODER_FIRST;
+        staged.encoders[index] = keycode;
+        uint8_t *led = staged.encoder_leds[index / NUM_DIRECTIONS][index % NUM_DIRECTIONS ? APP_ENC_LED_CW : APP_ENC_LED_CCW];
+        led[0]       = e[6];
+        led[1]       = e[7];
+        return true;
+    }
+    if (slot >= SLOT_ENCODER_LED_FIRST && slot < SLOT_ENCODER_LED_END) {
+        // the encoder's still colour; its keycode means nothing
+        uint8_t *led = staged.encoder_leds[slot - SLOT_ENCODER_LED_FIRST][APP_ENC_LED_STILL];
+        led[0]       = e[6];
+        led[1]       = e[7];
         return true;
     }
     return false;
@@ -294,6 +322,29 @@ static void app_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_le
     }
 }
 
+// slave, on the serial thread mid-transaction: only copies; app_profile_task takes it
+static void app_enc_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+    if (in_len == sizeof(incoming_enc)) {
+        memcpy(&incoming_enc, in_data, sizeof(incoming_enc));
+        incoming_enc_ready = true;
+    }
+}
+
+// the first encoder index on the half that isn't this one
+static uint8_t other_half_first_encoder(void) {
+    return is_keyboard_left() ? NUM_ENCODERS_LEFT : 0;
+}
+
+// master: the view, then the slave half's encoder colours; false if either didn't go
+static bool send_sync(void) {
+    if (!transaction_rpc_send(RPC_ID_USER_APP_SYNC, sizeof(live.view), &live.view)) {
+        return false;
+    }
+    app_enc_sync_t enc = {.generation = live.view.generation};
+    memcpy(enc.leds, live.encoder_leds[other_half_first_encoder()], sizeof(enc.leds));
+    return transaction_rpc_send(RPC_ID_USER_APP_ENC_SYNC, sizeof(enc), &enc);
+}
+
 // master: sends the view on a change, and again every APP_PROFILE_SYNC_MS in case the slave missed it or restarted
 static void sync_task(void) {
     static uint16_t sent_generation;
@@ -310,7 +361,7 @@ static void sync_task(void) {
         return;
     }
     last_try = timer_read32();
-    failed   = !transaction_rpc_send(RPC_ID_USER_APP_SYNC, sizeof(live.view), &live.view);
+    failed   = !send_sync();
     if (!failed) {
         sent_generation = live.view.generation;
         sent            = true;
@@ -320,15 +371,24 @@ static void sync_task(void) {
 void app_profile_post_init(void) {
     clear_profile(&live);
     transaction_register_rpc(RPC_ID_USER_APP_SYNC, app_sync_handler);
+    transaction_register_rpc(RPC_ID_USER_APP_ENC_SYNC, app_enc_sync_handler);
 }
 
 void app_profile_task(void) {
     if (is_keyboard_master()) {
         try_apply();
         sync_task();
-    } else if (incoming_ready) {
-        incoming_ready = false;
-        memcpy(&live.view, &incoming, sizeof(live.view));
+    } else {
+        if (incoming_ready) {
+            incoming_ready = false;
+            memcpy(&live.view, &incoming, sizeof(live.view));
+        }
+        if (incoming_enc_ready) {
+            incoming_enc_ready = false;
+            // this half's encoders: the master sent the half that isn't its own
+            const uint8_t first = is_keyboard_left() ? 0 : NUM_ENCODERS_LEFT;
+            memcpy(live.encoder_leds[first], incoming_enc.leds, sizeof(incoming_enc.leds));
+        }
     }
 }
 
@@ -358,6 +418,18 @@ bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s) {
     *h = live.view.dpad[index][0];
     *s = live.view.dpad[index][1];
     return !(*h == NO_COLOUR && *s == NO_COLOUR);
+}
+
+bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv) {
+    if (!live.view.active || encoder >= NUM_ENCODERS || which >= APP_ENC_LEDS) {
+        return false;
+    }
+    const uint8_t *led = live.encoder_leds[encoder][which];
+    if (led[0] == NO_COLOUR && led[1] == NO_COLOUR) {
+        return false;
+    }
+    *hsv = (hsv_t){led[0], led[1], 255};
+    return true;
 }
 
 // _APP's keycodes come from the live profile; every other layer is looked up as qmk core does (keymap_common.c)
