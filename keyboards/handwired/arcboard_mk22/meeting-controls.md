@@ -14,7 +14,7 @@ Two keys, one for mute and one for the camera, that work the same in Zoom, Micro
 
 The keys are `MTG_MIC` and `MTG_CAM`, on `_QWERTY`'s right top row, next to `KC_MACSHOT`. The LEDs follow the keycodes, not the positions, so moving the keys in the keymap moves their LEDs too.
 
-Webex and other platforms are out of scope. Zoom and Teams are desktop apps on the user's other Mac; Slack is the desktop app; Meet runs in Chrome.
+Webex and other platforms are out of scope. Zoom and Teams are desktop apps (Teams only on the user's other Mac; Zoom on both); Slack is the desktop app; Meet runs in Chrome.
 
 ## How it works
 
@@ -70,9 +70,9 @@ Lines over the helper's stdin and stdout:
 
 1. **Firmware** (5.4.0, both halves): keycodes, the packets, state timeout, LEDs, slave sync. Testable alone with a fake state packet (`claude-tools/` has none yet; the host's phase 2 is the real test).
 2. **Host:** the provider, the helper with all four apps, install. Meet and Slack can be checked on this Mac; Zoom and Teams only on the other.
-3. **Tune on real calls:** run `qmk-meeting dump zoom|teams|slack|meet` in each app's call, fix the matchers, then check each app's toggle and LEDs, unfocused.
+3. **Tune on real calls:** run qmk-hid-host's `./meeting-doctor.sh zoom|teams|slack|meet` in each app's call (it runs the helper's dump with the app's permissions, which a dump from Terminal doesn't have), fix the matchers, then check each app's toggle and LEDs, unfocused. Meet and Zoom done.
 
 ## Open questions
 
 - Whether `AXPress` on a background app's menu item (Zoom) and web button (Teams, Slack) works without bringing it forward. If not, the focus-switch fallback flashes the app for ~200 ms.
-- Ad-hoc signing changes the tray app's signature on every install, which may make macOS forget its Accessibility grant (the same is already true of the App Profiles window's menu reading). Re-granting after a deploy would be a nuisance; a stable self-signed certificate would fix both.
+- ~~Ad-hoc signing makes macOS forget the Accessibility grant on every install.~~ Confirmed (TCC checked the old build's cdhash, `-67050`, while Settings showed the switch on; switching it off and on didn't help, only removing the entry did). Fixed in qmk-hid-host 50df9b9: it signs with an Apple Development certificate (imported from a `.p12` on other Macs), and a build with a different cdhash kept the grant.
