@@ -156,7 +156,7 @@ static bool stage_entry(const uint8_t *e) {
         return true;
     }
     if (slot >= SLOT_ENCODER_FIRST && slot < SLOT_ENCODER_END) {
-        // encoder leds light the whole encoder, not a direction, so an entry's led is ignored here
+        // encoder leds and their turn colours come from config.h (encoder_leds.c), so an entry's led is ignored here
         staged.encoders[slot - SLOT_ENCODER_FIRST] = keycode;
         return true;
     }

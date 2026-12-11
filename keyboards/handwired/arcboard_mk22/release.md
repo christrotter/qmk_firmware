@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.8.0 | 2026-12-11 | encoder leds follow the turn | minor | | | after a step, the ring's top or bottom quarter and a top encoder's top or bottom half fade in to white (up) or red (down), hold 300 ms from the last step and fade back |
 | 5.7.1 | 2026-12-11 | issue 35, chip selects at boot | patch | | | the trackball's and display's chip selects are driven high before the boot read of the settings, so neither can answer over it |
 | 5.7.0 | 2026-12-11 | meeting keys breathe | minor | | | in a meeting, the meeting keys' red and green breathe, dipping 30% and back every 2 s; idle white stays steady |
 | 5.6.0 | 2026-12-11 | adds `_PALETTE` | minor | | yes | the master sends the sparkle palette to qmk-hid-host (`_PALETTE`, `0x0F`), so the menu-bar app can take its colours |
@@ -86,6 +87,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.8.0 (2026-12-11, encoder leds follow the turn)
+
+minor: new `encoder_leds.c` draws the ring and top encoder leds (was `set_rgb_range` in `rgb_matrix_indicators_user`). After a step, the encoder's top leds (turning up) or bottom leds (turning down) fade in to its up or down colour (`*_UP_COLOUR`, `*_DOWN_COLOUR`, white and red by default) over `ENCODER_TURN_FADE_IN_MS` (60 ms), hold until `ENCODER_TURN_LED_MS` (300 ms) after the last step, then fade back over `ENCODER_TURN_FADE_OUT_MS` (300 ms); the rest stay its usual colour. A quarter of the ring (4 of 16), half of a top encoder (2 of 4). The up and down sides fade separately, so turning the other way crossfades them. Which leds are the top and which direction is up are per half and per encoder in the keyboard `config.h` (`*_ENCODER_TOP_A`, `*_ENCODER_UP_CW`), from the pcbs and the keymap; confirmed on the board by the user (2026-12-11). Each half reads its own steps from qmk's encoder queue, so nothing new goes over serial. ENC1 is now documented as the top lower encoder and ENC2 the top upper (from the loom and mainboard netlists). The still colours draw as before; white now shows as white on these leds instead of the base effect, though none of the defaults are white. Cost: one 8-byte copy of the encoder queue, a few multiplies per lit side and the same 24 led writes per rgb frame, timed from `g_rgb_timer` (~0 scans, estimated). Nothing saved changes, so no `EE_CLR`. Each half draws its own encoder leds, so flash both to see it on both.
 
 ### 5.7.1 (2026-12-11, issue 35, chip selects at boot)
 

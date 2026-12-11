@@ -90,6 +90,7 @@ Detail in `readme.md`, rgb section.
 
 - per-layer ledmaps for keys/thumbs (`ledmaps[]`) and dpad (`dpadmaps[]`), with `___t___` fall-through (2026-11-25); `___o___` turns a led off, used for unmapped `_QWERTY` keys (2026-12-10, 5.3.0)
 - per-side ring and encoder colours (2026-11-27), per-segment brightness defines (2026-11-24/25)
+- encoder leds that follow the turn: after a step, the ring's top or bottom quarter and a top encoder's top or bottom half fade in to its up or down colour, hold 300 ms from the last step and fade back (fade in and out each configurable), the rest its usual colour; each half reads its own steps, nothing over serial (2026-12-11, 5.8.0, confirmed on the board). Details: `readme.md` (RGB)
 - four indicator fins: layer colour, shift, cmd, mouse. Oneshots fade out over `ONESHOT_TIMEOUT`; the mouse fin fades over the automouse timeout and is synced to the slave (2026-11-24 to 2026-11-28)
 - whole chain layout in `config.h` segment defines, with a build-time check against `keyboard.json`
 - startup and boot fin gradients from the current sparkle palette
@@ -225,7 +226,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | a key to cycle sleep patterns at runtime | `sleep-mode.md` | 2026-12-05 |
 | dither the sleep sparkle only above a level (~4), smooth fades without the flicker | `sleep-mode.md` | 2026-12-05 |
 | ring/encoder/panel colours by layer (`set_rgb_range` per layer) | `readme.md` TODO | (old) |
-| encoder leds that follow the turn: three colours per encoder (turning up, still, turning down), with the up or down colour on the top or bottom leds (the top encoders: 2 of 4, 50%; the ring: 4 of 16, 25%) for a moment after a step, the rest in the still colour. Which leds count as top and bottom depends on how each encoder's leds sit in the chain. App profiles could then set the turn colours per encoder direction (qmk-hid-host's editor had an LED colour per turn by mistake until 2026-12-11; that slot's `led` is ignored by the firmware today) | user | 2026-12-11 |
+| app profiles set the encoders' turn colours (`*_UP_COLOUR`/`*_DOWN_COLOUR`, 5.8.0) per encoder direction: the encoder slots' `led` is ignored by the firmware today (qmk-hid-host's editor had an LED colour per turn by mistake until 2026-12-11) | user | 2026-12-11 |
 | cache ledmap colours on layer change | `performance.md` 6 | 2026-11-29 |
 | `RGB_MATRIX_LED_FLUSH_LIMIT` 33 | `performance.md` 6 | 2026-11-29 |
 | flush only this half's 133 LEDs | `performance.md` 7 | 2026-11-29 |

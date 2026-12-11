@@ -172,13 +172,35 @@
     #define MEETING_IDLE_BRIGHTNESS (MEETING_BRIGHTNESS / 4)
     #define MEETING_PULSE_MS 2000          // in a meeting, red and green breathe: ms for one dip and back
     #define MEETING_PULSE_DEPTH 30         // percent of MEETING_BRIGHTNESS the breath dips by (0 = steady)
-    // ring and encoder led colours per half (hsv initialisers); encoders are in chain order (enc1 then enc2)
+    // ring and encoder led colours per half (hsv initialisers); enc1 is the top lower encoder, enc2 the top upper
     #define LEFT_RING_COLOUR HSV_GREEN
     #define RIGHT_RING_COLOUR HSV_ORANGE
     #define LEFT_ENC1_COLOUR HSV_ORANGE
     #define LEFT_ENC2_COLOUR HSV_PINK
     #define RIGHT_ENC1_COLOUR HSV_CYAN
     #define RIGHT_ENC2_COLOUR HSV_GREEN
+    // encoder leds that follow the turn (encoder_leds.c): after a step, the leds on the encoder's top (turning up) or
+    // bottom (turning down) fade in to its up or down colour, hold until ENCODER_TURN_LED_MS after the last step, then
+    // fade back to the colour above. the ring's top and bottom are a quarter each (4 of 16), a top encoder's a half
+    // (2 of 4). which leds and which direction are the keyboard config.h's *_ENCODER_UP_CW and *_ENCODER_TOP_A. white
+    // shows as white here
+    #define ENCODER_TURN_LED_MS 300            // ms from the last step until the fade out starts; the fade in runs within it
+    #define ENCODER_TURN_FADE_IN_MS 60         // ms to fade from the still colour to the turn colour; 0 = instant
+    #define ENCODER_TURN_FADE_OUT_MS 300       // ms to fade back; 0 = instant. turning the other way crossfades the two
+    #define ENCODER_UP_COLOUR HSV_WHITE        // the defaults for every encoder below
+    #define ENCODER_DOWN_COLOUR HSV_RED
+    #define LEFT_RING_UP_COLOUR ENCODER_UP_COLOUR
+    #define LEFT_RING_DOWN_COLOUR ENCODER_DOWN_COLOUR
+    #define RIGHT_RING_UP_COLOUR ENCODER_UP_COLOUR
+    #define RIGHT_RING_DOWN_COLOUR ENCODER_DOWN_COLOUR
+    #define LEFT_ENC1_UP_COLOUR ENCODER_UP_COLOUR
+    #define LEFT_ENC1_DOWN_COLOUR ENCODER_DOWN_COLOUR
+    #define LEFT_ENC2_UP_COLOUR ENCODER_UP_COLOUR
+    #define LEFT_ENC2_DOWN_COLOUR ENCODER_DOWN_COLOUR
+    #define RIGHT_ENC1_UP_COLOUR ENCODER_UP_COLOUR
+    #define RIGHT_ENC1_DOWN_COLOUR ENCODER_DOWN_COLOUR
+    #define RIGHT_ENC2_UP_COLOUR ENCODER_UP_COLOUR
+    #define RIGHT_ENC2_DOWN_COLOUR ENCODER_DOWN_COLOUR
     #define LOGO_BRIGHTNESS 50
     #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
     // sleep-mode.md explains each of these, lists the effects, and says which half needs flashing

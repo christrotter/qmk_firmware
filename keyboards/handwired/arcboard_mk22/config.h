@@ -193,5 +193,23 @@
 #define RGB_PANEL_LOGO_B_START   33
 #define RGB_PANEL_LOGO_RUN_COUNT 10
 
+// which led segment lights which encoder: on the loom, ENC1's connector carries ENCODER1 (D8/D9) and ENC2's carries
+// ENCODER2 (D10/D11), so enc1 is the top lower encoder and enc2 the top upper (netlists, 2026-12-11)
+// the two sides of each encoder's leds, as masks of chain offsets within its segment. the top encoder pcb chains its
+// four leds U8, U1, U3, U2 round a 2x2 square, so 0 + 3 sit on one side of the wheel's roll and 1 + 2 on the other;
+// the ring led pcb is an arc chained end to end (U1 to U16), so its sides are its two ends, a quarter each
+#define RGB_ENC_SIDE_A  0x9    // chain 0 + 3 (U8, U2)
+#define RGB_ENC_SIDE_B  0x6    // chain 1 + 2 (U1, U3)
+#define RGB_RING_SIDE_A 0x000F // chain 0-3, the U1 end
+#define RGB_RING_SIDE_B 0xF000 // chain 12-15, the U16 end
+// how each half's encoders are mounted, a bit per encoder index (ENCODER_INDEX_*). checked on the board 2026-12-11:
+// UP_CW: set if a turn up is the encoder map's clockwise (second) keycode. from the keymap, the left ring's volume up
+// is anticlockwise and the right top upper's page up clockwise; the rest assume each half mirrors the other
+// TOP_A: set if side A (above) is the encoder's top, clear if side B is
+#define LEFT_ENCODER_UP_CW   0
+#define RIGHT_ENCODER_UP_CW  ((1 << ENCODER_INDEX_TOP_LOWER) | (1 << ENCODER_INDEX_TOP_UPPER) | (1 << ENCODER_INDEX_RING))
+#define LEFT_ENCODER_TOP_A   ((1 << ENCODER_INDEX_TOP_LOWER) | (1 << ENCODER_INDEX_TOP_UPPER) | (1 << ENCODER_INDEX_RING))
+#define RIGHT_ENCODER_TOP_A  ((1 << ENCODER_INDEX_TOP_LOWER) | (1 << ENCODER_INDEX_TOP_UPPER) | (1 << ENCODER_INDEX_RING))
+
 // ledmaps[] covers keys + thumbs: the left half's entries, then the right half's
 #define RGB_LEDMAP_PER_HALF (RGB_KEYS_COUNT + RGB_THUMBS_COUNT)
