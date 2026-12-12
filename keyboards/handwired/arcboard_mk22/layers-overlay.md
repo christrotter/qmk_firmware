@@ -2,7 +2,7 @@
 
 Change any layer's keys, key and dpad leds and encoders from the menu-bar app without flashing. The compiled layers (`keymaps/christrotter/layers.json`, built into `layers.c`) stay the factory defaults. The user's changes are a separate overlay on the keyboard's SPI flash, read over them. If the overlay is missing, damaged, built for other firmware or would lock the keyboard out, the keyboard runs the factory layers as they are. The user's guide to the whole scheme is [`configuring-the-keyboard.md`](configuring-the-keyboard.md).
 
-Built 2026-12-12: firmware 5.11.0 (`keymaps/christrotter/layers_overlay.c`), qmk-hid-host (`src/layers.rs`, the sync worker, and the menu-bar app's Keyboard tab). Checked on the keyboard by the user 2026-12-12: a change saved and used, Reset Layer, and safe start. Not yet seen: the lockout refusal, a file built for other firmware, a damaged file.
+Built 2026-12-12: firmware 5.11.0 (`keymaps/christrotter/layers_overlay.c`), qmk-hid-host (`src/layers.rs`, the sync worker, and the menu-bar app's Keyboard tab). Checked on the keyboard by the user 2026-12-12: a change saved and used, Reset Layer, and safe start. Not yet seen: the lockout refusal, a file built for other firmware, a damaged file. The user plans to try these negative cases once a second keyboard is built, rather than on the daily driver (2026-12-12).
 
 ## Pieces
 
