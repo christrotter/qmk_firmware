@@ -655,7 +655,7 @@ The host carries this table until phase 4's export replaces it.
 
 ### Colours
 
-On the wire a colour is hue and saturation, one byte each, as in the ledmaps. Brightness comes from the board's existing brightness settings. `255, 255` means "no override", the same as `___t___`. In the file, colours are QMK's names (`PURPLE`, `ORANGE`, …, from `quantum/color.h`) or `[h, s]`.
+On the wire a colour is hue and saturation, one byte each, as in the ledmaps. Brightness comes from the board's existing brightness settings. `255, 255` means "no override", the same as `___t___`. In the file, colours are QMK's names (`PURPLE`, `ORANGE`, …, from `quantum/color.h`) or `[h, s]` (what the menu-bar app's Custom… colour writes, from a hue and saturation wheel or a hex code; it never writes hue 255, so never `255, 255`).
 
 ### Keycodes
 
