@@ -128,9 +128,9 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 Base layers are edited at home base and reach the keyboard by building and flashing (`build.sh` by hand until step 3); apps go live as now. In order:
 
 - **4a. Base layers as data. Done 2026-12-12.** The firmware's layers moved from hand-written arrays into `keymaps/christrotter/layers.json` (keys, key leds, dpad leds and encoders per layer, as C keycode expressions and colour names). `gen-layers.py` generates `layers.c`, which `keymap.c` includes, and `build.sh` runs it before each build. `encoders.c` is gone (it only held the encoder map). The generated firmware is byte-identical to the hand-written one (`firmware-compare.sh`), so nothing to flash. The format is in `gen-layers.py`'s docstring.
-- **4b. The whole board, read-only.** The app finds the firmware repo (a home-base setting), reads `layers.json`, and draws every key, encoder and dpad with its keycode and led colour, with a layer picker. `_APP` shows the selected app's profile. Needs a drawing of the whole board: `keyboard.json`'s `x` / `y` are placeholders, so the board is drawn from the `LAYOUT` rows (two halves of 6 by 4, the thumb row, the encoders and the dpads), like the keymap reads.
+- **4b. The whole board, read-only. Built 2026-12-12, not yet checked by the user.** App Profiles is the Keyboard tab, with a layer picker at the left of its top bar (APP: the profiles as before; the others: the board, in place of the list and editor). The repo is a Settings row (~/git/qmk_firmware until set). The colour names are followed through the `#define`s in QMK's `color.h`, `arcboard_mk22.h`, `rgb_ledmaps.h` and `keymap.h`. Geometry is a table in qmk-hid-host's `macos/LayerBoardView.swift` (`BoardGeometry`, render pixels), in the app so the board doesn't need the repo (4d). Revised the same day after the user's first look: the APP editor's board is the whole board too (the left dpad and six encoders clickable, as before; the pedals' drawing unchanged), the fins gone, the screens enlarged and drawn as `ui.c` draws them (the layer's name, or the profile's label, in VT323 54 along the top), the thumb keys one size, the rings' labels in a box over the ring. Then, after the user's answers: the right half drawn as master (it always is: the slave's trackball tracks slower), the left half's paddles reversed (its LAYOUT runs outer to inner), each ring labelled "ring encoder" or the name a profile gives it (a `label` on the ring's slot, set in its popover), the Board / List switch removed (board only), and the display label and profile name on one row. Confirmed by the user: the thumb order, the right paddles' order, the top encoders' and paddles' places. Still to check: the dpad's leds (DPADMAP's counter-clockwise from 12 as up, left, down, right). Originally: The app finds the firmware repo (a home-base setting), reads `layers.json`, and draws every key, encoder and dpad with its keycode and led colour, with a layer picker. `_APP` shows the selected app's profile. Needs a drawing of the whole board: `keyboard.json`'s `x` / `y` are placeholders, so the board is drawn from the `LAYOUT` rows (two halves of 6 by 4, the thumb row, the encoders and the dpads), like the keymap reads. The board is drawn true to life: the reference is a top-down Fusion render of the right half, labelled (fins, top encoders, dpad, paddles, thumb key 1, ring encoder), in qmk-hid-host's `docs/board/mk22-right-top-view.png` (not here: `qmk lint` refuses images in a keyboard folder); the left half is its mirror.
 - **4c. Editing base layers.** The same popover as an app's slot (keycode menus, Record, Type a keycode…, led colour) on any base-layer key; Save writes `layers.json` (canonical, via `gen-layers.py --format`) and regenerates `layers.c`. The board marks base layers "needs flash" until built and flashed. Guards: the keys that reach `_MGMT`, `QK_BOOT` and `EE_CLR`, and the layer keys, warn before they're changed.
-- **4d. Apps on any key.** The profile push already takes every position (`0x00`-`0x83`); the editor's slots widen from the left dpad, encoders and pedals to the whole board.
+- **4d. Apps on any key. Built 2026-12-12, not yet checked by the user.** Every key, both dpads, the encoders and the pedals are slots: the APP board's every part opens its popover. Names in `app-profiles.md` ("Positions and slot IDs"). A key's popover offers no colour (the firmware only shows a profile's led on the dpads), and warns when the bottom layer has a layer key or a reset there. A row's full action menu (every shortcut) is only built once its popover opens, so the ~100 rows stay quick. Originally: The profile push already takes every position (`0x00`-`0x83`); the editor's slots widen from the left dpad, encoders and pedals to the whole board.
 - **4e. Commit and push** from the app at home base.
 - **4f. Away from home base:** app edits carried home by the keyboard as a pending changeset, and the "connect to home base" reminder.
 
@@ -152,14 +152,14 @@ Base layers are edited at home base and reach the keyboard by building and flash
 
 - the App Profiles shortcuts: ⌘N, ⌘S, ⌘., ⌘⌥R, ⌘D, ⌘⌫ (list focused), ⌘Z and the Undo bar, ⌘F, ↓ from search
 - Record and Type a keycode…, from both the list and a board control's dialog
-- switching profiles and Board / List while a dialog is open; the controls must come back intact
+- switching profiles while a dialog is open; the controls must come back intact
 - each Look in Light, Dark and System, and switching between them with the window open
 - Logs, Configuration and Backup History still readable in each look
 
 ## Open items and next steps
 
 - **Try palette sync:** flash 5.6.0 on the USB half, pick 8-bit and Match keyboard colour palette in Settings, then press `UI_PALETTE` on `_MGMT`. The window should recolour within about 2 s.
-- **Keyboard navigation on the board** (Tab and the arrow keys between controls, Return opens one). The List view covers this for now.
+- **Keyboard navigation on the board** (Tab and the arrow keys between controls, Return opens one). The List view covered this until it was removed (2026-12-12); for now only VoiceOver's buttons do.
 - **⌘S and the other window shortcuts don't work while a control's dialog has focus.** `ProfilesWindow`'s key monitor only takes events from its own window.
 - **Identify:** pressing a key on the keyboard selects and opens it on the board. This needs firmware (planned in `app-profiles.md`).
 - **More of the devices:** the board only draws the slots profiles can set today (`editorSlots`). Drawing more of each half (other keys, thumbs) would make it read as the real board. Wider slot support is a separate, larger change across all three layers.
@@ -170,7 +170,8 @@ Base layers are edited at home base and reach the keyboard by building and flash
 - **qmk-hid-host `macos/`:**
   - `Theme.swift` (look, palettes, fonts, sizes, the palette file)
   - `BoardView.swift`
-  - `ProfileForm.swift` (Board / List, the dialog)
+  - `ProfileForm.swift` (the board, the dialog)
+  - `LayerBoardView.swift` (the whole keyboard), `Layers.swift` (layers.json and its colours)
   - `ProfilesWindow.swift` (toolbar, list styling)
   - `Windows.swift` (`followTheme`)
   - `App.swift` (Settings… in the menu)
