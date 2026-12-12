@@ -105,6 +105,8 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 
 ### Step 1 decisions
 
+**Status:** built and deployed 2026-12-12 (qmk-hid-host `macos/MainWindow.swift`, the `TabPage` protocol; each old window class is now a page). Checked offscreen in each look, and by the user on screen 2026-12-12.
+
 - **Tabs:** in the System look a native toolbar holding only the tab control, centred; in 8-bit a bar of the window's own (the toolbar-glass problem above), as App Profiles already does.
 - **App Profiles' search, `+`, `−` and Edit as JSON…** move from the window's toolbar into a bar at the top of their tab, in both looks, since the toolbar now holds the tabs.
 - **Unsaved edits** stay in their tab when another is shown or the window is closed, as App Profiles' already do. Only quitting asks. Configuration used to ask on close; now it waits for quit like the rest.
