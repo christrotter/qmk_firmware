@@ -420,6 +420,7 @@ Gotcha: any colour with hue 0 and sat 0 is skipped (meant for black/off), which 
 I had to go back to mk17 to dig up ledmap docs, jeepers.
 Also have to remember that for mk20 a lot of improvements were made.
 
+The maps themselves are in `keymaps/christrotter/layers.json` (generated into `layers.c` by `gen-layers.py`; see `CLAUDE.md`).
 `ledmaps[]` only covers keys + thumbs, `RGB_LEDMAP_PER_HALF` (29) per half.
 The `LEDMAP` macro takes colours laid out like the keymap and reorders them into chain order: the left half's 29 entries, then the right half's 29.
 The dpad/encoders/ring aren't in the ledmap - they aren't next in line after the keys/thumbs. The dpad has its own `dpadmaps[]` (`DPADMAP` macro, 4 leds per half, left half first) with the same `___t___` inheritance, drawn by `set_rgb_dpadmap`.

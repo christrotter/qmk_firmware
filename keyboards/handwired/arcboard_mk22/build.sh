@@ -99,6 +99,11 @@ archive_uf2() {
 do_build() {
     # a uf2 built outside this script (e.g. plain qmk compile) gets archived before it's overwritten
     archive_uf2 found
+    # the layers come from layers.json (keymaps/christrotter/gen-layers.py); layers.c is generated from it
+    if ! python3 "$KB_DIR/keymaps/$KEYMAP/gen-layers.py"; then
+        echo "ERROR: layers.json is bad; firmware not built"
+        exit 1
+    fi
     echo "INFO: Linting code..."
     qmk lint -kb $KEYBOARD
     echo "INFO: Just doing a build..."

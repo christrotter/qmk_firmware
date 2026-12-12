@@ -123,6 +123,17 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 - **The menu-bar icon** (the user, 2026-12-12): a left click opens the window, the first time on App Profiles with the profile of the app in front (IN USE) selected, after that on the last tab. A right (or control-) click shows a short menu: Open QMK HID Host; Host, a submenu with its state (which opens the Host tab), then Start or Restart and Stop; Resolve Sync Conflict… only while one is waiting; Quit. The old menu's status lines, backup lines and the items for each window are gone: the window has them. Customize an App… went with them; `+` in App Profiles does the same.
 - **Tab order** is now App Profiles, Backup History, Host, Logs, Configuration, Settings (⌘1 to ⌘6), heading for the plan's order as Build & Flash and Sync arrive. Logs needed nothing more: step 1 made it a tab.
 
+### Step 4: one board for every layer (started 2026-12-12, before step 3, which it doesn't need)
+
+Base layers are edited at home base and reach the keyboard by building and flashing (`build.sh` by hand until step 3); apps go live as now. In order:
+
+- **4a. Base layers as data. Done 2026-12-12.** The firmware's layers moved from hand-written arrays into `keymaps/christrotter/layers.json` (keys, key leds, dpad leds and encoders per layer, as C keycode expressions and colour names). `gen-layers.py` generates `layers.c`, which `keymap.c` includes, and `build.sh` runs it before each build. `encoders.c` is gone (it only held the encoder map). The generated firmware is byte-identical to the hand-written one (`firmware-compare.sh`), so nothing to flash. The format is in `gen-layers.py`'s docstring.
+- **4b. The whole board, read-only.** The app finds the firmware repo (a home-base setting), reads `layers.json`, and draws every key, encoder and dpad with its keycode and led colour, with a layer picker. `_APP` shows the selected app's profile. Needs a drawing of the whole board: `keyboard.json`'s `x` / `y` are placeholders, so the board is drawn from the `LAYOUT` rows (two halves of 6 by 4, the thumb row, the encoders and the dpads), like the keymap reads.
+- **4c. Editing base layers.** The same popover as an app's slot (keycode menus, Record, Type a keycode…, led colour) on any base-layer key; Save writes `layers.json` (canonical, via `gen-layers.py --format`) and regenerates `layers.c`. The board marks base layers "needs flash" until built and flashed. Guards: the keys that reach `_MGMT`, `QK_BOOT` and `EE_CLR`, and the layer keys, warn before they're changed.
+- **4d. Apps on any key.** The profile push already takes every position (`0x00`-`0x83`); the editor's slots widen from the left dpad, encoders and pedals to the whole board.
+- **4e. Commit and push** from the app at home base.
+- **4f. Away from home base:** app edits carried home by the keyboard as a pending changeset, and the "connect to home base" reminder.
+
 ## How the theme works (read before changing it)
 
 - **System look:** every token is the system's own catalog colour or font, exactly as before the 8-bit looks. That keeps vibrancy, and selected rows' label colours flipping to white.

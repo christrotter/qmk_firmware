@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Generates layers.c (the keymap, the key and dpad led maps and the encoder map) from layers.json.
+
+layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), then run this, or let build.sh run it.
+layers.c is generated and committed; don't edit it. keymap.c #includes it.
+
+    gen-layers.py            write layers.c from layers.json
+    gen-layers.py --check    exit 1 if layers.c isn't what layers.json makes (nothing written)
+    gen-layers.py --format   rewrite layers.json in the canonical layout (one row per line), after an edit
+
+layers.json:
+    {"version": 1, "layers": [ {layer}, ... ]}    in the order the arrays list them
+    a layer: {"name": "_QWERTY", "keys": [7 rows], "leds": [5 rows], "dpad": [[4 left], [4 right]],
+              "encoders": [[ccw, cw] x 6]}
+    or a host layer: {"name": "_APP", "host": true}, all transparent here: qmk-hid-host fills it at run time
+    keys: LAYOUT's order, rows of 12, 12, 12, 12, 10, 6, 10, each a C keycode expression ("KC_A", "MO(_NAV)", ...)
+    leds: LEDMAP's order, rows of 12, 12, 12, 12, 10 (the key rows), each a colour name from rgb_ledmaps.h /
+          keymap.h ("CYAN", "___t___" transparent, "___o___" off, "___b___" the base effect)
+    dpad: DPADMAP's order, counter-clockwise from 12 o'clock, left half then right
+    encoders: ENCODER_CCW_CW's order: left top lower, left top upper, left ring, right top lower, right top upper,
+              right ring
+Exit codes: 0 done (or up to date), 1 out of date (--check), 2 bad layers.json.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SOURCE = HERE / "layers.json"
+TARGET = HERE / "layers.c"
+
+KEY_ROWS = [12, 12, 12, 12, 10, 6, 10]
+LED_ROWS = [12, 12, 12, 12, 10]
+DPAD_HALF = 4
+ENCODERS = 6
+TRANSPARENT_KEY = "_______"
+TRANSPARENT_LED = "___t___"
+
+
+class BadSource(Exception):
+    pass
+
+
+def check_rows(layer, field, rows, lengths):
+    if not isinstance(rows, list) or [len(r) if isinstance(r, list) else -1 for r in rows] != lengths:
+        raise BadSource(f"{layer}: {field} must be rows of {lengths}")
+    for row in rows:
+        for cell in row:
+            if not isinstance(cell, str) or not cell.strip():
+                raise BadSource(f"{layer}: {field} has an empty or non-text cell")
+
+
+def load(path=SOURCE):
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise BadSource(f"can't read {path.name}: {e}")
+    if data.get("version") != 1 or not isinstance(data.get("layers"), list) or not data["layers"]:
+        raise BadSource('expected {"version": 1, "layers": [...]}')
+    names = set()
+    for layer in data["layers"]:
+        name = layer.get("name")
+        if not isinstance(name, str) or not name.startswith("_") or name in names:
+            raise BadSource(f"layer name {name!r}: missing, not _NAME, or listed twice")
+        names.add(name)
+        if layer.get("host"):
+            continue
+        check_rows(name, "keys", layer.get("keys"), KEY_ROWS)
+        check_rows(name, "leds", layer.get("leds"), LED_ROWS)
+        check_rows(name, "dpad", layer.get("dpad"), [DPAD_HALF, DPAD_HALF])
+        check_rows(name, "encoders", layer.get("encoders"), [2] * ENCODERS)
+    return data
+
+
+def filled(layer):
+    """A host layer as the transparent layer it is in flash."""
+    if not layer.get("host"):
+        return layer
+    return {
+        "name": layer["name"],
+        "keys": [[TRANSPARENT_KEY] * n for n in KEY_ROWS],
+        "leds": [[TRANSPARENT_LED] * n for n in LED_ROWS],
+        "dpad": [[TRANSPARENT_LED] * DPAD_HALF for _ in range(2)],
+        "encoders": [[TRANSPARENT_KEY] * 2 for _ in range(ENCODERS)],
+    }
+
+
+def column(j, n):
+    """A cell's column: each half starts at its own column (0 left, 6 right), so short rows line up with long ones."""
+    return j if j < n // 2 else 6 + j - n // 2
+
+
+def grid(rows, widths):
+    """Rows of cells, each half's columns aligned, the halves apart as in the hand-written keymap."""
+    left_width = sum(widths[:6]) + 2 * 6
+    out = []
+    for r, row in enumerate(rows):
+        n = len(row)
+        last = r == len(rows) - 1
+        cells = []
+        for j, c in enumerate(row):
+            text = c if last and j == n - 1 else c + ","
+            cells.append(text.ljust(widths[column(j, n)] + 1))
+        left = " ".join(cells[: n // 2])
+        right = " ".join(cells[n // 2 :]).rstrip()
+        out.append("        " + left.ljust(left_width) + "    " + right)
+    return out
+
+
+def widths_for(layers, field):
+    widths = [0] * 12
+    for layer in layers:
+        for row in layer[field]:
+            for j, cell in enumerate(row):
+                widths[column(j, len(row))] = max(widths[column(j, len(row))], len(cell))
+    return widths
+
+
+HOST_NOTES = {
+    "keys": "all transparent here: app_profile.c's keymap_key_to_keycode fills it from the live profile",
+    "dpad": "from the profile, in rgb_ledmaps.c",
+    "leds": "key leds don't take profile colours yet",
+    "encoders": "from the profile, in app_profile.c",
+}
+
+
+def generate(data):
+    layers = data["layers"]
+    full = [filled(l) for l in layers]
+    host = {l["name"] for l in layers if l.get("host")}
+    name_width = max(len(l["name"]) for l in layers) + 2
+    out = [
+        "// generated by gen-layers.py from layers.json: edit that, then run gen-layers.py (build.sh does). don't edit this",
+        "// #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and keymap.h",
+        "",
+        "#if defined(ENCODER_MAP_ENABLE)",
+        "// per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring",
+        "const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {",
+    ]
+    enc_width = max(len(c) for l in full for e in l["encoders"] for c in e)
+    for layer in full:
+        note = f" // {HOST_NOTES['encoders']}" if layer["name"] in host else ""
+        out.append(f"    [{layer['name']}] = {{{note}")
+        for ccw, cw in layer["encoders"]:
+            out.append(f"        ENCODER_CCW_CW({(ccw + ',').ljust(enc_width + 1)} {cw}),")
+        out.append("    },")
+    out += ["};", "#endif", ""]
+
+    out.append("const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {")
+    widths = widths_for(full, "keys")
+    for layer in full:
+        if layer["name"] in host:
+            out.append(f"    // {HOST_NOTES['keys']}")
+        out.append(f"    [{layer['name']}] = LAYOUT(")
+        out += grid(layer["keys"], widths)
+        out.append("    ),")
+    out += ["};", ""]
+
+    out += [
+        "// the dpad isn't next in line after the keys, so it gets its own map: 4 leds per half, left half first.",
+        "// visually they go counter-clockwise around the dpad, starting at 12 o'clock",
+        "const dpadmap dpadmaps[] = {",
+    ]
+    dpad_width = max(len(c) for l in full for half in l["dpad"] for c in half)
+    for layer in full:
+        cells = [(c + ",").ljust(dpad_width + 1) for half in layer["dpad"] for c in half]
+        cells[-1] = layer["dpad"][1][-1]
+        note = f" // {HOST_NOTES['dpad']}" if layer["name"] in host else ""
+        label = f"[{layer['name']}]".ljust(name_width)
+        out.append(f"    {label} = DPADMAP({' '.join(cells[:4])}    {' '.join(cells[4:]).rstrip()}),{note}")
+    out += ["};", ""]
+
+    out.append("const ledmap ledmaps[] = {")
+    widths = widths_for(full, "leds")
+    for layer in full:
+        note = f" // {HOST_NOTES['leds']}" if layer["name"] in host else ""
+        out.append(f"    [{layer['name']}] = LEDMAP({note}")
+        out += grid(layer["leds"], widths)
+        out.append("    ),")
+    out += ["};", ""]
+    return "\n".join(line.rstrip() for line in out)
+
+
+def canonical_json(data):
+    """layers.json as written: one row per line, so a change to a key is a one-line diff."""
+    def row(cells):
+        return "[" + ", ".join(json.dumps(c) for c in cells) + "]"
+
+    lines = ["{", '  "version": 1,', '  "layers": [']
+    for i, layer in enumerate(data["layers"]):
+        fields = [f'"name": {json.dumps(layer["name"])}']
+        if layer.get("host"):
+            fields.append('"host": true')
+        else:
+            for field in ("keys", "leds", "dpad", "encoders"):
+                inner = ",\n".join("        " + row(r) for r in layer[field])
+                fields.append(f'"{field}": [\n{inner}\n      ]')
+        body = ",\n      ".join(fields)
+        lines.append("    {\n      " + body + "\n    }" + ("," if i < len(data["layers"]) - 1 else ""))
+    lines += ["  ]", "}", ""]
+    return "\n".join(lines)
+
+
+def main(argv):
+    try:
+        data = load()
+    except BadSource as e:
+        print(f"ERROR: layers.json: {e}", file=sys.stderr)
+        return 2
+    if "--format" in argv:
+        SOURCE.write_text(canonical_json(data))
+        print(f"INFO: formatted {SOURCE.name}")
+        return 0
+    text = generate(data)
+    current = TARGET.read_text() if TARGET.exists() else None
+    if "--check" in argv:
+        if current == text:
+            return 0
+        print(f"ERROR: {TARGET.name} is out of date with {SOURCE.name}: run gen-layers.py", file=sys.stderr)
+        return 1
+    if current != text:
+        TARGET.write_text(text)
+        print(f"INFO: wrote {TARGET.name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
