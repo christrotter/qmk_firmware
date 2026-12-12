@@ -113,6 +113,16 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 - ⌘1 to ⌘5 switch tabs. Each tab's shortcuts only work while it's showing.
 - Edit as JSON… stays a window of its own for now.
 
+### Step 2: the Host tab
+
+**Status:** built and deployed 2026-12-12 (qmk-hid-host `macos/HostPage.swift`). Checked offscreen in each look, and by the user on screen 2026-12-12.
+
+- **What it shows:** `pipeline.sh status` as a page: the host process the app runs (running with its pid and uptime, stopping, stopped, or exited and waiting to start again), the installed and previous builds (install.sh's `.deployed` stamps next to the host), the keyboards this run, the last profile the keyboard acked, WLED's state (awake or asleep, the layer colour as a swatch, the mouse segment), the keyboard backup's lines, and this run's errors and warnings with the last error.
+- **Buttons:** Start / Restart Host, Stop Host (also stops the retries after a crash), Show Logs.
+- **Where it reads from:** the app's own state and the run's log lines it already keeps, so nothing new from the host. WLED is the exception: the page asks `apiEndpoint` itself (one request at a time, 2 s timeout), every 2 s while the tab is showing.
+- **The menu-bar icon** (the user, 2026-12-12): a left click opens the window, the first time on App Profiles with the profile of the app in front (IN USE) selected, after that on the last tab. A right (or control-) click shows a short menu: Open QMK HID Host; Host, a submenu with its state (which opens the Host tab), then Start or Restart and Stop; Resolve Sync Conflict… only while one is waiting; Quit. The old menu's status lines, backup lines and the items for each window are gone: the window has them. Customize an App… went with them; `+` in App Profiles does the same.
+- **Tab order** is now App Profiles, Backup History, Host, Logs, Configuration, Settings (⌘1 to ⌘6), heading for the plan's order as Build & Flash and Sync arrive. Logs needed nothing more: step 1 made it a tab.
+
 ## How the theme works (read before changing it)
 
 - **System look:** every token is the system's own catalog colour or font, exactly as before the 8-bit looks. That keeps vibrancy, and selected rows' label colours flipping to white.
