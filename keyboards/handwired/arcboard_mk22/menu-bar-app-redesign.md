@@ -75,6 +75,42 @@ The user's picks from the options mocked up at https://claude.ai/artifact/99Fbts
 - **Save progress:** a backup section under the editor (`BackupBar` in `macos/Sync.swift`). After a save it follows the host's backup of the file to the keyboard: waiting (the host backs up 1.5 s after a change), then a bar of blocks like the fins from `sync-status.json`'s new `progress` (the whole pass, so `profiles.json` and `profiles-history.json` are one bar), then done; or why not (no answer in 8 s, offline, conflict). Otherwise it shows the last backup.
 - **Checked offscreen:** the window was rendered to PNGs in each look with a harness built from `macos/*.swift` (not kept in the repo), as screen capture isn't permitted from the agent.
 
+## Next: one window with tabs (decided 2026-12-12)
+
+Building and flashing from the app, and editing base layers next to apps, need the app's screens side by side, not in separate windows. So the menu-bar app becomes **one window with tabs across the top**. The wider plan it serves is in `improvements.md` (Ideas, Host and WLED: "one editor for every key, led and encoder" and "menu-bar app as one window"). In short:
+
+- **The git repo is the source of truth.** The app edits files in a local repo and saves as it goes. "Commit and push" versions the changes. The keyboard is a cache, and losing it doesn't matter.
+- **Base layers** (`_QWERTY`, `_MOUSE`, `_NAV`, ...) stay compiled into the firmware, so they work without the app. The app edits them only on the Mac with the repo ("home base", one for now), generating the keymap, ledmaps and encoder map, then builds and flashes.
+- **Apps** (`_APP`) are pushed live. On another Mac the app edits apps only. The keyboard carries those edits home as a pending changeset, which isn't dropped until home base has committed it, and the app shows "unsaved changes, connect to home base" until then.
+
+### The tabs
+
+| Tab | Holds | From |
+|---|---|---|
+| Keyboard | the board with a layer picker: base layers ("needs flash") and apps ("live") | App Profiles |
+| Build & Flash | build, flash, history, revert, keep; home base only | the firmware's `build.sh` |
+| Sync | pending changes from other Macs, git status, commit and push, conflicts | the Sync menu lines, conflict alerts, Backup History |
+| Host | running or not, uptime, keyboards, WLED; start / stop / restart | `pipeline.sh status`, as a page |
+| Logs | as now | Logs window |
+| Settings | the app's look, and the host's config (shared and this Mac's) | Settings, Configuration |
+
+The menu-bar menu stays, for status at a glance and as a way into a tab. Conflict alerts become a badge on their tab.
+
+### Order
+
+1. **The window:** one window, tabs across the top, holding today's screens unchanged (App Profiles, Backup History, Logs, Configuration, Settings). Useful alone, low risk, and everything after it lands there.
+2. Host and Logs as real tabs.
+3. Build & Flash. Things known to need care: `build.sh`'s paths are the user's (a repo-path setting), an app started by launchd doesn't have the shell's `PATH` (Homebrew's `qmk` and ARM compiler), and the keyboard being flashed is the one being typed on (walk through each half and the bootloader; a HID command to enter it is later firmware work).
+4. Base layers on the board, then Sync and git.
+
+### Step 1 decisions
+
+- **Tabs:** in the System look a native toolbar holding only the tab control, centred; in 8-bit a bar of the window's own (the toolbar-glass problem above), as App Profiles already does.
+- **App Profiles' search, `+`, `−` and Edit as JSON…** move from the window's toolbar into a bar at the top of their tab, in both looks, since the toolbar now holds the tabs.
+- **Unsaved edits** stay in their tab when another is shown or the window is closed, as App Profiles' already do. Only quitting asks. Configuration used to ask on close; now it waits for quit like the rest.
+- ⌘1 to ⌘5 switch tabs. Each tab's shortcuts only work while it's showing.
+- Edit as JSON… stays a window of its own for now.
+
 ## How the theme works (read before changing it)
 
 - **System look:** every token is the system's own catalog colour or font, exactly as before the 8-bit looks. That keeps vibrancy, and selected rows' label colours flipping to white.
