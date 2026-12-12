@@ -21,6 +21,10 @@
     #include "meeting.h"
 #endif
 
+#if defined(LAYERS_OVERLAY_ENABLE)
+    #include "layers_overlay.h"
+#endif
+
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
 #endif
@@ -57,6 +61,9 @@ void keyboard_post_init_user(void) {
 #if defined(MEETING_ENABLE)
     meeting_post_init();
 #endif
+#if defined(LAYERS_OVERLAY_ENABLE)
+    layers_overlay_post_init();
+#endif
 }
 
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
@@ -69,6 +76,9 @@ void housekeeping_task_user(void) {
 #endif
 #if defined(APP_PROFILE_ENABLE)
     app_profile_task();
+#endif
+#if defined(LAYERS_OVERLAY_ENABLE)
+    layers_overlay_task();
 #endif
 #if defined(MEETING_ENABLE)
     if (is_keyboard_master()) {

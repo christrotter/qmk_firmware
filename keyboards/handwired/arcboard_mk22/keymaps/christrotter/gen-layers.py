@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates layers.c (the keymap, the key and dpad led maps and the encoder map) from layers.json.
+"""Generates layers.c (the keymap, the key and dpad led maps, the encoder map and the layer names) from layers.json.
 
 layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), then run this, or let build.sh run it.
 layers.c is generated and committed; don't edit it. keymap.c #includes it.
@@ -169,6 +169,16 @@ def generate(data):
         note = f" // {HOST_NOTES['dpad']}" if layer["name"] in host else ""
         label = f"[{layer['name']}]".ljust(name_width)
         out.append(f"    {label} = DPADMAP({' '.join(cells[:4])}    {' '.join(cells[4:]).rstrip()}),{note}")
+    out += ["};", ""]
+
+    out += [
+        "// each layer's name, for qmk-hid-host (layers_overlay.c reports them): the layers overlay and app profiles name",
+        "// layers, since their numbers move whenever the layer enum does",
+        "const char *const layer_enum_names[] = {",
+    ]
+    for layer in layers:
+        label = f"[{layer['name']}]".ljust(name_width)
+        out.append(f"    {label} = \"{layer['name']}\",")
     out += ["};", ""]
 
     out.append("const ledmap ledmaps[] = {")

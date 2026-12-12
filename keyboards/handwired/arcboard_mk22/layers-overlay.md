@@ -1,0 +1,153 @@
+# The layers overlay
+
+Change any layer's keys, key and dpad leds and encoders from the menu-bar app without flashing. The compiled layers (`keymaps/christrotter/layers.json`, built into `layers.c`) stay the factory defaults. The user's changes are a separate overlay on the keyboard's SPI flash, read over them. If the overlay is missing, damaged, built for other firmware or would lock the keyboard out, the keyboard runs the factory layers as they are. The user's guide to the whole scheme is [`configuring-the-keyboard.md`](configuring-the-keyboard.md).
+
+Built 2026-12-12: firmware 5.11.0 (`keymaps/christrotter/layers_overlay.c`), qmk-hid-host (`src/layers.rs`, the sync worker, and the menu-bar app's Keyboard tab). Not yet checked on the board.
+
+## Pieces
+
+```
+menu-bar app ──Save Layers──▶ layers-overlay.json ◀──sync──▶ /host/layers-overlay.json   (the source: names, travels with the keyboard)
+                                     │
+                         host builds it with the numbers
+                         the keyboard reports (_LAYERS)
+                                     ▼
+                              /host/layers.bin  ──replicated──▶ other half's /host/layers.bin
+                                     │
+              both halves load it over the compiled layers (leds); the master also uses its keycodes
+```
+
+- **`layers-overlay.json`** (next to `profiles.json`) is the source. It is written by the app and synced to and from the keyboard like `profiles.json`, merged per cell. It names layers and keycodes, so it means the same thing on any firmware.
+- **`layers.bin`** is what the keyboard reads. The host builds it from the source with the numbers this keyboard reports: layer numbers, custom keycodes and the layout id. It is never synced or merged, only rebuilt.
+
+## `layers-overlay.json`
+
+```json
+{
+  "version": 1,
+  "defines": { "KC_SPCLEFT": "LCTL(KC_LEFT)" },
+  "cells": {
+    "_NAV.keys.0.1": "KC_SPCLEFT",
+    "_NAV.leds.0.1": [0, 255, "RED"],
+    "_NAV.dpad.1.3": "___o___",
+    "_MOUSE.encoders.5.1": "KC_VOLU"
+  }
+}
+```
+
+- A cell is `layer.part.row.column`, using `layers.json`'s rows:
+  - `keys`: rows of 12, 12, 12, 12, 10, 6, 10, in `LAYOUT`'s order.
+  - `leds`: rows of 12, 12, 12, 12, 10, in `LEDMAP`'s order.
+  - `dpad`: the half (0 left), then the led, counter-clockwise from 12 o'clock.
+  - `encoders`: the encoder (`ENCODER_CCW_CW`'s order), then the direction (0 counter-clockwise, 1 clockwise).
+- Key and encoder cells hold a keycode as `layers.json` writes one. Layer names (`MO(_NAV)`), QMK names and functions, the keymap's custom keycodes, and the keymap's `#define`s listed in `defines` are all allowed.
+- A led is one of:
+  - `[h, s]`, or `[h, s, "NAME"]`, where the name is for the editor;
+  - `"___t___"` (transparent), `"___o___"` (off) or `"___b___"` (the base effect).
+
+  The app resolves colour names to numbers when it saves, because the host can't read the firmware's headers.
+- Only cells that differ from the factory layer are kept. Saving a layer replaces all its cells, and a cell set back to its factory value is dropped.
+- `defines` holds the keymap's own names that the cells use, as the app read them from the repo when it saved.
+
+## `layers.bin`
+
+Big-endian:
+
+| Bytes | Field |
+|---|---|
+| 0-3 | `ALAY` |
+| 4 | format, 1 |
+| 5 | layer count the file was built for |
+| 6-7 | entry count |
+| 8-11 | the keyboard's layout id |
+| 12-15 | crc-32 (zlib's) of the entries |
+| 16- | entries, 6 bytes each |
+
+Each entry is `[layer, kind, index, direction, a, b]`:
+
+| Kind | Index | a, b |
+|---|---|---|
+| 1 key | `LAYOUT` position, 0-73 | keycode |
+| 2 key led | `LEDMAP` position, 0-57 | h, s |
+| 3 dpad led | `DPADMAP` position, 0-7 | h, s |
+| 4 encoder | encoder, 0-5; direction 0 ccw, 1 cw | keycode |
+
+Entries are sorted. A cell the host can't resolve is left out, and `layers-status.json` lists it with the reason, so one bad cell doesn't sink the rest.
+
+The **layout id** is an FNV-1a hash computed at boot over everything the file's numbers depend on:
+- the format;
+- the matrix, encoder and led counts;
+- the layer names in enum order;
+- `SAFE_RANGE` and the custom keycode names;
+- a handful of QMK keycode range bases.
+
+It changes when the numbering changes, not on every build. A reflash that leaves the numbering alone keeps the overlay working without the host.
+
+## Raw HID: `_LAYERS` (`0x10`)
+
+Host to keyboard: `[source 2][0x10][sub][id 2][arg]`. The keyboard echoes the type, sub and id.
+
+| Sub | Request | Reply |
+|---|---|---|
+| `0x01` info | none | `[6]` format, `[7]` status, `[8-11]` layout id, `[12]` layer count, `[13-14]` cells in use |
+| `0x02` name | `[6]` layer index | `[6]` index, `[7]` layer count, `[8]` 1 if the host fills it (`_APP`), `[10-31]` name, NUL-padded |
+
+The status values (`layers_overlay_status_t`) are:
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | none | no file |
+| 1 | applied | in use |
+| 2 | pending | waiting for every key to be up |
+| 3 | other firmware | built for different numbering |
+| 4 | damaged | unreadable, wrong size or checksum, or a cell this firmware hasn't got |
+| 5 | refused | it would leave no key that is `QK_BOOT` or reaches `_MGMT` |
+| 6 | safe start | ignored for this power-up |
+
+The host's relay doesn't forward these replies.
+
+## Keyboard
+
+- **Loading:** `storage_files.c` calls the weak `storage_file_changed_user(fs, name)` on the file thread at these points:
+  - after each mount, with `NULL`;
+  - after each commit or delete of a host file. This includes the other half's copy arriving over `storage_replicate.c`.
+
+  `layers_overlay.c` then reads `layers.bin` into `pending`, under a mutex, and checks it. Every cell has to be one this firmware has, otherwise the whole file is `damaged`.
+- **Lockout check:** the file is refused if it would leave no key on any layer but `_APP` that is `QK_BOOT` or reaches `_MGMT` through any layer key. It is accepted anyway if the compiled layers have no such key either.
+- **Swapping in:** the main loop copies `pending` into `live`. On the master this waits until no key is down, so a held key can't come back up as a different keycode. Until then the old overlay stays in use.
+- **Lookups:**
+  - keycodes: `app_profile.c`'s `keymap_key_to_keycode` asks `layers_overlay_keycode` for every layer but `_APP`, before the compiled keymap;
+  - leds: `layer_stack_color` asks `layers_overlay_colour` before the compiled `ledmaps[]` / `dpadmaps[]`.
+
+  Both are dense arrays with a bit per cell, so a lookup is a bit test.
+- **Both halves:** each reads its own copy of the file, because the slave draws its own leds. Only the master uses the keycodes.
+- **Safe start:** hold the second thumb key on the half with USB while plugging in (`LAYERS_OVERLAY_SAFE_*`, beside bootmagic's first thumb key). The master then ignores the file until the next power-up. The matrix still holds bootmagic's scan when `keyboard_post_init` runs. The slave doesn't know about safe start, so its leds still show the file's colours.
+- **Boot timing:** the file system mounts about 5 s after power-up (`STORAGE_TEST_DELAY_MS`), so the first seconds after plugging in run the factory layers.
+- **RAM:** 7.3 KB, for `live` and `pending`.
+
+## Host
+
+- **Syncing:** the sync worker (`src/sync/mod.rs`) syncs `layers-overlay.json` like the other files. `merge.rs`'s `merge_overlay` merges it per cell and per define. A conflict is named by its cell (`_NAV.keys.3.4`), or `define NAME`.
+- **After each sync pass, `layers_task`:**
+  - On connect it asks for `_LAYERS` info and the layer names, and the custom keycodes (as the profile pusher does).
+  - When `layers-overlay.json` changes, or after a connect, it builds `layers.bin` (`layers::compile`). If the keyboard's checksum differs, it writes the file. If `layers-overlay.json` is gone, it deletes `layers.bin`.
+  - Every 5 s it asks for info and writes `layers-status.json`, but only when it changed. The file holds `keyboard` (a status name, `unsupported` or `offline`), `applied`, `built`, `errors` and `source_mtime` (the source's mtime, so the app can tell a save the host hasn't seen yet).
+  - A changed layout id means the keyboard was reflashed while connected. It asks again and rebuilds.
+
+## Menu-bar app
+
+- The Keyboard tab shows each base layer as the factory layer from the repo's `layers.json`, with the overlay over it. Cells the overlay changes get a dot.
+- The popover has **Use Factory** for a changed keycode or led. **Reset Layer** puts the whole layer back as an unsaved change.
+- **Save Layers** (⌘S) writes `layers-overlay.json`. It refuses once, as before, if no key would be `QK_BOOT` or reach `_MGMT`. The keyboard refuses such a file too.
+- The bar shows `layers-status.json`, for example:
+  - "On the keyboard: 3 changes from the factory layout."
+  - "Waiting for the host…"
+  - "refused", "safe start", "older firmware", and cells left out.
+
+## Limits and open items
+
+- The app takes the factory layers from the repo, not from the keyboard. If the repo's `layers.json` is edited and not flashed, Save drops cells that equal the repo's new values but not the flashed ones, until the next flash. A later step could have the keyboard report its compiled cells.
+- Editing needs the firmware repo, for the factory layers and the colour and define names. On a Mac without the repo the overlay still syncs and is built and used, but it can't be edited there.
+- Making the current layers the new factory defaults (writing them into `layers.json`) was dropped from the app here. It needs a flash to be safe, so it belongs with Build & Flash, which can write `layers.json`, build, flash, and then clear the overlay.
+- During safe start, the slave half's leds still show the overlay's colours.
+- Older versions of `layers.bin` are kept on the flash as `layers.bin~1`-`~5`, but nothing falls back to them yet.

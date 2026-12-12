@@ -20,6 +20,9 @@
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
+#if defined(LAYERS_OVERLAY_ENABLE)
+#    include "layers_overlay.h"
+#endif
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
@@ -335,6 +338,11 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             case _MEETING:
 #    if defined(MEETING_ENABLE)
                 meeting_receive(data);
+#    endif
+                break;
+            case _LAYERS:
+#    if defined(LAYERS_OVERLAY_ENABLE)
+                layers_overlay_receive(data);
 #    endif
                 break;
             // case _DRAGSCROLL:

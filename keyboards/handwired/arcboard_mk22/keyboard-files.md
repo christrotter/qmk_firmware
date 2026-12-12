@@ -157,6 +157,8 @@ Today QMK keeps settings in a 2 KB wear-leveling log in the last 128 KB internal
 
 `qmk-hid-host.json` syncs like the rest. Its WLED address (`apiEndpoint`) is the only machine-specific value: harmless while there's one WLED, revisit if another Mac gets its own.
 
+`layers-overlay.json` (the user's layer changes, firmware 5.11.0) syncs like the rest too, merged per cell. The host also writes `layers.bin`, built from it for the keyboard's firmware, outside the sync: it's never merged or pulled, only rebuilt ([`layers-overlay.md`](layers-overlay.md)).
+
 ## On the board
 
 ### Fins as a progress bar

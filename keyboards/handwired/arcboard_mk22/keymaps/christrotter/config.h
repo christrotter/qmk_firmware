@@ -34,6 +34,11 @@
 #define EECONFIG_USER_DATA_VERSION 0x41524301
 
 // clock.c: the slave shows the host's time (24h) in the appsense cell, kept in the rtc while the host is away
+// the layers overlay's safe start (layers_overlay.c): holding this key on the half with usb while plugging in runs the
+// compiled layers, ignoring layers.bin, until the next power-up. the second thumb key, beside bootmagic's first
+#define LAYERS_OVERLAY_SAFE_ROW_LEFT 0
+#define LAYERS_OVERLAY_SAFE_ROW_RIGHT 11
+#define LAYERS_OVERLAY_SAFE_COL 1
 #define CLOCK_SYNC_TOLERANCE_S 2 // seconds the rtc may be off before a sync from the host or master rewrites it
 #define SPLIT_WPM_ENABLE // the slave's display shows wpm too
 

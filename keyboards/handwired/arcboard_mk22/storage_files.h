@@ -50,3 +50,6 @@ void storage_files_mounted(lfs_t *fs);                                     // af
 void storage_files_handle(lfs_t *fs, bool mounted, const uint8_t *request, uint8_t *reply); // one 32-byte packet
 void storage_files_idle(lfs_t *fs);                                        // drops a write or read left open too long
 void storage_files_reset(void);                                            // forget open files (before a format)
+// file thread: a host file was committed or deleted (name), or the file system was just mounted (NULL: any may have
+// changed). weak; the keymap's layers overlay reloads layers.bin from it
+void storage_file_changed_user(lfs_t *fs, const char *name);

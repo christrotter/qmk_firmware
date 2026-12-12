@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.11.0 | 2026-12-12 | the layers overlay | minor | yes | yes | layer changes made in the menu-bar app reach the keyboard without flashing: qmk-hid-host writes them to `/host/layers.bin`, which both halves read over the compiled layers; the compiled layers stay the factory defaults |
 | 5.10.0 | 2026-12-12 | key colours from app profiles | minor | yes | yes | an app profile can colour any key or thumb, not only the dpads, from the board in the menu-bar app's Keyboard tab |
 | 5.9.0 | 2026-12-11 | encoder colours from app profiles | minor | yes | yes | an app profile can set each encoder's own colour and its colour for each turn, from the board view's encoder popover in the menu-bar app |
 | 5.8.0 | 2026-12-11 | encoder leds follow the turn | minor | | | after a step, the ring's top or bottom quarter and a top encoder's top or bottom half fade in to white (up) or red (down), hold 300 ms from the last step and fade back |
@@ -89,6 +90,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.11.0 (2026-12-12, the layers overlay)
+
+minor: the layers overlay (`layers_overlay.c`, `LAYERS_OVERLAY_ENABLE`, design in `layers-overlay.md`). Each half reads `/host/layers.bin` from its own SPI flash once the file system mounts (about 5 s after power-up) and whenever the host or the other half changes it (a new weak hook, `storage_file_changed_user`, from `storage_files.c`'s commit, delete and mount), checks it (format, size, checksum, every cell one this firmware has, and the layout id, a hash of the layers, custom keycodes and qmk's keycode ranges, so a file built for other numbering isn't used), and refuses one that would leave no key that is `QK_BOOT` or reaches `_MGMT` (unless the compiled layers have none either). The master swaps a new one in once every key is up. Its keycodes are read through `app_profile.c`'s `keymap_key_to_keycode` and its key and dpad colours through `layer_stack_color`, over the compiled layers'; anything it doesn't set is the compiled cell. Holding the second thumb key on the half with usb while plugging in (safe start) ignores the file until the next power-up; the slave half's leds still show the file's colours then. A new raw hid type, `_LAYERS` (`0x10`): info (the overlay's status, the layout id, the layer count, the cells in use) and each layer's name, which `gen-layers.py` now generates into `layers.c` as `layer_enum_names[]`. Both halves: each reads its own copy for its leds (`storage_replicate.c` copies the file across), and the storage hook changed, so flash both. Host: qmk-hid-host builds and sends `layers.bin` from the menu-bar app's `layers-overlay.json`; the old host never sends one, so nothing changes. Nothing saved in the EEPROM changes, so no `EE_CLR`. RAM: two 3.6 KB copies of the overlay (the live one and the one being loaded). Cost: one bit test per key and dpad led per active layer per rgb frame, ~-2 scans (estimated); loading reads the file on the file thread.
 
 ### 5.10.0 (2026-12-12, key colours from app profiles)
 

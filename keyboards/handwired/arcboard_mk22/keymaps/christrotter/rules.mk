@@ -24,6 +24,20 @@ ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
 endif
 endif
 
+# the layers overlay: layer edits from qmk-hid-host kept on the spi flash, read over the compiled layers; see
+# layers_overlay.c and layers-overlay.md. its lookups go through app_profile.c's keymap_key_to_keycode
+LAYERS_OVERLAY_ENABLE = yes
+ifeq ($(strip $(RAW_ENABLE)), yes)
+ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
+ifeq ($(strip $(STORAGE_ENABLE)), yes)
+ifeq ($(strip $(LAYERS_OVERLAY_ENABLE)), yes)
+	SRC += keymaps/christrotter/layers_overlay.c
+	OPT_DEFS += -DLAYERS_OVERLAY_ENABLE
+endif
+endif
+endif
+endif
+
 # meeting mute and camera keys, toggled through qmk-hid-host; see meeting.c and meeting-controls.md
 MEETING_ENABLE = yes
 ifeq ($(strip $(RAW_ENABLE)), yes)

@@ -147,6 +147,8 @@ static void abort_write(lfs_t *fs) {
     w.open = false;
 }
 
+__attribute__((weak)) void storage_file_changed_user(lfs_t *fs, const char *name) {}
+
 static void save_generation(lfs_t *fs) {
     lfs_file_t file;
     static struct lfs_file_config config = {.buffer = check_buffer};
@@ -200,6 +202,7 @@ void storage_files_mounted(lfs_t *fs) {
         if (lfs_file_read(fs, &file, &generation, sizeof(generation)) != sizeof(generation)) generation = 0;
         lfs_file_close(fs, &file);
     }
+    storage_file_changed_user(fs, NULL);
 }
 
 // ---- requests
@@ -373,6 +376,7 @@ static void commit(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
     generation++;
     save_generation(fs);
     put32(&reply[6], generation);
+    storage_file_changed_user(fs, w.name);
 }
 
 static void read_file(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
@@ -430,7 +434,11 @@ static void delete_file(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
             return;
         }
     }
-    if (!any) reply[5] = FILES_NOT_FOUND;
+    if (!any) {
+        reply[5] = FILES_NOT_FOUND;
+        return;
+    }
+    storage_file_changed_user(fs, name);
 }
 
 void storage_files_handle(lfs_t *fs, bool mounted, const uint8_t *req, uint8_t *reply) {

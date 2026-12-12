@@ -12,6 +12,9 @@
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
+#if defined(LAYERS_OVERLAY_ENABLE)
+#    include "layers_overlay.h"
+#endif
 
 _Static_assert(RGB_LEDS_PER_HALF * 2 == RGB_MATRIX_LED_COUNT, "RGB_LEDS_PER_HALF does not match the rgb_matrix layout in keyboard.json");
 _Static_assert(ONESHOT_TIMEOUT > 0, "ONESHOT_TIMEOUT must be positive");
@@ -30,7 +33,8 @@ static uint16_t half_base(void) {
 }
 
 // Get color from the layer stack; map is a per-layer table of {h, s, unused} entries, layer_entries long per layer.
-// _APP's entries come from the app profile instead; dpad: map is dpadmaps[], else ledmaps[]
+// _APP's entries come from the app profile instead, and the layers overlay's over the others; dpad: map is dpadmaps[],
+// else ledmaps[]
 static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, uint16_t map_index, bool dpad) {
     const uint8_t highest_layer = get_highest_layer(layer_state | default_layer_state);
 
@@ -43,6 +47,9 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
 
         uint8_t h = map[layer * layer_entries + map_index][0];
         uint8_t s = map[layer * layer_entries + map_index][1];
+#if defined(LAYERS_OVERLAY_ENABLE)
+        layers_overlay_colour(layer, dpad, map_index, &h, &s); // leaves h and s as they are where it sets nothing
+#endif
 #if defined(APP_PROFILE_ENABLE)
         if (layer == _APP && !(dpad ? app_profile_dpad_colour(map_index, &h, &s) : app_profile_key_colour(map_index, &h, &s))) {
             continue; // the profile leaves this led alone

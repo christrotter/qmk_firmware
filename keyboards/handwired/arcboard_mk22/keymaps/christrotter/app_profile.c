@@ -18,6 +18,9 @@
 #include "hid_functionality.h"
 #include "app_profile.h"
 #include "rgb_ledmaps.h"
+#if defined(LAYERS_OVERLAY_ENABLE)
+#    include "layers_overlay.h"
+#endif
 
 #ifndef APP_PROFILE_SYNC_MS
 #    define APP_PROFILE_SYNC_MS 1000 // master resends the profile's display state to the slave this often, even if unchanged
@@ -523,7 +526,8 @@ bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv) {
     return true;
 }
 
-// _APP's keycodes come from the live profile; every other layer is looked up as qmk core does (keymap_common.c)
+// _APP's keycodes come from the live profile; every other layer from the layers overlay where it sets the key, else as
+// qmk core looks it up (keymap_common.c)
 uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
     if (layer == _APP) {
         if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
@@ -534,6 +538,12 @@ uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
         }
         return KC_TRNS;
     }
+#if defined(LAYERS_OVERLAY_ENABLE)
+    uint16_t overlay;
+    if (layers_overlay_keycode(layer, key, &overlay)) {
+        return overlay;
+    }
+#endif
     if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
         return keycode_at_keymap_location(layer, key.row, key.col);
     }

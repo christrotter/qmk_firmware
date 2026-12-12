@@ -1,0 +1,36 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// the layers overlay: the user's changes to the compiled layers (keys, key and dpad leds, encoders), kept in
+// /host/layers.bin on the spi flash and read over the compiled ones, so a layer can change without flashing. the
+// compiled layers stay the factory defaults: with no file, a damaged one, one built for other firmware or one that
+// would leave no way to QK_BOOT or _MGMT, the keyboard uses them as they are. design and file format: layers-overlay.md
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "quantum.h"
+
+// what the overlay is doing, as reported to the host (LAYERS_INFO)
+typedef enum {
+    LAYERS_OVERLAY_NONE,           // no layers.bin (or no storage yet): the compiled layers
+    LAYERS_OVERLAY_APPLIED,        // in use
+    LAYERS_OVERLAY_PENDING,        // loaded, waiting for every key to be up
+    LAYERS_OVERLAY_OTHER_FIRMWARE, // built for firmware whose layers or keycodes are numbered differently
+    LAYERS_OVERLAY_DAMAGED,        // unreadable, the wrong size or checksum, or a cell this firmware hasn't got
+    LAYERS_OVERLAY_REFUSED,        // it would leave no key that is QK_BOOT or reaches _MGMT
+    LAYERS_OVERLAY_SAFE_START,     // skipped: the safe start key was held at power-up
+} layers_overlay_status_t;
+
+// both halves, from keyboard_post_init_user: notes a held safe start key (master)
+void layers_overlay_post_init(void);
+// both halves, every housekeeping pass: swaps in a newly loaded overlay (the master once every key is up)
+void layers_overlay_task(void);
+// master: a raw hid packet of type _LAYERS (hid_functionality.c)
+void layers_overlay_receive(const uint8_t *data);
+
+// master: a layer's keycode from the overlay; false when the overlay doesn't set it
+bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode);
+// both halves: a led's colour from the overlay, index as layer_stack_color's (dpad: DPADMAP's, else ledmaps[]' chain
+// order); false when the overlay doesn't set it
+bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h, uint8_t *s);

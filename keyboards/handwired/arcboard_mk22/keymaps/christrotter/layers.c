@@ -142,6 +142,18 @@ const dpadmap dpadmaps[] = {
     [_MGMT]    = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___),
 };
 
+// each layer's name, for qmk-hid-host (layers_overlay.c reports them): the layers overlay and app profiles name
+// layers, since their numbers move whenever the layer enum does
+const char *const layer_enum_names[] = {
+    [_QWERTY]  = "_QWERTY",
+    [_MOUSE]   = "_MOUSE",
+    [_SYMBOLS] = "_SYMBOLS",
+    [_NAV]     = "_NAV",
+    [_RECT]    = "_RECT",
+    [_APP]     = "_APP",
+    [_MGMT]    = "_MGMT",
+};
+
 const ledmap ledmaps[] = {
     [_QWERTY] = LEDMAP(
         CYAN,    CYAN,    ___o___, ___o___, ___o___, ___o___,     ORANGE,  ___o___, ___o___, PINK,    CYAN,     CYAN,
