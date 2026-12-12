@@ -78,3 +78,10 @@ Changes that look worthwhile but that we've decided against, and why. Check here
 - **Why we won't:** the user doesn't want the solo-then-duet behaviour the fix would give, and is happy with the chime as it is (2026-12-10).
 - **Not tried:** the fix, or reproducing the cut-off (boot the master alone, plug in the slave ~1.5 s later). A USB suspend (`suspend_power_down_quantum` stops all notes, master only) wasn't ruled out as the cause.
 - **Look again if:** the cut-off chime starts to bother the user, or happens often.
+
+## qmk-hid-host draws the WLED sleep sparkle and streams it over DDP
+
+- **Change:** qmk-hid-host would run the keyboard's `SLEEP_SPARKLE` maths (5 s smoothstep + gamma, the same twinkles per LED) across the whole strip and send the frames to WLED over DDP (UDP 4048, ~42 fps), instead of running a WLED effect. Never built.
+- **Why it looked worth doing (2026-12-12):** no WLED effect matches the keyboard's twinkle; this would match it exactly, and WLED's segments wouldn't need saving and restoring around sleep.
+- **Why we won't:** the Mac is usually asleep while the keyboard sleeps, so the host can't send frames (the user). The sparkle has to run on WLED itself; it's Twinklefox now.
+- **Look again if:** something always awake (not the Mac) can reach WLED, or the sparkle is written as a WLED usermod.
