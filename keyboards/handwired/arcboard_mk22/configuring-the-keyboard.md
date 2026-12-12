@@ -44,8 +44,9 @@ flowchart TB
 |---|---|
 | Factory defaults: the layers compiled into the firmware, from `layers.json` | **Works** |
 | App profiles: the `_APP` layer, changed live for the app in front | **Works** |
-| Your configuration: edits made in the menu-bar app, stored on the keyboard, applied without flashing | **Built** 2026-12-12 (firmware 5.11.0 and qmk-hid-host), not yet checked on the keyboard |
-| Use Factory, Reset Layer, the keyboard refusing an unsafe configuration, safe start | **Built** with it, not yet checked on the keyboard |
+| Your configuration: edits made in the menu-bar app, stored on the keyboard, applied without flashing | **Works** (firmware 5.11.0 and qmk-hid-host, 2026-12-12) |
+| Use Factory, Reset Layer, safe start | **Works** |
+| The keyboard refusing an unsafe configuration | **Built**, not yet seen on the keyboard |
 | Reset everything in one go, falling back to an older copy on the keyboard, promoting your configuration to the factory defaults from the app | **Not built**; see below for what to do meanwhile |
 
 The design and file formats are in [`layers-overlay.md`](layers-overlay.md).
