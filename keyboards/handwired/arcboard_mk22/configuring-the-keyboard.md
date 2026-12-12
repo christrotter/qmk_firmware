@@ -1,0 +1,212 @@
+# Configuring the keyboard: factory defaults, your configuration, and app profiles
+
+This guide explains how the arcboard's keys, encoders and lights are configured, where each setting lives, and what happens when something goes wrong. It assumes you know roughly what QMK is, and explains where this keyboard works differently.
+
+## TL;DR
+
+- **Three layers of configuration, stacked:**
+  - **Factory defaults:** compiled into the firmware.
+  - **Your configuration:** your edits, stored on the keyboard.
+  - **App profiles:** sent live for the app in front.
+- **You change keys in the menu-bar app, not in code.** Your configuration takes effect without flashing (planned; today a change to a base layer still means build and flash).
+- **Your configuration holds only what you changed.** Every other key falls through to the factory default, so a firmware update's new defaults still show up.
+- **If your configuration is lost, damaged or doesn't fit the firmware, the keyboard uses the factory defaults.** Your Mac keeps a backup to put it back.
+- **You can't lock yourself out:**
+  - the app warns before a risky change;
+  - the keyboard refuses a configuration with no way to `_MGMT` or `QK_BOOT` (planned);
+  - safe start ignores your configuration for one session (planned);
+  - the reset button always reaches the bootloader.
+
+```mermaid
+flowchart TB
+    subgraph Mac["Your Mac"]
+        app["Menu-bar app<br/>edit keys, LEDs, app profiles"]
+        backup[("Backup<br/>last 5 versions")]
+        repo[("Firmware repo<br/>layers.json")]
+    end
+    subgraph KB["Keyboard"]
+        profile["App profile (_APP)<br/>live, for the app in front<br/>needs the host running"]
+        overlay["Your configuration (planned)<br/>only the keys you changed<br/>on the keyboard's flash chip"]
+        factory["Factory defaults<br/>compiled into the firmware<br/>always there"]
+    end
+    key(["A key press"]) --> profile
+    app -- "an app comes to the front" --> profile
+    app -- "Save Layers (planned)" --> overlay
+    overlay <-. "synced" .-> backup
+    repo -- "build and flash" --> factory
+    profile -- "keys the profile doesn't set" --> overlay
+    overlay -- "keys you didn't change, or all of them if your configuration<br/>is wiped, damaged, made for other firmware, or skipped by safe start" --> factory
+```
+
+## Status
+
+Some of this works today and some is planned. Each section says which, and this table sums it up:
+
+| Part | State |
+|---|---|
+| Factory defaults: the layers compiled into the firmware, from `layers.json` | **Works today** |
+| App profiles: the `_APP` layer, changed live for the app in front | **Works today** |
+| Editing layers in the menu-bar app (Save writes `layers.json`; you build and flash) | **Works today** |
+| Your configuration: edits stored on the keyboard, applied without flashing | **Planned** (design stage) |
+| Safe start, Reset Layers, and the keyboard refusing an unsafe configuration | **Planned**, with the configuration above |
+
+Until the planned parts land, any change to a base layer still means building and flashing. The rest of this guide describes how things will work once they're done, and marks each planned piece.
+
+## How stock QMK works
+
+In stock QMK the keymap is C code. You edit it, compile it, and flash the result onto the keyboard. Changing a key means rebuilding the firmware, and the keymap and the firmware are one thing.
+
+VIA (QMK's dynamic keymap) adds a second copy: the whole keymap is stored in the keyboard's settings memory, and an app edits that copy over USB without flashing. The compiled keymap is only used to fill that copy the first time, or after a reset. From then on the stored copy is the keymap, which has two consequences:
+
+- A firmware update with new default keys doesn't show them. The stored copy hides them until you reset it.
+- Resetting the stored copy throws away all your edits at once.
+
+## How this keyboard works: three layers of configuration
+
+This keyboard keeps three things apart, stacked one on top of the next:
+
+```
+   app profile (_APP)        changes with the app in front; from the Mac, kept in the keyboard's memory
+          ▲
+   your configuration        your edits, stored on the keyboard's flash chip            (planned)
+          ▲
+   factory defaults          compiled into the firmware, from layers.json
+```
+
+**Factory defaults** are the layers compiled into the firmware: every key, LED, dpad and encoder on every layer. Their source is `layers.json` in the firmware repo (`keymaps/christrotter/layers.json`). The build turns it into `layers.c`, which the keymap includes. They're always there, can't be damaged by anything you do in the app, and change only when you build and flash new firmware. A wiped keyboard starts from them.
+
+**Your configuration** (planned) is the edits you make in the menu-bar app, stored on the keyboard's own flash chip. It's an overlay, not a copy: it holds only the keys and LEDs you've changed, and every other key falls through to the factory default. This is the main difference from VIA:
+
+- A firmware update that changes a default you never touched shows up straight away.
+- A key you did change keeps your setting.
+- Deleting your configuration returns the keyboard to the factory defaults, and nothing is lost that you can't get back (see "Backups" below).
+
+**App profiles** are the `_APP` layer. While an app is in front, the host on your Mac sends the keyboard that app's controls, and they sit on top of everything else. Like the overlay, a profile only changes what it sets; the rest falls through. Profiles live in the keyboard's memory, not on its flash, so they need the host running to arrive.
+
+### What decides a keypress
+
+For each key press the keyboard looks at the active layers from the top down, as QMK does. On each layer it uses:
+
+1. the app profile's setting, if it's the `_APP` layer and the profile sets this key;
+2. otherwise, your configuration for this key on this layer, if you've changed it (planned);
+3. otherwise, the factory default.
+
+A key that's transparent at the end of that goes on to the next layer down, as in QMK. LED colours are chosen the same way.
+
+## Where everything lives
+
+| What | Where | Survives |
+|---|---|---|
+| Factory defaults | the firmware on the keyboard, built from `layers.json` in the firmware repo | everything except flashing different firmware |
+| Your configuration (planned) | a file on the keyboard's flash chip, copied to both halves | unplugging, power cuts, flashing new firmware |
+| A backup of your configuration (planned) | on your Mac, next to the host's config, with the last 5 versions | whatever happens to the keyboard |
+| App profiles | `profiles.json` on your Mac (`~/Documents/qmk-hid-host/`), also backed up to the keyboard's flash | on the keyboard, unplugging only until the host sends them again |
+| Settings (brightness, haptics, palette, ...) | QMK's settings store, on the keyboard's flash chip | flashing; cleared by `EE_CLR` or bootmagic |
+
+The keyboard carries both your configuration and a backup of your profiles, so plugging it into another Mac with the host installed brings your setup with it.
+
+## Everyday tasks
+
+### Change a key or a colour on a layer
+
+Open the menu-bar app's Keyboard tab and pick the layer. Then click the key, dpad or encoder (or Tab to it and press Return), and choose what it does: search for a keycode, press Record and press the shortcut, or choose Transparent. You can also pick its LED colour.
+
+Your changes stay unsaved, marked • on the layer's tab, until you press Save Layers (⌘S). ⌘Z undoes.
+
+- **Today:** Save writes `layers.json` and `layers.c` in the firmware repo, and the change reaches the keyboard when you build and flash.
+- **Planned:** Save sends your configuration to the keyboard, and the change works at once, with no build.
+
+### Set what keys do in one app
+
+Pick APP in the Keyboard tab, choose the app's profile (or add one with `+`), and set its keys. Saving updates the keyboard the next time that app comes to the front. This works today.
+
+### Put one key, a layer, or everything back to the factory default (planned)
+
+In the key's editor, choose "Factory default" to drop your setting for that key. Reset Layer does the same for a whole layer, and Reset Layers for everything. Resetting only deletes your edits; the factory defaults are always there underneath.
+
+### Make your configuration the new factory defaults
+
+Your configuration is personal and portable. The factory defaults are what the firmware ships with. To promote your configuration, do this on the Mac that holds the firmware repo:
+
+1. Save your edits into `layers.json`.
+2. Commit them.
+3. Build and flash, with the firmware's `VERSION` and `release.md` updated.
+
+Once the new firmware is on, your overlay matches the defaults and can be cleared.
+
+### Move the keyboard to another Mac
+
+Install the host on the new Mac and plug in the keyboard. Your configuration is already on the keyboard, and the host pulls your profiles from it. Nothing has to be copied by hand.
+
+### Update the firmware
+
+Flash as usual: `build.sh flash`, or double-tap the reset button and copy the `.uf2` file. Flashing replaces the factory defaults but doesn't touch your configuration (planned), which goes on applying on top of the new defaults. If the new firmware changes the keyboard's layout or layer list in a way the old configuration can't fit, see "The firmware changed under your configuration" below.
+
+## When something goes wrong
+
+The rule behind all of this: **the factory defaults are always there, and nothing you can do from the app removes them.** At worst a mistake costs you your configuration for a while, never a working keyboard. The worst case is pressing a reset button.
+
+### Your configuration is wiped
+
+On purpose (Reset Layers) or not, the keyboard goes back to the factory defaults straight away, with no reboot. To get your configuration back, restore it from your Mac's backup in the app's Backup History tab (planned), or rebuild it in the editor.
+
+### The configuration file is damaged
+
+The flash chip's filesystem writes a new copy of a file and only switches to it once it's complete, so a cable pulled mid-save leaves the old copy in place. That was tested on this keyboard for the profile backups. If a file is still damaged, its checksum fails and the keyboard ignores it, using the factory defaults (planned). The host sees this and sends your configuration again from the Mac's copy.
+
+### The firmware changed under your configuration
+
+A configuration is made for one firmware: its layers, its key positions and its custom keycodes. Each configuration records which firmware it was made for (planned). If you flash firmware it doesn't fit, the keyboard ignores it and uses the factory defaults, rather than putting your keys on the wrong layer. The host has your configuration by name (`MO(_NAV)`, not a number), so it rebuilds it for the new firmware and sends it again. A setting that no longer has anywhere to go, such as a key on a layer that was removed, is reported in the app rather than dropped silently.
+
+### A configuration locks you out
+
+Some keys are how you get back in: the one that reaches `_MGMT` (with `QK_BOOT`, `EE_CLR` and the config screen), and `QK_BOOT` itself. Three things stand between you and losing them:
+
+1. **The app warns** in the key's editor before you change one of them. If a save would leave no `QK_BOOT` or no way to `_MGMT`, it refuses once and saves only if you press Save again. This works today.
+2. **The keyboard checks too** (planned): it refuses a configuration that removes every way to `QK_BOOT` and `_MGMT`, whatever sent it.
+3. **Safe start** (planned): hold a chosen key on the USB half while plugging in, and the keyboard starts on the factory defaults for that session, ignoring your configuration. You can then use Reset Layers or fix the key in the app. Which key is still to be decided; it won't be the bootmagic key, which does something else (below).
+
+### The keyboard won't respond, or you need the bootloader
+
+These work whatever your configuration is, because they don't go through the keymap:
+
+| How | What it does |
+|---|---|
+| `QK_BOOT`, on `_MGMT` | enters the bootloader, ready to flash |
+| Bootmagic: hold the USB half's first thumb key (Backspace on the left half, Space on the right) while plugging in | **clears the keyboard's settings** (brightness, haptics, palette, ...) and enters the bootloader. It doesn't clear your configuration or profiles |
+| Double-tap the reset button (onboard or remote) | enters the bootloader (tinyuf2) |
+| The reset button once | restarts the keyboard |
+
+From the bootloader, `build.sh flash` (or copying the `.uf2` file to the drive that appears) puts firmware on. Neither the settings nor your configuration are needed to get there.
+
+### The two halves disagree
+
+Keys are worked out on the USB half only, so what you type is always right. The other half draws its own LEDs, so for a moment after a change its LEDs can show the old configuration. The keyboard copies the new one across and both halves show the same version (planned), as it already does for the profile backups.
+
+### The host isn't running
+
+Your configuration lives on the keyboard and doesn't need the host (planned). App profiles do: the last one sent stays on until the keyboard is unplugged or another arrives, and after unplugging, `_APP` is empty until the host sends one again. The `APPSENSE` cell on the keyboard's screen shows whether the host is connected.
+
+### You edited on two Macs
+
+Profile changes made on two Macs are merged, and the app asks only when the same profile changed on both. Your configuration is planned to work the same way, per key: changes to different keys merge, and the same key changed on both Macs is a question for you.
+
+### The flash chip fails
+
+If the chip stops working, the keyboard can't read your configuration, profile backups or settings, and runs on the factory defaults and its compiled settings. The config screen (`UI_CONFIG` on `_MGMT`) shows the chip's health. Your configuration and profiles are still on your Mac.
+
+## Backups
+
+Your Mac keeps a copy of your configuration (planned) and your profiles, with the last 5 versions of each, in the app's Backup History tab. The firmware repo keeps the factory defaults under git. Between them, losing the keyboard, its flash chip or a Mac loses nothing that can't be put back.
+
+## Summary
+
+| | Stock QMK | VIA | This keyboard |
+|---|---|---|---|
+| Change a key | edit C, build, flash | in an app, at once | in an app, at once (planned; today: build and flash) |
+| Where edits live | in the firmware | a full keymap copy on the keyboard | only your changes, on the keyboard, backed up on your Mac |
+| New firmware defaults | appear | hidden until the copy is reset | appear, except where you've changed the key |
+| Wiping your edits | n/a | back to the compiled keymap | back to the factory defaults, at once |
+| Damaged or mismatched edits | n/a | can leave a confusing keymap | ignored; factory defaults used |
+| Per-app keys | no | no | app profiles |
+| Locking yourself out | possible | possible | warned in the app, refused by the keyboard (planned), safe start (planned) |

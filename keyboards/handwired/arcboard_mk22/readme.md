@@ -10,6 +10,8 @@ After the failure of mk20, and mk21, we're finally at mk22 - success! \o/
 
 See Imgur gallery for more pics: [mk22 Imgur gallery](https://imgur.com/a/RaC9AYa)
 
+How the keys, encoders and lights are configured (factory defaults, your configuration and app profiles), and what to do when something goes wrong: [`configuring-the-keyboard.md`](configuring-the-keyboard.md).
+
 Yes, I know the left LCD is broken.  It's important to show real life.  I maybe dropped it a few months ago - replacement on the way.
 
 # Learnings
