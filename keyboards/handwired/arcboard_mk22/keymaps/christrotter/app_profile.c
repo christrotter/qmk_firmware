@@ -5,7 +5,8 @@
 // packets (begin, entries, commit), the master stages it and swaps it in once every key is up, so a key held across
 // the swap can't come back up as a different keycode and stick. _APP's keycodes come from the live profile through
 // keymap_key_to_keycode; anything the profile doesn't set is KC_TRNS and falls through to the layers below. the slave
-// only needs what it shows (label, colour, dpad leds), which the master syncs over an rpc. formats: app-profiles.md
+// only needs what it shows (label, colour, key, dpad and encoder leds), which the master syncs over rpcs. formats:
+// app-profiles.md
 
 #include QMK_KEYBOARD_H
 #include <string.h>
@@ -16,6 +17,7 @@
 #include "keymap_introspection.h"
 #include "hid_functionality.h"
 #include "app_profile.h"
+#include "rgb_ledmaps.h"
 
 #ifndef APP_PROFILE_SYNC_MS
 #    define APP_PROFILE_SYNC_MS 1000 // master resends the profile's display state to the slave this often, even if unchanged
@@ -75,6 +77,24 @@ _Static_assert(NUM_ENCODERS_LEFT == NUM_ENCODERS_RIGHT, "the encoder led sync ex
 #define DPAD_NO_LED 0xFF
 static const uint8_t dpad_led_for_col[MATRIX_COLS] = {1, 0, 2, 3, DPAD_NO_LED, DPAD_NO_LED}; // left, up, down, right, press
 
+// the key leds (keys and thumbs) a profile can colour, in ledmaps[]' chain order: the left half's, then the right's
+#define KEY_LEDS (RGB_LEDMAP_PER_HALF * 2)
+// a key's led, found as meeting.c finds one (keyboard.json gives its leds no matrix positions): LAYOUT gives each matrix
+// position its LAYOUT argument (+1; 0 is no key), and LEDMAP, whose arguments are LAYOUT's first five rows (the keys and
+// thumbs), puts those arguments in chain order
+static const uint8_t layout_arg[MATRIX_ROWS][MATRIX_COLS] = LAYOUT(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74);
+static const uint8_t ledmap_arg[KEY_LEDS] = LEDMAP(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57);
+#define NO_KEY_LED 0xFF
+
+// the slave half's key leds go over in two rpcs, as they don't fit one
+#define KEY_LEDS_PER_SYNC 15
+#define KEY_SYNCS ((RGB_LEDMAP_PER_HALF + KEY_LEDS_PER_SYNC - 1) / KEY_LEDS_PER_SYNC)
+typedef struct PACKED {
+    uint8_t first; // the half's led this part starts at, 0 for the half's first
+    uint8_t leds[KEY_LEDS_PER_SYNC][2]; // h, s; past the half's last led, unused
+} app_key_sync_t;
+_Static_assert(sizeof(app_key_sync_t) <= RPC_M2S_BUFFER_SIZE, "app_key_sync_t doesn't fit the split rpc buffer");
+
 // what both halves show; the master syncs it to the slave
 typedef struct PACKED {
     uint16_t generation; // counts swaps on the master, so the display can tell a new profile from the old one
@@ -96,6 +116,7 @@ typedef struct {
     uint16_t   keys[SLOT_KEYS_END];
     uint16_t   encoders[NUM_ENCODERS * NUM_DIRECTIONS];
     uint8_t    encoder_leds[NUM_ENCODERS][APP_ENC_LEDS][2]; // h, s: still, ccw, cw; the slave fills in only its half's
+    uint8_t    key_leds[KEY_LEDS][2];                       // h, s, in chain order; the slave fills in only its half's
     app_view_t view;
 } app_profile_t;
 
@@ -115,6 +136,8 @@ static app_view_t    incoming; // slave: the master's latest, copied in on the s
 static volatile bool incoming_ready;
 static app_enc_sync_t incoming_enc;
 static volatile bool  incoming_enc_ready;
+static app_key_sync_t incoming_keys[KEY_SYNCS];
+static volatile bool  incoming_keys_ready[KEY_SYNCS];
 
 static void clear_profile(app_profile_t *p) {
     for (uint16_t i = 0; i < SLOT_KEYS_END; i++) {
@@ -127,6 +150,21 @@ static void clear_profile(app_profile_t *p) {
     memset(p->view.colour, NO_COLOUR, sizeof(p->view.colour));
     memset(p->view.dpad, NO_COLOUR, sizeof(p->view.dpad));
     memset(p->encoder_leds, NO_COLOUR, sizeof(p->encoder_leds));
+    memset(p->key_leds, NO_COLOUR, sizeof(p->key_leds));
+}
+
+// a key's led in chain order, or NO_KEY_LED for a key without one (the paddles and dpads)
+static uint8_t key_led_for_slot(uint8_t slot) {
+    const uint8_t arg = layout_arg[slot / MATRIX_COLS][slot % MATRIX_COLS];
+    if (arg == 0) {
+        return NO_KEY_LED;
+    }
+    for (uint8_t i = 0; i < KEY_LEDS; i++) {
+        if (ledmap_arg[i] == arg - 1) {
+            return i;
+        }
+    }
+    return NO_KEY_LED;
 }
 
 static void send_ack(uint16_t generation, uint8_t status, uint8_t ignored) {
@@ -162,7 +200,12 @@ static bool stage_entry(const uint8_t *e) {
     }
     if (slot < SLOT_KEYS_END) {
         staged.keys[slot] = keycode;
-        // only the dpads' leds can be overridden so far; other keys' led colours are left alone
+        const uint8_t key_led = key_led_for_slot(slot);
+        if (key_led != NO_KEY_LED) {
+            staged.key_leds[key_led][0] = e[6];
+            staged.key_leds[key_led][1] = e[7];
+            return true;
+        }
         const uint8_t row = slot / MATRIX_COLS;
         const uint8_t led = dpad_led_for_col[slot % MATRIX_COLS];
         if ((row == DPAD_ROW_LEFT || row == DPAD_ROW_RIGHT) && led != DPAD_NO_LED) {
@@ -330,6 +373,23 @@ static void app_enc_sync_handler(uint8_t in_len, const void *in_data, uint8_t ou
     }
 }
 
+// slave, on the serial thread mid-transaction: only copies; app_profile_task takes it
+static void app_key_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+    if (in_len != sizeof(app_key_sync_t)) {
+        return;
+    }
+    const uint8_t part = ((const app_key_sync_t *)in_data)->first / KEY_LEDS_PER_SYNC;
+    if (part < KEY_SYNCS) {
+        memcpy(&incoming_keys[part], in_data, sizeof(app_key_sync_t));
+        incoming_keys_ready[part] = true;
+    }
+}
+
+// this half's first key led in chain order
+static uint8_t half_first_key_led(bool left) {
+    return left ? 0 : RGB_LEDMAP_PER_HALF;
+}
+
 // the first encoder index on the half that isn't this one
 static uint8_t other_half_first_encoder(void) {
     return is_keyboard_left() ? NUM_ENCODERS_LEFT : 0;
@@ -342,7 +402,19 @@ static bool send_sync(void) {
     }
     app_enc_sync_t enc = {.generation = live.view.generation};
     memcpy(enc.leds, live.encoder_leds[other_half_first_encoder()], sizeof(enc.leds));
-    return transaction_rpc_send(RPC_ID_USER_APP_ENC_SYNC, sizeof(enc), &enc);
+    if (!transaction_rpc_send(RPC_ID_USER_APP_ENC_SYNC, sizeof(enc), &enc)) {
+        return false;
+    }
+    const uint8_t first = half_first_key_led(!is_keyboard_left());
+    for (uint8_t part = 0; part < KEY_SYNCS; part++) {
+        app_key_sync_t keys = {.first = part * KEY_LEDS_PER_SYNC};
+        memset(keys.leds, NO_COLOUR, sizeof(keys.leds));
+        memcpy(keys.leds, live.key_leds[first + keys.first], MIN(KEY_LEDS_PER_SYNC, RGB_LEDMAP_PER_HALF - keys.first) * 2);
+        if (!transaction_rpc_send(RPC_ID_USER_APP_KEY_SYNC, sizeof(keys), &keys)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // master: sends the view on a change, and again every APP_PROFILE_SYNC_MS in case the slave missed it or restarted
@@ -372,6 +444,7 @@ void app_profile_post_init(void) {
     clear_profile(&live);
     transaction_register_rpc(RPC_ID_USER_APP_SYNC, app_sync_handler);
     transaction_register_rpc(RPC_ID_USER_APP_ENC_SYNC, app_enc_sync_handler);
+    transaction_register_rpc(RPC_ID_USER_APP_KEY_SYNC, app_key_sync_handler);
 }
 
 void app_profile_task(void) {
@@ -388,6 +461,15 @@ void app_profile_task(void) {
             // this half's encoders: the master sent the half that isn't its own
             const uint8_t first = is_keyboard_left() ? 0 : NUM_ENCODERS_LEFT;
             memcpy(live.encoder_leds[first], incoming_enc.leds, sizeof(incoming_enc.leds));
+        }
+        // this half's key leds, likewise
+        const uint8_t first = half_first_key_led(is_keyboard_left());
+        for (uint8_t part = 0; part < KEY_SYNCS; part++) {
+            if (incoming_keys_ready[part]) {
+                incoming_keys_ready[part] = false;
+                const uint8_t at          = incoming_keys[part].first;
+                memcpy(live.key_leds[first + at], incoming_keys[part].leds, MIN(KEY_LEDS_PER_SYNC, RGB_LEDMAP_PER_HALF - at) * 2);
+            }
         }
     }
 }
@@ -417,6 +499,15 @@ bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s) {
     }
     *h = live.view.dpad[index][0];
     *s = live.view.dpad[index][1];
+    return !(*h == NO_COLOUR && *s == NO_COLOUR);
+}
+
+bool app_profile_key_colour(uint8_t index, uint8_t *h, uint8_t *s) {
+    if (!live.view.active || index >= KEY_LEDS) {
+        return false;
+    }
+    *h = live.key_leds[index][0];
+    *s = live.key_leds[index][1];
     return !(*h == NO_COLOUR && *s == NO_COLOUR);
 }
 

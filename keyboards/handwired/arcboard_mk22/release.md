@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.10.0 | 2026-12-12 | key colours from app profiles | minor | yes | yes | an app profile can colour any key or thumb, not only the dpads, from the board in the menu-bar app's Keyboard tab |
 | 5.9.0 | 2026-12-11 | encoder colours from app profiles | minor | yes | yes | an app profile can set each encoder's own colour and its colour for each turn, from the board view's encoder popover in the menu-bar app |
 | 5.8.0 | 2026-12-11 | encoder leds follow the turn | minor | | | after a step, the ring's top or bottom quarter and a top encoder's top or bottom half fade in to white (up) or red (down), hold 300 ms from the last step and fade back |
 | 5.7.1 | 2026-12-11 | issue 35, chip selects at boot | patch | | | the trackball's and display's chip selects are driven high before the boot read of the settings, so neither can answer over it |
@@ -88,6 +89,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.10.0 (2026-12-12, key colours from app profiles)
+
+minor: a key slot's led byte now colours that key's or thumb's led while the profile is on, as it already did on the dpads; unset ones fall through to the layers below as before. `app_profile.c` finds a key's led from its matrix position the way `meeting.c` does, through the `LAYOUT` and `LEDMAP` macros, and `layer_stack_color` (`rgb_ledmaps.c`) asks `app_profile_key_colour` for `_APP`. The paddles have no leds. The wire format is unchanged (the led bytes were ignored on these keys), so the old host works as before. Both halves: a new rpc, `RPC_ID_USER_APP_KEY_SYNC`, sent twice per profile sync, carries the slave half's 29 key colours (15 and 14 per rpc; 58 bytes don't fit one 32-byte rpc), so flash both. Host: qmk-hid-host with a colour in a key's popover on the Keyboard tab's APP board. Nothing saved changes, so no `EE_CLR`. Cost: one more lookup per key led per rgb frame while `_APP` is on, and two more 32-byte rpcs per profile sync (on a change and every 1 s, ~0.8 ms of serial a second), ~-3 scans (estimated).
 
 ### 5.9.0 (2026-12-11, encoder colours from app profiles)
 

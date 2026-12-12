@@ -535,7 +535,7 @@ Fallback: v2.7.0, the firmware from before this work, is saved as known-good (`p
 
 Built 2026-12-08 as 2.8.0 (`app_profile.c`; readme "app profiles"), and its board checks all passed the same day. As built:
 - `_APP` is layer 5, between `_KICAD` and `_MOUSE`, so the layers above move up one until phase 3.
-- Key slots take keycodes anywhere, but only the dpads' leds take colours so far. An entry's led for another key, or for an encoder (whose leds light the whole encoder), is ignored. Other keys' leds need a matrix-to-led table, which `keyboard.json` doesn't have.
+- Key slots take keycodes anywhere, but only the dpads' leds take colours so far. An entry's led for another key, or for an encoder (whose leds light the whole encoder), is ignored. Other keys' leds need a matrix-to-led table, which `keyboard.json` doesn't have. (Since then: the encoders' in 5.9.0, the keys' and thumbs' in 5.10.0, found through the `LAYOUT` and `LEDMAP` macros.)
 - `_APP` is on while the profile has a label or any entry.
 - Each push replaces the whole profile, so a slot it leaves out goes back to the layers below. A profile with no label shows `APP` with a white fin (`LAYER_APP_COLOUR`).
 
@@ -649,7 +649,7 @@ Profiles use names, not IDs. The first iteration's names (matrix and encoder num
 | `R_TOP_UPPER` | `0x98` / `0x99` | encoder 4 | page down / up |
 | `R_RING` | `0x9A` / `0x9B` | encoder 5 | `ALT_TAB` / `SFT_ALT_TAB` |
 
-Every other key (qmk-hid-host 2026-12-12, step 4d of `menu-bar-app-redesign.md`; no firmware change) is named by its place in the keymap's `LAYOUT`, in reading order: `L_R1_C1`..`L_R4_C6` and `R_R1_C1`..`R_R4_C6` (rows top to bottom, columns left to right across the board, so the right half's `C1` is its inner column, Y on QWERTY), `L_THUMB_1`..`5` and `R_THUMB_1`..`5` (1 is Backspace / Space, then round the trackball), `L_PADDLE_1`..`3` and `R_PADDLE_1`..`3` (`LAYOUT`'s order). Each is its matrix position's slot (`key_slot` in the host's `src/profiles/mod.rs`, tested against `keyboard.json`). A key's `led` is only shown on the dpads so far (`app_profile.c`), so the editor offers a colour only there and on the encoders.
+Every other key (qmk-hid-host 2026-12-12, step 4d of `menu-bar-app-redesign.md`; no firmware change) is named by its place in the keymap's `LAYOUT`, in reading order: `L_R1_C1`..`L_R4_C6` and `R_R1_C1`..`R_R4_C6` (rows top to bottom, columns left to right across the board, so the right half's `C1` is its inner column, Y on QWERTY), `L_THUMB_1`..`5` and `R_THUMB_1`..`5` (1 is Backspace / Space, then round the trackball), `L_PADDLE_1`..`3` and `R_PADDLE_1`..`3` (`LAYOUT`'s order). Each is its matrix position's slot (`key_slot` in the host's `src/profiles/mod.rs`, tested against `keyboard.json`). A key's `led` is shown on the keys and thumbs from firmware 5.10.0 (on the dpads since 2.8.0), sent like a dpad's, with `KC_TRNS` when the key has no keycode; the paddles and the dpads' presses have no led, so the editor offers no colour there. Older firmware ignores a key's led and keeps the key's own colour.
 
 The host carries this table until phase 4's export replaces it.
 

@@ -32,6 +32,9 @@ const char *app_profile_label(void);
 bool app_profile_colour(hsv_t *hsv);
 // a dpad led's override (index as in DPADMAP: left half's four, then the right's); false when it has none
 bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s);
+// a key or thumb led's override (index as in ledmaps[]: chain order, the left half's, then the right's); false when it
+// has none. the slave has only its own half's
+bool app_profile_key_colour(uint8_t index, uint8_t *h, uint8_t *s);
 // both halves, for this half's encoders: the live profile's colour for an encoder (global index, left half's first)
 // and APP_ENC_LED_*; false when it sets none. the slave has only its own half's
 bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv);
