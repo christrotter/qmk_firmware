@@ -4,7 +4,7 @@ One reply on connect that says which firmware a device runs and which host featu
 
 Every device the host talks to answers it: the keyboard and the foot pedals (`../arcpedals_mk2`) alike. The pedals follow the same rules and meet the same expectations as the keyboard; they report fewer features because they're simpler devices, not because they're held to less.
 
-Status: designed 2026-12-13. The user's decisions: one byte per feature; the pedals answer on the same terms as the keyboard; each host client's own check stays as the fallback until every device answers (below); the name `_IDENT`. Not built. Firmware: the keyboard 5.15.0, the pedals 1.2.0. Host: qmk-hid-host (`src/keyboard/requests.rs` and the clients on it). From the Argos review (`improvements.md`, Host and WLED).
+Status: designed 2026-12-13. The user's decisions: one byte per feature; the pedals answer on the same terms as the keyboard, `_FIRMWARE` included; each host client's own check stays as the fallback until every device answers (below); the name `_IDENT`. Not built. Firmware: the keyboard 5.15.0, the pedals 1.2.0. Host: qmk-hid-host (`src/keyboard/requests.rs` and the clients on it). From the Argos review (`improvements.md`, Host and WLED).
 
 ## Why
 
@@ -53,15 +53,17 @@ One table for every device. A feature's version means the same on each: a device
 | 1 | custom keycodes (`_PROFILE` subtype `0x06`): lists its own keycodes for profiles | 1 = 3.0.0 | 1 | 0 (pedal slots take QMK keycodes only) |
 | 2 | keyboard files (`_FILES`, `0x0C`) | 1 = 3.4.0 base; 2 = `SYNC_BEGIN` / `SYNC_END` (3.6.0) | 2 | 0 |
 | 3 | the layers overlay (`_LAYERS`, `0x10`) | 1 = 5.11.0 | 1 | 0 |
-| 4 | build & flash: info, settings, reboot, bootloader (`_FIRMWARE`, `0x11`) | 1 = 5.12.0 (`FW_INFO_FORMAT` 1) | 1 | 0 |
-| 5 | flashing the other half over the split link (`_FIRMWARE` `0x07` / `0x08`) | 1 = 5.14.0 | 1 | 0 |
-| 6 | meeting keys (`_MEETING`, `0x0E`) | 1 = 5.4.0 | 1 | 0 |
-| 7 | the keyboard palette (`_PALETTE`, `0x0F`) | 1 = 5.6.0 | 1 | 0 |
-| 8 | the clock (`_CLOCK`, `0x09`) | 1 = 2.4.0 | 1 | 0 |
-| 9 | WLED layer, mouse and dragscroll (`_WLED`, `_WLED_MOUSE`, `_WLED_DRAGSCROLL`) | 1 = 5.1.0 (dragscroll; layer and mouse are older) | 1 | 0 |
-| 10 | WLED sleep (`_WLED_SLEEP`, `0x0B`) | 1 = 3.1.0 | 1 | 0 |
+| 4 | firmware info (`_FIRMWARE` `INFO`, `0x11` subtype `0x01`): version, side, master; the image length and crc when the crc-ready flag says so | 1 = 5.12.0 (`FW_INFO_FORMAT` 1) | 1 | 1 (no image crc: crc-ready never set) |
+| 5 | settings (`_FIRMWARE` schema, read, write: `0x02`-`0x04`) | 1 = 5.12.0 | 1 | 0 |
+| 6 | reboot and bootloader from the host (`_FIRMWARE` `0x05`, `0x06`) | 1 = 5.12.0 | 1 | 0 |
+| 7 | flashing the other half over the split link (`_FIRMWARE` `0x07` / `0x08`) | 1 = 5.14.0 | 1 | 0 |
+| 8 | meeting keys (`_MEETING`, `0x0E`) | 1 = 5.4.0 | 1 | 0 |
+| 9 | the keyboard palette (`_PALETTE`, `0x0F`) | 1 = 5.6.0 | 1 | 0 |
+| 10 | the clock (`_CLOCK`, `0x09`) | 1 = 2.4.0 | 1 | 0 |
+| 11 | WLED layer, mouse and dragscroll (`_WLED`, `_WLED_MOUSE`, `_WLED_DRAGSCROLL`) | 1 = 5.1.0 (dragscroll; layer and mouse are older) | 1 | 0 |
+| 12 | WLED sleep (`_WLED_SLEEP`, `0x0B`) | 1 = 3.1.0 | 1 | 0 |
 
-The "first in" versions are the keyboard's, for the host's fallback and for the app to say which firmware a feature needs. A pedal feature that grows bumps its number by the same rules; the pedals may gain any of these (files, `_FIRMWARE`) on the same terms.
+The "first in" versions are the keyboard's, for the host's fallback and for the app to say which firmware a feature needs. A pedal feature that grows bumps its number by the same rules; the pedals may gain any of these (files, settings, the bootloader) on the same terms. A feature byte is 0 when the build leaves the feature out (`MEETING_ENABLE = no`, no display for the palette, and so on): it says what this build does, not what the keyboard could.
 
 ### Rules
 
@@ -69,14 +71,16 @@ The "first in" versions are the keyboard's, for the host's fallback and for the 
 - A new feature takes the next free byte and starts at 1. Bytes are never reused or reordered; a feature taken out is sent as 0.
 - The table lives in one place per firmware (`ident.c` in each keymap, a `static const uint8_t` array in byte order) and one in the host (`src/ident.rs`), each pointing here. This file is the source; the pedals' `CLAUDE.md` points to it.
 - A firmware that changes `_IDENT`'s own layout bumps byte 6. A host that doesn't know the format treats the reply as no reply.
+- **A reply a device newly gains is sent only to a host that has asked `_IDENT`.** An older host takes any matching reply as the keyboard's (it matches on type, subtype and id, not the device), so a pedal ack or `_FIRMWARE` info sent to it could stand in for one the keyboard didn't send. So the pedals' acks and `_FIRMWARE` replies wait until an `_IDENT` request has arrived since they booted. Known gap: a host rolled back to one without `_IDENT` while the pedals stay plugged in still gets them, until the pedals are replugged.
 
 ## The host
 
 - **When:** first thing on every connect, before the custom keycode request, the first profile push, the first sync pass and `_FIRMWARE`'s info request. Through `request()` with 300 ms × 3, as `_FIRMWARE` and `_LAYERS`.
 - **Kept per device:** the parsed reply (version, flags, features) in a shared map by device name, filled on connect and cleared on disconnect, so each client reads it rather than asking. A reflash reconnects, so it's asked again.
+- **Replies are matched by device as well:** a waiter says which device it wants (`deliver` gets the device's name), so a pedal's ack or info is never taken for the keyboard's.
 - **Each client:** a request for a feature goes only to the devices whose reply has it, and the version says what may be sent (key colours only at profiles 3; a sync pass wrapped in `SYNC_BEGIN` only at files 2). A device whose byte is 0 is skipped, and the app is told which firmware it needs ("layers overlay: needs keyboard firmware 5.11.0, it has 5.10.2").
 - **Profile acks:** the pusher waits for an ack from every connected device that reports profiles, and resends to the ones that didn't ack. A device that doesn't answer `_IDENT` (the fallback) isn't waited for, as the pedals aren't now.
-- **Log line:** `<name>: ident 5.15.0 master right profiles 3 keycodes 1 files 2 layers 1 firmware 1 flash-other 1 meeting 1 palette 1 clock 1 wled 1 wled-sleep 1`. Don't reword `<name>: connected` / `disconnected`, which `pipeline.sh status` and the menu-bar app parse.
+- **Log line:** `<name>: ident 5.15.0 master right profiles 3 keycodes 1 files 2 layers 1 fw-info 1 fw-settings 1 fw-boot 1 flash-other 1 meeting 1 palette 1 clock 1 wled 1 wled-sleep 1`. Don't reword `<name>: connected` / `disconnected`, which `pipeline.sh status` and the menu-bar app parse.
 - **The menu-bar app:** `firmware-status.json` gets `this.ident` for the keyboard (`{"format": 1, "version": "5.15.0", "features": {"profiles": 3, ...}}`, absent with no reply), and a `devices` list with each device's, so a tab can say "update the keyboard's (or the pedals') firmware for X" instead of only "unsupported".
 
 ### The fallback, and when it goes
@@ -92,8 +96,9 @@ Both the keyboard and the pedals:
 - `keymaps/christrotter/ident.c` / `.h`: the feature table and `ident_receive(data)`, which fills the reply as above and sends it with `raw_hid_send`.
 - `hid_functionality.h`: `_IDENT = 0x12`. `raw_hid_receive`: `case _IDENT: ident_receive(data);`.
 - Answered by whichever half has USB; no split traffic.
+- Only a request from the host (source id `BA CE`) is answered. The host's relay forwards one device's packets to the others, and a reply has the request's type and subtype, so a device answering anything would answer another device's reply, and the two would go on answering each other. The host's relay doesn't forward `_IDENT` either.
 - The keyboard: a minor version, 5.15.0 (`release.md`).
-- The pedals: a minor version, 1.2.0: `_IDENT`, and the profile ack (`app_profile.c` sends the keyboard's ack packet on commit, with the push's generation), so they meet the profile feature as the keyboard does.
+- The pedals: a minor version, 1.2.0: `_IDENT`; the profile ack (`app_profile.c` sends the keyboard's ack packet on commit, with the push's generation and status: incomplete, staged or applied, unsupported for another protocol version), so they meet the profile feature as the keyboard does; and `_FIRMWARE` `INFO` for this foot (version, side, master; no image crc) and the other foot as unknown. Both only after `_IDENT` (the rule above).
 
 ## Testing
 
@@ -104,4 +109,4 @@ Both the keyboard and the pedals:
 
 ## Open questions
 
-- Whether the pedals should gain `_FIRMWARE` (info at least), so Build & Flash can show and eventually flash them.
+- The pedals' image crc, so Build & Flash could tell which build each foot runs, and later flash them. (The pedals answering `_FIRMWARE`: the user, 2026-12-13; info first.)

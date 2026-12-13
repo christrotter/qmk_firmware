@@ -5,6 +5,7 @@
 #include QMK_KEYBOARD_H
 #include "raw_hid.h"
 #include "hid_functionality.h"
+#include "ident.h"
 #if defined(STORAGE_ENABLE)
 #    include "storage_fs.h"
 #endif
@@ -348,6 +349,9 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
                 break;
             case _FIRMWARE:
                 firmware_receive(data);
+                break;
+            case _IDENT:
+                ident_receive(data);
                 break;
             // case _DRAGSCROLL:
             //     kb_set_pointer_dragscroll_enabled(!kb_get_pointer_dragscroll_enabled());

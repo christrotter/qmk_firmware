@@ -1,0 +1,96 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// _IDENT (ident.md): one reply with the firmware version, which half this is, and a version per host feature, 0 for
+// one this build leaves out. the table is ident.md's, in byte order; a feature only ever goes up, and a new one takes
+// the next byte. keep it in step with ident.md, the pedals' ident.c and qmk-hid-host's src/ident.rs
+
+#include QMK_KEYBOARD_H
+#include <string.h>
+#include "raw_hid.h"
+#include "hid_functionality.h"
+#include "firmware.h"
+#include "ident.h"
+
+#if defined(RAW_ENABLE)
+
+#define IDENT_REQUEST 0x01
+#define IDENT_FORMAT 1
+#define IDENT_HOST_ID_HI 0xBA // qmk-hid-host's source id, BA CE
+#define IDENT_HOST_ID_LO 0xCE
+#define IDENT_FEATURES_AT 12
+
+enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
+
+#if defined(APP_PROFILE_ENABLE)
+#    define FEATURE_PROFILES 3 // 3: key and thumb colours (5.10.0)
+#    define FEATURE_KEYCODES 1
+#else
+#    define FEATURE_PROFILES 0
+#    define FEATURE_KEYCODES 0
+#endif
+#if defined(STORAGE_ENABLE)
+#    define FEATURE_FILES 2 // 2: SYNC_BEGIN / SYNC_END (3.6.0)
+#else
+#    define FEATURE_FILES 0
+#endif
+#if defined(LAYERS_OVERLAY_ENABLE)
+#    define FEATURE_LAYERS 1
+#else
+#    define FEATURE_LAYERS 0
+#endif
+#if defined(MEETING_ENABLE)
+#    define FEATURE_MEETING 1
+#else
+#    define FEATURE_MEETING 0
+#endif
+#if defined(QUANTUM_PAINTER_ENABLE)
+#    define FEATURE_PALETTE 1
+#else
+#    define FEATURE_PALETTE 0
+#endif
+#if defined(CLOCK_ENABLE)
+#    define FEATURE_CLOCK 1
+#else
+#    define FEATURE_CLOCK 0
+#endif
+
+static const uint8_t features[] = {
+    FEATURE_PROFILES, // 0 app profiles, acking the commit
+    FEATURE_KEYCODES, // 1 custom keycodes (_PROFILE 0x06)
+    FEATURE_FILES,    // 2 keyboard files
+    FEATURE_LAYERS,   // 3 the layers overlay
+    1,                // 4 firmware info (_FIRMWARE INFO)
+    1,                // 5 settings (_FIRMWARE schema, read, write)
+    1,                // 6 reboot and bootloader from the host
+    1,                // 7 flashing the other half over the split link
+    FEATURE_MEETING,  // 8 meeting keys
+    FEATURE_PALETTE,  // 9 the keyboard palette
+    FEATURE_CLOCK,    // 10 the clock
+    1,                // 11 wled layer, mouse and dragscroll
+    1,                // 12 wled sleep
+};
+_Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");
+
+void ident_receive(const uint8_t *data) {
+    // only the host's request: another device's reply, relayed by the host, has the same type and subtype, and
+    // answering it would start the two answering each other
+    if (data[0] != IDENT_HOST_ID_HI || data[1] != IDENT_HOST_ID_LO || data[3] != IDENT_REQUEST) {
+        return;
+    }
+    uint8_t out[32] = {0};
+    out[0]          = (uint8_t)(PRODUCT_ID >> 8);
+    out[1]          = (uint8_t)(PRODUCT_ID & 0xFF);
+    out[2]          = _IDENT;
+    out[3]          = IDENT_REQUEST;
+    out[4]          = data[4]; // the request's id, echoed
+    out[5]          = data[5];
+    out[6]          = IDENT_FORMAT;
+    memcpy(&out[7], firmware_version(), 3);
+    out[10] = (is_keyboard_master() ? IDENT_MASTER : 0) | (is_keyboard_left() ? IDENT_LEFT : 0);
+    out[11] = sizeof(features);
+    memcpy(&out[IDENT_FEATURES_AT], features, sizeof(features));
+    raw_hid_send(out, sizeof(out));
+}
+
+#endif // RAW_ENABLE

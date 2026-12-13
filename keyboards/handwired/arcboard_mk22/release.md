@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.15.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the keyboard answers qmk-hid-host's `_IDENT` (`0x12`) with its version, which half it is, and a version for each host feature, so the host knows on connect what it can ask for instead of probing each feature |
 | 5.14.2 | 2026-12-13 | the flashing bar is the whole flash | patch | no | no | the usb half's progress bar while it flashes the other half shows the whole flash (checking 0-10%, erasing 10-20%, writing 20-97%, restarting), as the menu-bar app's band does, instead of filling during the image check and sitting full |
 | 5.14.1 | 2026-12-13 | flashing the other half shows its progress | patch | no | no | while the usb half flashes the other over the split link, its display shows a progress bar and what it's doing under the DO NOT UNPLUG band, the big word blinking, so it doesn't look hung; a progress packet goes to the host at once and through the image check |
 | 5.14.0 | 2026-12-13 | flash the other half over the split link | minor | yes | no | the host stages an image on the usb half's spi flash and that half writes it to the other half through its rom bootloader, no cable move (`claude-tools/flash-other.swift`); the app doesn't drive it yet |
@@ -96,6 +97,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.15.0 (2026-12-13, `_IDENT`)
+
+minor: a new HID packet, `_IDENT` (`0x12`, design in `ident.md`). The host sends `BA CE 12 01 <id>`; the half with usb answers with the id echoed, the packet's format (1), its version, flags (master, left) and one byte per host feature giving that feature's version, 0 for one the build leaves out (`ident.c`: profiles 3, custom keycodes 1, files 2, layers overlay 1, firmware info, settings, reboot and bootloader 1 each, flashing the other half 1, meeting 1, palette 1, clock 1, wled 1, wled sleep 1). An older host ignores it; qmk-hid-host uses it from its `_IDENT` change on. Nothing saved changes, no `EE_CLR`. Only the half with usb answers, but flash both so they match.
 
 ### 5.14.2 (2026-12-13, the flashing bar is the whole flash)
 

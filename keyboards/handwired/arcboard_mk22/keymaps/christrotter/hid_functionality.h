@@ -27,6 +27,7 @@
         _MEETING    = 0x0E, // meeting mute and camera, both ways: type_id 1/2 toggle mic/camera, 0 the host's state; meeting.c, meeting-controls.md
         _LAYERS     = 0x10, // the layers overlay, both ways: type_id 1 info, 2 a layer's name; layers_overlay.c, layers-overlay.md
         _FIRMWARE   = 0x11, // build & flash, both ways: type_id 1 info, 2 settings schema, 3/4 settings read/write, 5 reboot, 6 bootloader, 7 the other half's rom bootloader (rom_link.c); firmware.c, build-and-flash.md
+        _IDENT      = 0x12, // both ways: type_id 1, the device's version and a version per host feature; ident.c, ident.md
         _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
     } hid_types;
     

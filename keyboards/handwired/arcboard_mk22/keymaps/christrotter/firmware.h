@@ -24,3 +24,4 @@ fw_match_t firmware_match(void);
 uint32_t   firmware_crc32_update(uint32_t crc, const uint8_t *p, uint32_t n); // zlib's crc-32: start 0xffffffff, xor it at the end
 bool       firmware_send_command(const uint8_t command[4]); // master: a request for the other half over RPC_ID_USER_FW_SYNC
 void       firmware_receive(const uint8_t *data); // master: a _FIRMWARE packet from the host
+const uint8_t *firmware_version(void);           // this firmware's version, major, minor, patch (ARCBOARD_VERSION)

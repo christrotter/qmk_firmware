@@ -122,6 +122,10 @@ static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     }
 }
 
+const uint8_t *firmware_version(void) {
+    return self.version;
+}
+
 void firmware_post_init(void) {
     parse_version(ARCBOARD_VERSION, self.version);
     self.length = (uint32_t)(__flash0_free__ - __flash0_base__);

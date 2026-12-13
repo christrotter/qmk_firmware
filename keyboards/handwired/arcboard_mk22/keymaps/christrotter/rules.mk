@@ -55,6 +55,8 @@ SRC += keymaps/christrotter/firmware.c
 # the other half's rom bootloader over the split link, a spike (rom_link.c, build-and-flash.md)
 SRC += keymaps/christrotter/rom_link.c
 SRC += keymaps/christrotter/settings_schema.c
+# _IDENT: the version and each host feature's version, for qmk-hid-host on connect; see ident.c and ident.md
+SRC += keymaps/christrotter/ident.c
 OPT_DEFS += $(shell python3 $(KEYMAP_PATH)/build_info.py --defs)
 
 # a host sync's progress on the fins and the slave's message area; see sync_ui.c (needs the keyboard's STORAGE_ENABLE)
