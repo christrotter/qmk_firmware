@@ -6,6 +6,8 @@
 #include "print.h"
 #include "keymap.h"
 #include "hid_functionality.h"
+#include "ident.h"
+#include "firmware.h"
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 #endif
@@ -51,6 +53,12 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
 #    if defined(APP_PROFILE_ENABLE)
             app_profile_receive(data);
 #    endif
+            break;
+        case _IDENT:
+            ident_receive(data);
+            break;
+        case _FIRMWARE:
+            firmware_receive(data);
             break;
         case _CYCLE_PEDAL_LAYERS:
             pedal_layer_cycle();

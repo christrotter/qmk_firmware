@@ -6,6 +6,9 @@ endif
 
 ifeq ($(strip $(RAW_ENABLE)), yes)
 	SRC += keymaps/christrotter/hid_functionality.c
+	# _IDENT and _FIRMWARE INFO for qmk-hid-host (ident.c, firmware.c; the mk22's ident.md)
+	SRC += keymaps/christrotter/ident.c
+	SRC += keymaps/christrotter/firmware.c
 	# app profiles: the _APP layer, filled by qmk-hid-host (app_profile.c); needs raw hid for the pushes and the split
 	# rpc for the slave's leds
 	APP_PROFILE_ENABLE ?= yes
@@ -22,3 +25,7 @@ ifeq ($(strip $(PEDAL_HAND)), left)
 else ifeq ($(strip $(PEDAL_HAND)), right)
 	OPT_DEFS += -DINIT_EE_HANDS_RIGHT
 endif
+
+# the version (VERSION, two folders up) as numbers, for _IDENT and _FIRMWARE INFO
+PEDALS_VERSION := $(subst ., ,$(strip $(shell cat $(KEYMAP_PATH)/../../VERSION)))
+OPT_DEFS += -DPEDALS_VERSION_MAJOR=$(word 1,$(PEDALS_VERSION)) -DPEDALS_VERSION_MINOR=$(word 2,$(PEDALS_VERSION)) -DPEDALS_VERSION_PATCH=$(word 3,$(PEDALS_VERSION))

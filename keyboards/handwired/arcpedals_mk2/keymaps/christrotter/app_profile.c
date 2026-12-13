@@ -3,8 +3,9 @@
 
 // app profiles on the pedals. qmk-hid-host broadcasts each profile push (begin, entries, commit) to every device, so
 // the pedals read the same packets as the mk22 and keep only the pedal slots (PEDAL_SLOT_FIRST on; the mk22 ignores
-// them). the pedals never reply: the host waits for one ack per push and asks for custom keycodes, and both are the
-// mk22's to answer, so a reply from here could hide a push the mk22 missed or mix up its keycode list. the master
+// them). the pedals ack each commit as the mk22 does (since 1.2.0), but only to a host that has asked _IDENT
+// (ident.c): an older host waits for one ack per push and takes any for the mk22's, so a pedal ack could hide a push
+// the mk22 missed. custom keycode requests are the mk22's to answer: pedal slots take qmk keycodes only. the master
 // stages the profile and swaps it in once every pedal is up, as the mk22 does. the slave only needs what it shows
 // (colour, pedal leds), which the master syncs over an rpc. formats: the mk22's app-profiles.md, "Formats (phase 0)"
 
@@ -14,6 +15,9 @@
 #include "keymap_introspection.h"
 #include "keymap.h"
 #include "app_profile.h"
+#include "raw_hid.h"
+#include "hid_functionality.h"
+#include "ident.h"
 
 #ifndef APP_PROFILE_SYNC_MS
 #    define APP_PROFILE_SYNC_MS 1000 // master resends the profile's colours to the slave this often, even if unchanged
@@ -27,7 +31,8 @@
 
 // wire format (the mk22's app-profiles.md, "Raw HID packets")
 #define PROTOCOL_VERSION 1
-enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03 };
+enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04 };
+enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 }; // the mk22's
 enum { ENTRY_KEYCODE = 1 };
 #define ENTRY_SIZE 8
 #define ENTRIES_PER_PACKET 3
@@ -100,11 +105,29 @@ static void stage_entry(const uint8_t *e) {
     staged.view.keys[slot][1] = e[7];
 }
 
+// the mk22's ack (its app_profile.c, send_ack): generation, status, protocol version, entries it couldn't use (none
+// here: one that isn't a pedal slot is the mk22's, not refused)
+static void send_ack(uint16_t generation, uint8_t status) {
+    if (!ident_host_asked()) {
+        return;
+    }
+    uint8_t data[32] = {0};
+    data[0]          = (uint8_t)(PRODUCT_ID >> 8);
+    data[1]          = (uint8_t)(PRODUCT_ID & 0xFF);
+    data[2]          = _PROFILE;
+    data[3]          = PROFILE_ACK;
+    data[4]          = generation >> 8;
+    data[5]          = generation & 0xFF;
+    data[6]          = status;
+    data[7]          = PROTOCOL_VERSION;
+    raw_hid_send(data, sizeof(data));
+}
+
 // master: the staged profile goes live, if every pedal is up. _APP is on while the profile has a label or any entry,
 // the mk22's rule, so the ring shows the app's colour even when its profile has nothing for the pedals
-static void try_apply(void) {
+static bool try_apply(void) {
     if (!stage.ready || any_key_down()) {
-        return;
+        return false;
     }
     stage.ready               = false;
     const uint16_t generation = live.view.generation + 1;
@@ -115,12 +138,14 @@ static void try_apply(void) {
         const layer_state_t app_bit = (layer_state_t)1 << _APP;
         layer_state_set(live.view.active ? layer_state | app_bit : layer_state & ~app_bit);
     }
+    return true;
 }
 
 static void receive_begin(const uint8_t *data, uint16_t generation) {
     stage.begun = false;
     if (data[6] != PROTOCOL_VERSION) {
-        return; // the mk22 answers unsupported; the pedals keep what they have
+        send_ack(generation, ACK_UNSUPPORTED); // and keep what they have
+        return;
     }
     clear_profile(&staged);
     memset(&stage, 0, sizeof(stage));
@@ -152,17 +177,19 @@ static void receive_entries(const uint8_t *data, uint16_t generation) {
     }
 }
 
-// an incomplete push is dropped without a word: the mk22 asks for it again, and the resend comes here too
+// an incomplete push is dropped and acked as incomplete, so the host sends it again
 static void receive_commit(const uint8_t *data, uint16_t generation) {
     bool complete = stage.begun && generation == stage.generation && data[6] == stage.count;
     for (uint16_t i = 0; complete && i < stage.count; i++) {
         complete = stage.received[i / 8] & (1 << (i % 8));
     }
     stage.begun = false;
-    if (complete) {
-        stage.ready = true;
-        try_apply();
+    if (!complete) {
+        send_ack(generation, ACK_INCOMPLETE);
+        return;
     }
+    stage.ready = true;
+    send_ack(generation, try_apply() ? ACK_APPLIED : ACK_STAGED);
 }
 
 void app_profile_receive(const uint8_t *data) {
@@ -178,7 +205,7 @@ void app_profile_receive(const uint8_t *data) {
             receive_commit(data, generation);
             break;
         default:
-            break; // acks are the mk22's; keycode requests are for the mk22
+            break; // keycode requests are the mk22's
     }
 }
 

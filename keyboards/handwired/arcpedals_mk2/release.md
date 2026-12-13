@@ -24,8 +24,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.2.0 (2026-12-13)
+
+- **`_IDENT` (`0x12`):** the pedals answer the host's request with their version, which foot has USB and which is left, and a version per host feature from the mk22's shared table (`ident.c`; the mk22's `ident.md`): profiles 3, firmware info 1, the rest 0. Only a request from the host (`BA CE`) is answered, so the mk22's reply relayed by the host isn't.
+- **Profile acks:** each commit is acked as the mk22 acks it (`app_profile.c`, `send_ack`: applied, staged, incomplete, unsupported), so the host can wait for the pedals and resend to them.
+- **`_FIRMWARE` info:** `INFO` 0 says this foot's version, side and master; no image crc yet, and the other foot is always unknown (`firmware.c`). Other `_FIRMWARE` requests are ignored.
+- **Only to a new host:** the ack and the info go only to a host that has asked `_IDENT` since the pedals booted. An older host takes any ack or info for the mk22's, so they would hide a push the mk22 missed. Known gap: a host rolled back to one without `_IDENT`, with the pedals still plugged in, gets them until the pedals are replugged.
+- **Both halves:** no. **Host:** qmk-hid-host's `_IDENT` change; with an older host nothing changes.
+- **EEPROM:** no `EE_CLR` needed. Nothing saved changes.
+- **Check on the pedals:** the host logs an ident line for the pedals on connect, and their ack for a profile push; focusing an app still sets their pedal slots. Only the foot with USB answers, but each foot has its own build, so flash both.
 
 ## 1.1.0 (2026-12-11)
 

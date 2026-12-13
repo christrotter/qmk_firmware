@@ -24,6 +24,8 @@
         _ONESHOT    = 0x03,
         _DRAGSCROLL = 0x04,
         _PROFILE    = 0x0A, // app profiles: app_profile.c, the mk22's app-profiles.md
+        _FIRMWARE   = 0x11, // only INFO (subtype 1): firmware.c
+        _IDENT      = 0x12, // the pedals' version and a version per host feature: ident.c, the mk22's ident.md
         _CYCLE_PEDAL_LAYERS = 0xBA, // from the mk22's KC_PD_LAYER, relayed by the host; a type of its own, no type id
     } hid_types;
 
