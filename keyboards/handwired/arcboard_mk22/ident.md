@@ -4,7 +4,7 @@ One reply on connect that says which firmware a device runs and which host featu
 
 Every device the host talks to answers it: the keyboard and the foot pedals (`../arcpedals_mk2`) alike. The pedals follow the same rules and meet the same expectations as the keyboard; they report fewer features because they're simpler devices, not because they're held to less.
 
-Status: designed 2026-12-13. The user's decisions: one byte per feature; the pedals answer on the same terms as the keyboard, `_FIRMWARE` included; each host client's own check stays as the fallback until every device answers (below); the name `_IDENT`. Not built. Firmware: the keyboard 5.15.0, the pedals 1.2.0. Host: qmk-hid-host (`src/keyboard/requests.rs` and the clients on it). From the Argos review (`improvements.md`, Host and WLED).
+Status: built 2026-12-13, not yet tried on the board: the keyboard 5.15.0 (`keymaps/christrotter/ident.c`), the pedals 1.2.0 (their `ident.c`, `firmware.c`, the ack in `app_profile.c`), qmk-hid-host (`src/ident.rs`, `requests.rs`'s `Source`, the clients). Not built yet: sending each request only to the devices that have its feature (below). The user's decisions (2026-12-13): one byte per feature; the pedals answer on the same terms as the keyboard, `_FIRMWARE` included; each host client's own check stays as the fallback until every device answers (below); the name `_IDENT`. From the Argos review (`improvements.md`, Host and WLED).
 
 ## Why
 
@@ -75,13 +75,13 @@ The "first in" versions are the keyboard's, for the host's fallback and for the 
 
 ## The host
 
-- **When:** first thing on every connect, before the custom keycode request, the first profile push, the first sync pass and `_FIRMWARE`'s info request. Through `request()` with 300 ms × 3, as `_FIRMWARE` and `_LAYERS`.
-- **Kept per device:** the parsed reply (version, flags, features) in a shared map by device name, filled on connect and cleared on disconnect, so each client reads it rather than asking. A reflash reconnects, so it's asked again.
-- **Replies are matched by device as well:** a waiter says which device it wants (`deliver` gets the device's name), so a pedal's ack or info is never taken for the keyboard's.
-- **Each client:** a request for a feature goes only to the devices whose reply has it, and the version says what may be sent (key colours only at profiles 3; a sync pass wrapped in `SYNC_BEGIN` only at files 2). A device whose byte is 0 is skipped, and the app is told which firmware it needs ("layers overlay: needs keyboard firmware 5.11.0, it has 5.10.2").
-- **Profile acks:** the pusher waits for an ack from every connected device that reports profiles, and resends to the ones that didn't ack. A device that doesn't answer `_IDENT` (the fallback) isn't waited for, as the pedals aren't now.
+- **When:** on every connect, on the device's connect thread right after `<name>: connected` and before the providers start (so before the custom keycode request, the first profile push, the first sync pass and `_FIRMWARE`'s info request). Through `request()` with 300 ms × 3, taking only that device's reply. An old keyboard costs ~0.9 s once per connect.
+- **Kept per device:** `ident::IDENTS`, by device name: the parsed reply, or none when it didn't answer; filled on connect and cleared on disconnect, so each client reads it rather than asking. A reflash reconnects, so it's asked again.
+- **Replies are matched by device as well:** a waiter says whose reply it takes (`requests::Source`: any, one device by name, or a device that may have a feature: it reported it, or it didn't answer `_IDENT`), so a pedal's ack or info is never taken for the keyboard's. Build & Flash takes replies from a device with settings (byte 5), since the pedals report firmware info too.
+- **Each client:** when every connected device answered and none has the client's feature, it says so at once (`Support::Missing`, with the firmware it needs) and sends nothing: the layers overlay (`layers-status.json` `unsupported`), Build & Flash (`firmware-status.json` `unsupported`, with `unsupported_why`), keyboard files (`sync-status.json` `no-storage`), the custom keycode request. **Not built yet:** sending a request only to the devices that have its feature (today it still goes to every device, which ignores what it doesn't have), and holding back what an older feature version can't use (key colours below profiles 3); both are follow-ups.
+- **Profile acks:** the pusher waits up to 250 ms for an ack from every connected device that reports profiles, and resends the push (to every device, with a new generation) while any didn't ack, up to 3 times. A device that doesn't answer `_IDENT` isn't waited for; when none answered, one ack from any device, as before `_IDENT`.
 - **Log line:** `<name>: ident 5.15.0 master right profiles 3 keycodes 1 files 2 layers 1 fw-info 1 fw-settings 1 fw-boot 1 flash-other 1 meeting 1 palette 1 clock 1 wled 1 wled-sleep 1`. Don't reword `<name>: connected` / `disconnected`, which `pipeline.sh status` and the menu-bar app parse.
-- **The menu-bar app:** `firmware-status.json` gets `this.ident` for the keyboard (`{"format": 1, "version": "5.15.0", "features": {"profiles": 3, ...}}`, absent with no reply), and a `devices` list with each device's, so a tab can say "update the keyboard's (or the pedals') firmware for X" instead of only "unsupported".
+- **The menu-bar app:** `firmware-status.json` gets `devices`: each connected device's name and what it said (`{"format": 1, "version": "5.15.0", "master", "left", "features": {"profiles": 3, ...}}`, null with no reply). The app doesn't show it yet; it's there for "update the keyboard's (or the pedals') firmware for X".
 
 ### The fallback, and when it goes
 
