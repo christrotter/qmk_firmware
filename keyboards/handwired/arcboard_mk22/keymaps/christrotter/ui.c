@@ -34,7 +34,6 @@
 #include "graphics/vt323-24.qff.h"
 #include "graphics/vt323-54.qff.h"
 #include "graphics/qmk-logo-mono.qgf.h"
-#include "graphics/flash-logo.qgf.h"
 // bongocat: keyboards/kbdfans/odin75/lib/bongocat.c (HorrorTroll, GPL-2.0-or-later), scaled up 2x. its prep frame
 // (both paws up) is the base; its two tap frames only differ from it in one paw each, so those are cut out as sprites
 #include "graphics/bongo-base.qgf.h"
@@ -254,7 +253,6 @@ static painter_device_t       display;
 static painter_font_handle_t  font;
 static painter_font_handle_t  layer_font;
 static painter_image_handle_t logo;
-static painter_image_handle_t flash_logo;
 static painter_image_handle_t bongo_base;
 static painter_image_handle_t bongo_left[2]; // [0] up, [1] down
 static painter_image_handle_t bongo_right[2];
@@ -349,8 +347,35 @@ static void draw_startup(void) {
     draw_static_screen(logo, UI_KEYBOARD_NAME, NULL);
 }
 
+// the flashing screen: the version, then a red band like the mismatch one, DO NOT / UNPLUG / THE CABLE, in place of the
+// logo, and "Flashing" under it. the slave shows it while the master's in its bootloader, the big word blinking white
+// and black (ui_task), as the host app's band does: unplugging then would cut the copy short (build-and-flash.md). the
+// half being flashed shows it, unblinking, until it resets
+#define FLASHING_MID_Y (ROW_A_H + BORDER)
+#define FLASHING_MID_H (ROW_C_Y - BORDER - FLASHING_MID_Y)
+
+static uint16_t flashing_top(void) {
+    return FLASHING_MID_Y + (FLASHING_MID_H - (font->line_height + layer_font->line_height + font->line_height)) / 2;
+}
+
+static void draw_flashing_word(bool lit) {
+    const uint16_t top = flashing_top();
+    if (lit) {
+        text_centred_font(layer_font, 0, top + font->line_height, LCD_WIDTH, layer_font->line_height, "UNPLUG", 0, HSV_WHITE, HSV_RED);
+    } else {
+        text_centred_font(layer_font, 0, top + font->line_height, LCD_WIDTH, layer_font->line_height, "UNPLUG", 0, HSV_BLACK, HSV_RED);
+    }
+}
+
 static void draw_flashing(void) {
-    draw_static_screen(flash_logo, "Ready to flash", NULL);
+    const uint16_t top = flashing_top();
+    draw_static_frame();
+    draw_version(0, ROW_A_H);
+    fill(0, FLASHING_MID_Y, LCD_WIDTH, FLASHING_MID_H, HSV_RED);
+    text_centred(0, top, LCD_WIDTH, font->line_height, "DO NOT", 0, HSV_WHITE, HSV_RED);
+    draw_flashing_word(true);
+    text_centred(0, top + font->line_height + layer_font->line_height, LCD_WIDTH, font->line_height, "THE CABLE", 0, HSV_WHITE, HSV_RED);
+    text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, "Flashing", 0, UI_FG, UI_BG);
 }
 
 // no-connection panel: a 48x24 pixel-art usb-c plug pulled out of its socket, with a flashing red question mark
@@ -1600,7 +1625,6 @@ static void ui_post_init(void) {
     font           = qp_load_font_mem(font_vt323_24);
     layer_font     = qp_load_font_mem(font_vt323_54);
     logo           = qp_load_image_mem(gfx_qmk_logo_mono);
-    flash_logo     = qp_load_image_mem(gfx_flash_logo);
     bongo_base     = qp_load_image_mem(gfx_bongo_base);
     bongo_left[0]  = qp_load_image_mem(gfx_bongo_left_up);
     bongo_left[1]  = qp_load_image_mem(gfx_bongo_left_down);
@@ -1767,6 +1791,11 @@ static void ui_task(void) {
         case SCREEN_STARTUP:
             return;
         case SCREEN_FLASHING:
+            if (timer_elapsed32(last_flash) >= UI_MISMATCH_BLINK_MS) {
+                mark_on    = !mark_on;
+                last_flash = timer_read32();
+                draw_flashing_word(mark_on);
+            }
             break;
         case SCREEN_CONFIG:
             config_live_task();

@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.12.1 | 2026-12-13 | DO NOT UNPLUG while flashing | patch | yes | no | the flashing screen is a red band like the mismatch one, DO NOT / UNPLUG / THE CABLE, the big word blinking on the other half while this one's in its bootloader |
 | 5.12.0 | 2026-12-12 | build & flash, firmware side | minor | yes | yes | each half checksums its own image and the halves swap versions, so a half left on other firmware shows a blinking FIRMWARE MISMATCH band; the host can read either half's build, the settings schema and settings, write settings, reboot a half and enter the bootloader over raw hid, for the menu-bar app's Build & Flash; bootmagic no longer clears the settings; the build runs checks like a pre-commit hook |
 | 5.11.0 | 2026-12-12 | the layers overlay | minor | yes | yes | layer changes made in the menu-bar app reach the keyboard without flashing: qmk-hid-host writes them to `/host/layers.bin`, which both halves read over the compiled layers; the compiled layers stay the factory defaults |
 | 5.10.0 | 2026-12-12 | key colours from app profiles | minor | yes | yes | an app profile can colour any key or thumb, not only the dpads, from the board in the menu-bar app's Keyboard tab |
@@ -91,6 +92,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.12.1 (2026-12-13, DO NOT UNPLUG while flashing)
+
+patch: the flashing screen (`draw_flashing` in `ui.c`) is now a red band in the mismatch band's style, DO NOT / UNPLUG / THE CABLE, with "Flashing" under it, in place of the flash logo ("Ready to flash"), which is out of the build (its `graphics/flash-logo.qgf.*` files are kept). The other half shows it for as long as the half being flashed is in its bootloader, the big word blinking white and black every `UI_MISMATCH_BLINK_MS`, like the menu-bar app's own DO NOT UNPLUG band during a flash (the user's ask, after the first flash from the app); the half going into its bootloader shows it unblinking until it resets. Both halves: the slave draws it, so flash both (the app's Build & Flash does). No host change. Nothing saved changes, so no `EE_CLR`.
 
 ### 5.12.0 (2026-12-12, build & flash, firmware side)
 

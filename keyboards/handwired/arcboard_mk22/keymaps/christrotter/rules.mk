@@ -71,7 +71,6 @@ ifeq ($(strip $(QUANTUM_PAINTER_ENABLE)), yes)
 SRC += graphics/vt323-24.qff.c
 SRC += graphics/vt323-54.qff.c
 SRC += graphics/qmk-logo-mono.qgf.c
-SRC += graphics/flash-logo.qgf.c
 SRC += graphics/bongo-base.qgf.c
 SRC += graphics/bongo-left-up.qgf.c
 SRC += graphics/bongo-left-down.qgf.c
