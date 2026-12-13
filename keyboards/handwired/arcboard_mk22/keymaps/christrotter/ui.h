@@ -19,6 +19,13 @@ bool ui_palette_rainbow(void);
 uint8_t ui_palette(void);
 // true once QK_BOOT has been pressed on the master (the slave learns it from the ui sync)
 bool ui_bootloader(void);
+
+// what ui.c shares with rom_link.c: the DO NOT UNPLUG band, drawn at once, for a blocking flash of the other half over
+// the split link; the end fades back to the normal screen
+typedef enum { UI_FLASH_CHECKING, UI_FLASH_ERASING, UI_FLASH_WRITING, UI_FLASH_RESTARTING } ui_flash_step_t;
+void ui_flashing_begin(void);
+void ui_flashing_progress(ui_flash_step_t step, uint32_t done, uint32_t total); // as often as liked: it's throttled
+void ui_flashing_end(void);
 // while this half's startup screen is up: how far through its UI_STARTUP_SCREEN_MS hold it is (0-1000, staying at 1000
 // if it's held longer for the link), and how lit it is as it fades out (0-1000, 1000 until the fade out starts). false
 // once it's gone, and from then on costs no timer read

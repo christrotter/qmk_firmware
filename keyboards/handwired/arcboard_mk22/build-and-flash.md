@@ -136,4 +136,38 @@ Each step is checked on the keyboard before the next. Steps 2 and 3 can only be 
 
 - The foot pedals (`arcpedals_mk2`), which have their own archive beside this one.
 - Reading the running image back over HID (~180 KB, under half a minute), so a firmware that isn't in the archive can be kept before it's replaced.
-- Flashing the other half without moving the cable. That needs both halves on USB, or a bootloader that takes the image over the split link. Not planned.
+- Flashing the other half without moving the cable: see below, a spike since 5.13.0.
+
+## Flashing the other half over the split link
+
+**Status:** adopted 2026-12-13 (the user, after a look at Bastard Keyboards' Argos, which doesn't do this: their guide flashes the USB half, and the other by moving the cable). Spike built 2026-12-13 (5.13.0) and **passed on the board** the same day, twice in a row, identically: both halves on 5.13.0, the right on USB. The rom bootloader answered sync after 13 tries (600 ms from the request: the left half's reset, tinyuf2, the jump), ack at 115200 8E1 over the cable, one stray byte before it; version 3.1, 11 commands (`00 01 02 11 21 31 44 63 73 82 92`: GET, GET VERSION, GET ID, READ, GO, WRITE, EXTENDED ERASE, the protection commands); chip id `0x0413`; the stub written, read back and gone to; the left half back on its firmware within ~6 s (the tool waits out the master's 5 s memory of the other half, so it may have been sooner). The master's keys stalled 0.66 s.
+
+The STM32F407's rom bootloader (ST's AN2606) listens on USART1 at A9/A10, which are our split pins, full duplex and crossed in the cable, and speaks ST's AN3155 protocol at up to 115200 baud, 8E1. So the half on USB can write the other half's flash over the TRRS cable, without tinyuf2, the cable move, or macOS's removable-volumes prompt for the second drive. tinyuf2 is never touched, and the rom bootloader can't be overwritten, so a write cut off part way leaves the half in its rom bootloader to retry, or fixable over USB as now.
+
+**The spike** (`keymaps/christrotter/rom_link.c`, `claude-tools/rom-probe.swift`) does everything a flash would except erase and write flash:
+
+1. the host's `_FIRMWARE` `FW_ROM_PROBE` (`0x07`, key `ROMP`) asks the master
+2. the master sends `ROMB` in a new `command` field of the identity swap (`fw_sync_t`, `RPC_ID_USER_FW_SYNC`; qmk's 32 split transactions are all taken). The other half leaves a marker in the last word of ccm ram and resets
+3. early in that half's next boot (`early_hardware_init_pre`, before chibios sets the clocks; the clocks are put back to the hsi in case tinyuf2 left the pll on), the marker, cleared and read back first, sends it to system memory (`0x1FFF0000`)
+4. the master switches its usart to 8E1 at `ROM_LINK_BAUD`, sends `0x7F` until the bootloader answers (`ROM_LINK_SYNC_WINDOW_MS`), then GET, GET ID, writes a 24-byte stub to ram at `0x20010000` and reads it back
+5. GO to the stub, which resets that half (`SCB->AIRCR`); it boots normally and rejoins the split link
+6. the master puts its usart back to qmk's split settings and answers with each step's result
+
+The marker is in ccm ram, which a reset keeps (and tinyuf2 doesn't use) but a power cut clears; the firmware places nothing there. So a half left in its rom bootloader, which never times out, comes back when the USB cable is unplugged and replugged. The master's main loop blocks for the probe, so its keys stall for up to ~3 s.
+
+**What the spike answers:** whether the rom bootloader comes up from a software jump after tinyuf2 and picks USART1 (not USART3, CAN2 or USB, which it also listens on); the autobaud at 115200 over our cable; the chip id (`0x0413`) and bootloader version; and that write, read and go work. **Not answered yet:** erase and write times for the image's sectors (sectors 4-7 for ~180 KB, 128 KB each; estimated ~1 minute in all), and whether the link runs faster than 115200.
+
+**The flash** (5.14.0, built 2026-12-13, **worked on the board** the same day: the right half on 5.14.0 by tinyuf2, then the left from 5.13.0 to 5.14.0 over the split link, no cable move. Measured: the upload 22 s (185 KB at 8.2 KB/s, 7 resends); the flash 54.3 s, of which ~9 s before the first write (the staged image's crc, the left half's reset and sync, 2 sectors erased) and ~45 s writing with read-back (~4 KB/s); the left half back on its new image crc `e1d899fa` 2.6 s later; `FW MISMATCH` gone. The host took the 54 s stall badly: it dropped and reconnected the keyboard 3 times and reported its firmware `unsupported` afterwards (qmk-hid-host issue 32). 5.14.1 (2026-12-13) adds the progress: the usb half's display shows a bar and the step (Checking image, Erasing, Writing n%, Restarting) under the blinking DO NOT UNPLUG band, from the start, before the image check; the host writes the progress packets to `flash-other-status.json` and holds its writes to that keyboard while one runs, which fixed issue 32, and the menu-bar app's band shows the step, the percent and a bar. Measured on 5.14.1, the left half rewritten with the same build: 51.9 s, back after 3.0 s on crc `638dcbc6`, no host reconnects; the user saw both progress displays work; `rom_link.c`'s `run_flash`, `claude-tools/flash-other.swift`):
+
+1. the host reads an archived `.uf2` and its sidecar (the image's true length and crc: the `.uf2` pads its last block with `0xFF`), and stages the image on the USB half's spi flash as `fw-other.bin` over the file protocol: a 16-byte header (`ARFW`, address `0x08010000`, length, crc-32, big-endian), then the bytes. Files named `fw-` (`STORAGE_FILES_LOCAL_PREFIX`) are this half's own and never copied to the other half
+2. `_FIRMWARE` `FW_FLASH_OTHER` (`0x08`, key `FLOT`): the USB half releases its keys (its main loop blocks from here), reads the staged image through the file thread's mailbox (`storage_fs_local_request`) and checks it against the header's crc
+3. the DO NOT UNPLUG THE CABLE band on its display; the other half to its rom bootloader as the probe does. If it doesn't answer, the USB half syncs anyway: a half left in its rom bootloader by a failed try takes a retry
+4. GET and GET ID: chip `0x0413`, and the bootloader has extended erase and write
+5. erase the sectors the image covers, one at a time (4 and 5 for ~180 KB), never tinyuf2's 0-3
+6. write 256 bytes at a time from the staged file, each read back and compared, every chunk but the first; then the first, which holds the vector table, so an image cut off part way has no reset vector and tinyuf2 keeps it rather than running half a program
+7. go to the reset stub; the half boots the new image. The usart goes back to qmk's settings, the display fades back to normal, and the final reply goes to the host (progress every 4 KB before it)
+8. the tool waits for the other half to rejoin and checks its image crc is the build's, then deletes `fw-other.bin`
+
+Estimated ~45 s for the flash (erase ~2-4 s, writes and read-backs ~36 s at 115200, the file reads), plus the upload. A failure after the erase leaves the other half in its rom bootloader without firmware: run it again (`--staged`) without unplugging. Unplugged, that half wakes in tinyuf2 with no valid app, and needs its own USB cable and drive, as now. Not yet: the menu-bar app's walkthrough (it would replace "move the cable" with this, keeping the settings write-back, checks and `FW MISMATCH`), a key held before it starts (`improvements.md`), and a faster baud. A key held on the keyboard before a flash starts is noted as a safety (`improvements.md`): a flash over the split link would otherwise need no person at all.
+
+**To go back:** 5.12.1 is kept as known-good (`20261213-071859_v5.12.1_58617f573e_pre-rom-spike`); the app's Build & Flash lists it. The spike does nothing unless asked (the marker, the key), so 5.13.0 can also just stay.

@@ -26,6 +26,7 @@
 #endif
 
 #include "firmware.h"
+#include "rom_link.h"
 
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
@@ -72,6 +73,7 @@ void keyboard_post_init_user(void) {
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
 void housekeeping_task_user(void) {
     firmware_task();
+    rom_link_task();
 #if defined(HAPTIC_ENABLE)
     haptics_task();
 #endif

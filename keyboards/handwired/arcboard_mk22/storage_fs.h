@@ -6,6 +6,7 @@
 // config page
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef enum {
@@ -29,6 +30,7 @@ typedef enum {
 void               storage_fs_start(void);  // from storage.c, once the chip has passed its self-test
 void               storage_hid_receive(const uint8_t *data); // main loop: a raw hid _FILES packet (master only)
 void               storage_fs_task(void);   // main loop, every pass: sends the file thread's reply when it's ready
+bool               storage_fs_local_request(const uint8_t *req, uint8_t *out, uint32_t timeout_ms); // main loop, blocking: a request of the firmware's own (rom_link.c)
 void               storage_fs_remote(const uint8_t *data, uint8_t *out); // other half, serial thread: a request over the split
 void               storage_fs_yield(void);   // file thread: answers a waiting request in the middle of a long job
 void               storage_fs_changed(void); // file thread: something the config page shows changed

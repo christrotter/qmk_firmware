@@ -125,6 +125,9 @@ static uint8_t pulse_step(uint32_t now) {
 #ifndef UI_NO_LINK_FLASH_MS
 #    define UI_NO_LINK_FLASH_MS 750 // the question mark on the no-connection screen toggles this often
 #endif
+#ifndef UI_FLASH_PROGRESS_MS
+#    define UI_FLASH_PROGRESS_MS 250 // while flashing the other half: how often the bar and the blink are redrawn
+#endif
 #ifndef UI_MISMATCH_BLINK_MS
 #    define UI_MISMATCH_BLINK_MS 750 // the FW MISMATCH band's big word blinks this often
 #endif
@@ -1651,13 +1654,16 @@ static bool startup_held(void) {
 
 typedef enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen_t;
 
+// master: rom_link.c is flashing the other half (ui_flashing_begin), or has just finished, for ui_task to redraw
+static bool flashing_other, flashed_other;
+
 // the screen the state calls for; the one showing only catches up through a fade
 static screen_t wanted_screen(void) {
     if (startup_held()) {
         return SCREEN_STARTUP;
     }
-    if (ui_state.bootloader) {
-        return SCREEN_FLASHING; // slave only: the master's in its bootloader, until it's back
+    if (ui_state.bootloader || flashing_other) {
+        return SCREEN_FLASHING; // slave: the master's in its bootloader, until it's back; master: flashing the other half
     }
     return ui_state.config ? SCREEN_CONFIG : SCREEN_NORMAL;
 }
@@ -1739,6 +1745,11 @@ static void ui_task(void) {
     static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_MISMATCH } banner;
     static fw_match_t banner_match;
     static uint16_t backlight = UINT16_MAX; // last level set, so the pwm is only touched on a change
+    if (flashed_other) {
+        flashed_other = false;
+        screen        = SCREEN_FLASHING; // what the display shows since ui_flashing_begin, so the wanted one is faded back to
+        backlight     = UINT16_MAX;      // ui_flashing_begin set it directly
+    }
     const bool      screen_on = !ui_asleep();
 
     if (is_keyboard_master()) {
@@ -1828,6 +1839,69 @@ static void ui_task(void) {
             break;
     }
     qp_flush(display);
+}
+
+// rom_link.c's flash of the other half, on the master: its main loop is about to block, so the band goes up now, lit.
+// afterwards ui_task treats the screen as the flashing one, so the normal screen comes back by the usual fade.
+// meanwhile rom_link.c calls ui_flashing_progress from its loop: a bar under the band, what it's doing in the bottom
+// row, and the big word blinking as it does on the other half, so a blocked keyboard doesn't look hung
+#define FLASH_BAR_X 20
+#define FLASH_BAR_H 14
+#define FLASH_BAR_Y (ROW_C_Y - BORDER - FLASH_BAR_H - 8)
+#define FLASH_BAR_W (LCD_WIDTH - 2 * FLASH_BAR_X)
+#define FLASH_BAR_LINE 2
+
+static struct {
+    uint32_t drawn_at, blinked_at;
+    bool     lit;
+    uint8_t  step, percent; // as last drawn: 0xff none yet
+    uint16_t fill;          // pixels of the bar filled
+} flash_progress;
+
+void ui_flashing_begin(void) {
+    flashing_other = true;
+    display_backlight_set(UI_BACKLIGHT_LEVEL);
+    draw_flashing();
+    fill(FLASH_BAR_X, FLASH_BAR_Y, FLASH_BAR_W, FLASH_BAR_H, HSV_WHITE);
+    fill(FLASH_BAR_X + FLASH_BAR_LINE, FLASH_BAR_Y + FLASH_BAR_LINE, FLASH_BAR_W - 2 * FLASH_BAR_LINE, FLASH_BAR_H - 2 * FLASH_BAR_LINE, HSV_RED);
+    flash_progress = (typeof(flash_progress)){.drawn_at = timer_read32(), .blinked_at = timer_read32(), .lit = true, .step = 0xFF, .percent = 0xFF};
+    qp_flush(display);
+}
+
+void ui_flashing_progress(ui_flash_step_t step, uint32_t done, uint32_t total) {
+    const bool new_step = step != flash_progress.step;
+    if (!new_step && timer_elapsed32(flash_progress.drawn_at) < UI_FLASH_PROGRESS_MS) return;
+    flash_progress.drawn_at = timer_read32();
+    if (timer_elapsed32(flash_progress.blinked_at) >= UI_MISMATCH_BLINK_MS) {
+        flash_progress.blinked_at = timer_read32();
+        flash_progress.lit        = !flash_progress.lit;
+        draw_flashing_word(flash_progress.lit);
+    }
+    const uint8_t  percent = total ? (uint8_t)MIN(100, (uint64_t)done * 100 / total) : 0;
+    const uint16_t inner   = FLASH_BAR_W - 2 * FLASH_BAR_LINE;
+    const uint16_t want    = total ? (uint16_t)((uint64_t)inner * MIN(done, total) / total) : 0;
+    if (want > flash_progress.fill) {
+        fill(FLASH_BAR_X + FLASH_BAR_LINE + flash_progress.fill, FLASH_BAR_Y + FLASH_BAR_LINE, want - flash_progress.fill, FLASH_BAR_H - 2 * FLASH_BAR_LINE, HSV_WHITE);
+        flash_progress.fill = want;
+    }
+    if (new_step || (step == UI_FLASH_WRITING && percent != flash_progress.percent)) {
+        static const char *const names[] = {"Checking image", "Erasing", "Writing", "Restarting"};
+        char text[24];
+        if (step == UI_FLASH_WRITING) {
+            snprintf(text, sizeof(text), "Writing %u%%", percent);
+        } else {
+            snprintf(text, sizeof(text), "%s", names[MIN(step, UI_FLASH_RESTARTING)]);
+        }
+        text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, text, 16, UI_FG, UI_BG);
+        flash_progress.step    = step;
+        flash_progress.percent = percent;
+    }
+    qp_flush(display);
+}
+
+void ui_flashing_end(void) {
+    flashing_other = false;
+    flashed_other  = true;
 }
 
 // QK_BOOT, on the master. the other half keeps running, so tell it first; it shows the flashing screen for as long as

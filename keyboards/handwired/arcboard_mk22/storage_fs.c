@@ -128,6 +128,32 @@ void storage_fs_task(void) {
     reply_ready     = false;
 }
 
+// main loop, blocking: one file-protocol request for this firmware's own use (rom_link.c reading a staged image), not
+// the host's, through the same mailbox. a host request already waiting goes first, and its reply to the host. its
+// reply isn't kept as last_reply, so it can't be mistaken for a host request's. false if there's no thread or it
+// didn't answer within timeout_ms
+bool storage_fs_local_request(const uint8_t *req, uint8_t *out, uint32_t timeout_ms) {
+    const uint32_t since = timer_read32();
+    while (request_pending || reply_ready) {
+        storage_fs_task();
+        if (timer_elapsed32(since) > timeout_ms) return false;
+        chThdSleepMicroseconds(50);
+    }
+    if (!thread_started) return false;
+    memcpy(request, req, PACKET_SIZE);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    request_pending = true;
+    chBSemSignal(&wake);
+    while (!reply_ready) {
+        if (timer_elapsed32(since) > timeout_ms) return false; // storage_fs_task sends it on, to no one, when it comes
+        chThdSleepMicroseconds(50);
+    }
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    memcpy(out, reply, PACKET_SIZE);
+    reply_ready = false;
+    return true;
+}
+
 // the other half (storage_split.c), on qmk's serial slave thread, mid-transaction: takes the request for the file
 // thread, or answers at once with the last reply (a repeat), "busy" (taken, or still working) or "no storage". the
 // master sends the request again until the real reply comes back

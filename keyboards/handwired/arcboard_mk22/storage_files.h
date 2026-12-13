@@ -13,6 +13,9 @@
 #define STORAGE_FILES_PROTOCOL 1
 #define STORAGE_FILES_NAME_MAX 21 // characters; the name field is 22 bytes, NUL-padded
 #define STORAGE_FILES_VERSIONS 5  // older versions kept per file, as name~1 (newest) to name~5
+// files named with this are this half's own, never copied to the other half: the firmware image the host stages for
+// flashing the other half over the split link (rom_link.c), ~180 KB that would take minutes to copy and isn't wanted there
+#define STORAGE_FILES_LOCAL_PREFIX "fw-"
 
 // request subtype, byte 3. INFO and FORMAT are about the whole file system, so storage_fs.c answers them
 enum {

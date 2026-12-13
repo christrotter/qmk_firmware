@@ -24,9 +24,22 @@
 #define DEBUG_MATRIX_SCAN_RATE // need this to show scan rate on display
 
 // split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, app_profile.c's label, colour and dpad leds,
-// haptics.c's buzz on the slave's motor, and firmware.c's swap of each half's version and image crc. a new one needs an
+// haptics.c's buzz on the slave's motor, and firmware.c's swap of each half's version and image crc (which also carries
+// rom_link.c's request to the other half: qmk's 32 transactions are all taken). a new one needs an
 // entry in build_info.py's RPC_PAYLOADS, or the build stops
 #define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC, RPC_ID_USER_HAPTIC_PLAY, RPC_ID_USER_APP_ENC_SYNC, RPC_ID_USER_APP_KEY_SYNC, RPC_ID_USER_FW_SYNC
+
+// rom_link.c: the other half's rom bootloader over the split link (build-and-flash.md); st's an3155 protocol
+#define ROM_LINK_BAUD 115200           // the rom bootloader's autobaud; an3155 tops out here
+#define ROM_LINK_RESET_DELAY_MS 20     // slave: from the rpc to its reset, so its reply gets out first
+#define ROM_LINK_BOOT_WAIT_MS 50       // master: from the rpc to the first sync byte (the slave resetting)
+#define ROM_LINK_SYNC_WINDOW_MS 3000   // master: how long it keeps sending 0x7f for the bootloader to answer
+#define ROM_LINK_SYNC_REPLY_MS 50      // master: how long it waits for an answer to each 0x7f
+#define ROM_LINK_ACK_MS 100            // master: for each ack or reply byte after sync
+#define ROM_LINK_IO_MS 20              // master: for each write to the usart
+#define ROM_LINK_ERASE_MS 12000        // master: for one sector's erase (128 KB: ~2 s, 4 s at most at the bootloader's x8)
+#define ROM_LINK_FILE_MS 1000          // master: for each read of the staged image from the file thread
+#define ROM_LINK_PROGRESS_BYTES 4096   // master: a progress packet to the host every this many bytes written
 
 // the keymap's eeprom: qmk's user datablock, laid out by user_eeprom_t in keymap.h
 #define EECONFIG_USER_DATA_SIZE 16 // bytes; room to grow, since a field added on the end reads as 0 (its default) until set

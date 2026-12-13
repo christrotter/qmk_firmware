@@ -52,6 +52,8 @@ endif
 # and build-and-flash.md. build_info.py works out the settings formats and the split fingerprint from the source on
 # every compile; when it fails, firmware.c's #error stops the build
 SRC += keymaps/christrotter/firmware.c
+# the other half's rom bootloader over the split link, a spike (rom_link.c, build-and-flash.md)
+SRC += keymaps/christrotter/rom_link.c
 SRC += keymaps/christrotter/settings_schema.c
 OPT_DEFS += $(shell python3 $(KEYMAP_PATH)/build_info.py --defs)
 

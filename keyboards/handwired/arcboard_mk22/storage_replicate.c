@@ -181,6 +181,7 @@ void storage_replicate(lfs_t *fs, uint16_t session) {
     }
     bool copied = false;
     for (uint8_t i = 0; i < count; i++) {
+        if (strncmp(names[i], STORAGE_FILES_LOCAL_PREFIX, sizeof(STORAGE_FILES_LOCAL_PREFIX) - 1) == 0) continue; // this half's own
         meta_t here, there;
         if (!meta(false, names[i], &here) || !meta(true, names[i], &there)) {
             state = STORAGE_REPLICA_FAILED;

@@ -20,6 +20,8 @@
 #include "hid_functionality.h"
 #include "settings_schema.h"
 #include "firmware.h"
+#include "storage_files.h"
+#include "rom_link.h"
 
 #ifndef SPLIT_FINGERPRINT
 #    error "build_info.py didn't run or failed: run keymaps/christrotter/build_info.py to see why"
@@ -37,7 +39,7 @@
 #define FW_ACTION_DELAY_MS 50 // a reboot or the bootloader waits this long after its reply, so the reply gets out
 
 // requests (data[3]) of the host's _FIRMWARE packets; replies echo data[3..5]
-enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06 };
+enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06 }; // and rom_link.h's 0x07, 0x08
 enum { FW_OK = 0, FW_BAD_RANGE = 1, FW_BAD_KEY = 2 };
 #define FW_INFO_FORMAT 1
 #define FW_READ_MAX 22  // settings bytes in one read reply
@@ -46,6 +48,8 @@ enum { FW_OK = 0, FW_BAD_RANGE = 1, FW_BAD_KEY = 2 };
 static const uint8_t key_write[4]      = {'S', 'E', 'T', 'W'};
 static const uint8_t key_reboot[4]     = {'R', 'B', 'O', 'T'};
 static const uint8_t key_bootloader[4] = {'F', 'L', 'S', 'H'};
+static const uint8_t key_rom_probe[4]  = {'R', 'O', 'M', 'P'}; // rom_link.c's spike: it resets the other half
+static const uint8_t key_flash_other[4] = {'F', 'L', 'O', 'T'}; // rom_link.c's flash of the other half
 
 // the linker's bounds of the image in flash (ChibiOS rules_memory.ld): its first byte, and the first after it
 extern const uint8_t __flash0_base__[];
@@ -59,6 +63,7 @@ typedef struct __attribute__((packed)) {
     uint32_t crc;        // once FW_CRC_READY
     uint32_t split;      // SPLIT_FINGERPRINT
     char     qmk_hash[6];
+    uint8_t  command[4]; // master to slave: a request for that half, from firmware_send_command; zero otherwise
 } fw_sync_t;
 _Static_assert(sizeof(fw_sync_t) <= RPC_M2S_BUFFER_SIZE && sizeof(fw_sync_t) <= RPC_S2M_BUFFER_SIZE, "fw_sync_t doesn't fit the split rpc buffers");
 
@@ -77,7 +82,7 @@ static enum { ACTION_NONE, ACTION_REBOOT, ACTION_BOOTLOADER } action;
 static uint32_t action_at;
 
 // crc-32 (zlib's: reflected 0x04c11db7), a nibble at a time from a 16-entry table
-static uint32_t crc32_update(uint32_t crc, const uint8_t *p, uint32_t n) {
+uint32_t firmware_crc32_update(uint32_t crc, const uint8_t *p, uint32_t n) {
     static const uint32_t table[16] = {0x00000000, 0x1db71064, 0x3b6e20c8, 0x26d930ac, 0x76dc4190, 0x6b6b51f4, 0x4db26158, 0x5005713c, 0xedb88320, 0xf00f9344, 0xd6d6a3e8, 0xcb61b38c, 0x9b64c2b0, 0x86d3d2d4, 0xa00ae278, 0xbdbdf21c};
     while (n--) {
         crc ^= *p++;
@@ -110,6 +115,7 @@ static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     if (in_len == sizeof(fw_sync_t)) {
         memcpy(&incoming, in_data, sizeof(incoming));
         incoming_ready = true;
+        rom_link_command(incoming.command); // only copies a flag
     }
     if (out_len == sizeof(fw_sync_t)) {
         memcpy(out_data, &self, sizeof(self));
@@ -130,7 +136,7 @@ void firmware_task(void) {
     if (!(self.flags & FW_CRC_READY)) {
         const uint32_t left = (uint32_t)(__flash0_free__ - crc_at);
         const uint32_t n    = MIN(left, FW_CRC_CHUNK);
-        crc_running         = crc32_update(crc_running, crc_at, n);
+        crc_running         = firmware_crc32_update(crc_running, crc_at, n);
         crc_at += n;
         if (n == left) {
             self.crc = crc_running ^ 0xffffffff;
@@ -163,6 +169,18 @@ void firmware_task(void) {
             soft_reset_keyboard();
         }
     }
+}
+
+// master: an identity swap that also carries a request for the other half (rom_link.c's), now rather than on the next
+// FW_SYNC_MS. false if the other half didn't answer
+bool firmware_send_command(const uint8_t command[4]) {
+    fw_sync_t out = self, reply;
+    memcpy(out.command, command, sizeof(out.command));
+    if (!transaction_rpc_exec(RPC_ID_USER_FW_SYNC, sizeof(out), &out, sizeof(reply), &reply)) return false;
+    other      = reply;
+    other_seen = true;
+    other_at   = timer_read32();
+    return true;
 }
 
 static bool other_fresh(void) {
@@ -285,6 +303,17 @@ void firmware_receive(const uint8_t *data) {
             action    = boot ? ACTION_BOOTLOADER : ACTION_REBOOT;
             action_at = timer_read32();
             break;
+        }
+        case FW_ROM_PROBE:
+        case FW_FLASH_OTHER: {
+            // [6..9] key. the other half's rom bootloader over the split link (rom_link.c), which answers itself
+            const uint8_t *key = data[3] == FW_ROM_PROBE ? key_rom_probe : key_flash_other;
+            if (memcmp(&data[6], key, 4)) {
+                out[6] = FW_BAD_KEY;
+                break;
+            }
+            rom_link_request(data);
+            return;
         }
         default:
             return;
