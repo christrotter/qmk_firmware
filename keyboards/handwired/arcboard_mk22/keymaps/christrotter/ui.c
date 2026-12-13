@@ -126,6 +126,9 @@ static uint8_t pulse_step(uint32_t now) {
 #ifndef UI_NO_LINK_FLASH_MS
 #    define UI_NO_LINK_FLASH_MS 750 // the question mark on the no-connection screen toggles this often
 #endif
+#ifndef UI_MISMATCH_BLINK_MS
+#    define UI_MISMATCH_BLINK_MS 750 // the FW MISMATCH band's big word blinks this often
+#endif
 #ifndef UI_STARTUP_SCREEN_MS
 #    define UI_STARTUP_SCREEN_MS 2000 // the startup screen stays up at least this long after boot, even once the link is up
 #endif
@@ -347,7 +350,7 @@ static void draw_startup(void) {
 }
 
 static void draw_flashing(void) {
-    draw_static_screen(flash_logo, "Run flash from", "terminal now");
+    draw_static_screen(flash_logo, "Ready to flash", NULL);
 }
 
 // no-connection panel: a 48x24 pixel-art usb-c plug pulled out of its socket, with a flashing red question mark
@@ -457,6 +460,9 @@ static void draw_no_link(bool mark, bool full) {
     if (full) {
         fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, 0, 0, 0);
         draw_plug(0, LCD_WIDTH);
+        // a loose cable, or halves on firmware that can't talk to each other (build-and-flash.md: a flash that skipped
+        // a half after a split link change)
+        text_centred(0, PANEL_Y + PANEL_H - font->line_height, LCD_WIDTH, font->line_height, "CABLE? FW MISMATCH?", 0, 0, 0, 255, 0, 0, 0);
     } else if (!mark) {
         // put back what the mark covered: black above and below the plug, the plug itself in between
         if (QMARK_Y < PLUG_Y) fill(QMARK_X, QMARK_Y, bw, PLUG_Y - QMARK_Y, 0, 0, 0);
@@ -477,6 +483,25 @@ static void draw_no_link(bool mark, bool full) {
             }
             u = e;
         }
+    }
+}
+
+// the halves run different firmware (firmware.c): a red band across the whole panel, FIRMWARE / MISMATCH / what to
+// flash, in place of the panel until they match. meant to be too annoying to live with (build-and-flash.md). the band
+// is drawn once (full); after that only the big word blinks, white and black, so each blink is a short spi write
+static void draw_mismatch(bool lit, bool full, fw_match_t match) {
+    const uint16_t small = font->line_height, big = layer_font->line_height;
+    const uint16_t top   = PANEL_Y + (PANEL_H - (small + big + small)) / 2;
+    if (full) {
+        const char *action = match == FW_MISMATCH_FLASH_THIS ? "FLASH THIS HALF" : match == FW_MISMATCH_FLASH_OTHER ? "FLASH OTHER HALF" : "FLASH BOTH HALVES";
+        fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, HSV_RED);
+        text_centred(0, top, LCD_WIDTH, small, "FIRMWARE", 0, HSV_WHITE, HSV_RED);
+        text_centred(0, top + small + big, LCD_WIDTH, small, action, 0, HSV_WHITE, HSV_RED);
+    }
+    if (lit) {
+        text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, "MISMATCH", 0, HSV_WHITE, HSV_RED);
+    } else {
+        text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, "MISMATCH", 0, HSV_BLACK, HSV_RED);
     }
 }
 
@@ -1686,7 +1711,9 @@ static void ui_task(void) {
     }
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
-    static bool     mark_on, no_link;
+    static bool     mark_on;
+    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_MISMATCH } banner;
+    static fw_match_t banner_match;
     static uint16_t backlight = UINT16_MAX; // last level set, so the pwm is only touched on a change
     const bool      screen_on = !ui_asleep();
 
@@ -1746,20 +1773,29 @@ static void ui_task(void) {
             break;
         default: // SCREEN_NORMAL
             labels_task();
-            if (timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS) {
-                // the other half has gone quiet, so the panel shows the no-connection icon
-                const bool enter = !no_link;
-                if (enter || timer_elapsed32(last_flash) >= UI_NO_LINK_FLASH_MS) {
-                    mark_on    = enter ? true : !mark_on;
-                    last_flash = timer_read32();
-                    draw_no_link(mark_on, enter);
-                }
-                no_link          = true;
-                drawn.panel_mode = 0xFF; // the normal panel starts fresh when the link comes back
-            } else {
-                no_link = false;
+            // the other half gone quiet shows the no-connection icon; the halves on different firmware, the mismatch
+            // band. either takes the panel's place, and the normal panel starts fresh when it's over
+            const fw_match_t match = firmware_match();
+            const bool       quiet = timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS;
+            const uint8_t    want  = quiet ? BANNER_NO_LINK : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : BANNER_NONE;
+            if (want == BANNER_NONE) {
+                banner = BANNER_NONE;
                 panel_task();
+                break;
             }
+            const bool enter = banner != want || (want == BANNER_MISMATCH && match != banner_match);
+            if (enter || timer_elapsed32(last_flash) >= (want == BANNER_NO_LINK ? UI_NO_LINK_FLASH_MS : UI_MISMATCH_BLINK_MS)) {
+                mark_on    = enter ? true : !mark_on;
+                last_flash = timer_read32();
+                if (want == BANNER_NO_LINK) {
+                    draw_no_link(mark_on, enter);
+                } else {
+                    draw_mismatch(mark_on, enter, match);
+                }
+            }
+            banner           = want;
+            banner_match     = match;
+            drawn.panel_mode = 0xFF;
             break;
     }
     qp_flush(display);

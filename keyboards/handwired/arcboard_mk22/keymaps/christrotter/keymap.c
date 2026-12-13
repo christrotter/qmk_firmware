@@ -25,6 +25,8 @@
     #include "layers_overlay.h"
 #endif
 
+#include "firmware.h"
+
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
 #endif
@@ -46,6 +48,7 @@ uint16_t sup_alt_tab_timer = 0;
 
 // each subsystem's init lives in its own file; this hook only calls them, so none is lost when another is disabled
 void keyboard_post_init_user(void) {
+    firmware_post_init();
 #if defined(HAPTIC_ENABLE)
     haptics_post_init();
 #endif
@@ -68,6 +71,7 @@ void keyboard_post_init_user(void) {
 
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
 void housekeeping_task_user(void) {
+    firmware_task();
 #if defined(HAPTIC_ENABLE)
     haptics_task();
 #endif

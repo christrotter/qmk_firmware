@@ -47,6 +47,14 @@ ifeq ($(strip $(MEETING_ENABLE)), yes)
 endif
 endif
 
+# what this firmware is, for the menu-bar app's Build & Flash: each half's version and image crc, swapped between the
+# halves (the FW MISMATCH banner), the settings schema, and _FIRMWARE over raw hid; see firmware.c, settings_schema.c
+# and build-and-flash.md. build_info.py works out the settings formats and the split fingerprint from the source on
+# every compile; when it fails, firmware.c's #error stops the build
+SRC += keymaps/christrotter/firmware.c
+SRC += keymaps/christrotter/settings_schema.c
+OPT_DEFS += $(shell python3 $(KEYMAP_PATH)/build_info.py --defs)
+
 # a host sync's progress on the fins and the slave's message area; see sync_ui.c (needs the keyboard's STORAGE_ENABLE)
 SRC += keymaps/christrotter/sync_ui.c
 
