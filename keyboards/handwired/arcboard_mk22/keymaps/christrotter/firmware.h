@@ -21,6 +21,7 @@ typedef enum {
 void       firmware_post_init(void);
 void       firmware_task(void); // every pass, both halves
 fw_match_t firmware_match(void);
+bool       firmware_flash_run(void); // master: the menu-bar app is running a flash (FW_FLASH_RUN from the host)
 uint32_t   firmware_crc32_update(uint32_t crc, const uint8_t *p, uint32_t n); // zlib's crc-32: start 0xffffffff, xor it at the end
 bool       firmware_send_command(const uint8_t command[4]); // master: a request for the other half over RPC_ID_USER_FW_SYNC
 void       firmware_receive(const uint8_t *data); // master: a _FIRMWARE packet from the host

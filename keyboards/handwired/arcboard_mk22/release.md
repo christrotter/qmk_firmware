@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.16.0 | 2026-12-13 | construction stripes while flashing | minor | yes | yes | while the menu-bar app's Build & Flash runs a flash, from its start until the walkthrough is over, the middle panel on both halves shows yellow and black construction stripes instead of sparkle or bongocat; the host turns it on and off (`_FIRMWARE` `FW_FLASH_RUN`, `0x09`) |
 | 5.15.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the keyboard answers qmk-hid-host's `_IDENT` (`0x12`) with its version, which half it is, and a version for each host feature, so the host knows on connect what it can ask for instead of probing each feature |
 | 5.14.2 | 2026-12-13 | the flashing bar is the whole flash | patch | no | no | the usb half's progress bar while it flashes the other half shows the whole flash (checking 0-10%, erasing 10-20%, writing 20-97%, restarting), as the menu-bar app's band does, instead of filling during the image check and sitting full |
 | 5.14.1 | 2026-12-13 | flashing the other half shows its progress | patch | no | no | while the usb half flashes the other over the split link, its display shows a progress bar and what it's doing under the DO NOT UNPLUG band, the big word blinking, so it doesn't look hung; a progress packet goes to the host at once and through the image check |
@@ -97,6 +98,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.16.0 (2026-12-13, construction stripes while flashing)
+
+minor: a new host-to-keyboard `_FIRMWARE` subtype, `FW_FLASH_RUN` (`0x09`): `data[6]` 1 while the menu-bar app's Build & Flash walkthrough runs, 0 when it's over; no reply. qmk-hid-host sends it on a change and every 2 s while on, and again on reconnect, since the usb half's reboot into tinyuf2 clears it. The master drops it 10 s (`FW_FLASH_RUN_TIMEOUT_MS`) after the last one if the host goes away without saying it's over; flashing the other half blocks the main loop for about a minute, so a gap of a second or more between passes restarts that wait rather than counting as silence. The master syncs it in `ui_state_t` (`flash_run`), and while it's on both halves' middle panel shows diagonal yellow and black stripes (`panel_flash_stripes`, `UI_FLASH_STRIPE_*` in the keymap `config.h`), wiped in 12 rows a frame, then still; the clock is hidden meanwhile. When it ends, the panel goes back to sparkle or bongocat as on any mode change. The FIRMWARE MISMATCH and no-link bands still take the panel's place while they show, as for any panel. `_IDENT` gains feature byte 13 (flash run, 1). An older host doesn't send it, so nothing shows. **Both halves**: `ui_state_t` changed. Nothing saved changes, no `EE_CLR`.
 
 ### 5.15.0 (2026-12-13, `_IDENT`)
 

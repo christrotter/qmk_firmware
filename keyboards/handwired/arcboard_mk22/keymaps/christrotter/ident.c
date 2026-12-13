@@ -69,6 +69,7 @@ static const uint8_t features[] = {
     FEATURE_CLOCK,    // 10 the clock
     1,                // 11 wled layer, mouse and dragscroll
     1,                // 12 wled sleep
+    1,                // 13 the flash run look (_FIRMWARE FW_FLASH_RUN, 0x09)
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");
 

@@ -36,10 +36,14 @@
 #ifndef FW_OTHER_TIMEOUT_MS
 #    define FW_OTHER_TIMEOUT_MS 5000 // the other half's identity is forgotten this long after it last arrived
 #endif
+#ifndef FW_FLASH_RUN_TIMEOUT_MS
+#    define FW_FLASH_RUN_TIMEOUT_MS 10000 // master: a flash run ends this long after the host last said it's on, if it never says off (it resends every 2 s)
+#endif
+#define FW_FLASH_RUN_STALL_MS 1000 // a gap this long between passes is the main loop blocked (flashing the other half), not the host going quiet
 #define FW_ACTION_DELAY_MS 50 // a reboot or the bootloader waits this long after its reply, so the reply gets out
 
 // requests (data[3]) of the host's _FIRMWARE packets; replies echo data[3..5]
-enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06 }; // and rom_link.h's 0x07, 0x08
+enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06, FW_FLASH_RUN = 0x09 }; // and rom_link.h's 0x07, 0x08
 enum { FW_OK = 0, FW_BAD_RANGE = 1, FW_BAD_KEY = 2 };
 #define FW_INFO_FORMAT 1
 #define FW_READ_MAX 22  // settings bytes in one read reply
@@ -77,6 +81,11 @@ static const uint8_t *crc_at;
 // slave: the master's identity, left by the handler (serial thread) for firmware_task
 static fw_sync_t     incoming;
 static volatile bool incoming_ready;
+
+// master: the menu-bar app's Build & Flash is running a flash, from its start until the whole walkthrough is over
+// (both halves, the checks). the host says so (FW_FLASH_RUN) and resends it; the ui shows it on both halves
+static bool     flash_run;
+static uint32_t flash_run_at; // when the host last said it's on
 
 static enum { ACTION_NONE, ACTION_REBOOT, ACTION_BOOTLOADER } action;
 static uint32_t action_at;
@@ -166,6 +175,21 @@ void firmware_task(void) {
         other_at       = timer_read32();
     }
 
+    if (flash_run) {
+        // the usb half reboots into tinyuf2 during a run, which clears this, and the host sends it again on reconnect.
+        // the timeout is for a host that went away without saying it's over. flashing the other half blocks this loop
+        // for about a minute, which isn't the host going quiet, so a long gap between passes restarts the wait
+        static uint32_t last_pass;
+        const uint32_t  now = timer_read32();
+        if (TIMER_DIFF_32(now, last_pass) >= FW_FLASH_RUN_STALL_MS) {
+            flash_run_at = now;
+        }
+        last_pass = now;
+        if (TIMER_DIFF_32(now, flash_run_at) >= FW_FLASH_RUN_TIMEOUT_MS) {
+            flash_run = false;
+        }
+    }
+
     if (action != ACTION_NONE && timer_elapsed32(action_at) >= FW_ACTION_DELAY_MS) {
         if (action == ACTION_BOOTLOADER) {
             reset_keyboard(); // as QK_BOOT: shutdown_user shows the flashing screen and tells the other half
@@ -189,6 +213,10 @@ bool firmware_send_command(const uint8_t command[4]) {
 
 static bool other_fresh(void) {
     return other_seen && timer_elapsed32(other_at) < FW_OTHER_TIMEOUT_MS;
+}
+
+bool firmware_flash_run(void) {
+    return flash_run;
 }
 
 fw_match_t firmware_match(void) {
@@ -308,6 +336,11 @@ void firmware_receive(const uint8_t *data) {
             action_at = timer_read32();
             break;
         }
+        case FW_FLASH_RUN:
+            // [6] 1 a flash run is under way, 0 it's over. no reply: the host resends it every 2 s while it's on
+            flash_run    = data[6] == 1;
+            flash_run_at = timer_read32();
+            return;
         case FW_ROM_PROBE:
         case FW_FLASH_OTHER: {
             // [6..9] key. the other half's rom bootloader over the split link (rom_link.c), which answers itself

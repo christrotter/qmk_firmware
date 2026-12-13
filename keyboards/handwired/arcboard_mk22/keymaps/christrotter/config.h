@@ -138,6 +138,11 @@
     // _RED_WHITE_BLUE, _REDS, _BLUES, _GREENS or _BLUE_GREY. UI_PALETTE cycles them and saves the choice to eeprom, so this
     // only applies after an eeprom reset (EE_CLR)
     #define UI_SPARKLE_PALETTE UI_SPARKLE_RAINBOW
+    // while the menu-bar app's Build & Flash runs a flash (the host's _FIRMWARE FW_FLASH_RUN), the middle panel shows
+    // diagonal construction stripes instead of sparkle or bongocat, until the whole run is over
+    #define UI_FLASH_STRIPE_COLOUR 36, 255, 255 // the stripes' yellow, hsv; between them is black
+    #define UI_FLASH_STRIPE_W 14                // px across each stripe, measured along a row
+    #define UI_FLASH_STRIPE_ROWS 12             // rows drawn per frame as the stripes go up, so it wipes in top to bottom (~0.4 s) instead of one ~13 ms spi write
 #endif
 
 // a host sync on the board (sync_ui.c, keyboard-files.md): the fins fill front to back as a progress bar, and the

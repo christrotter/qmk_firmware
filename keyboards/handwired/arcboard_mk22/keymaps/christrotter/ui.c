@@ -86,6 +86,15 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
 #ifndef UI_SPARKLE_PALETTE
 #    define UI_SPARKLE_PALETTE UI_SPARKLE_RAINBOW
 #endif
+#ifndef UI_FLASH_STRIPE_COLOUR
+#    define UI_FLASH_STRIPE_COLOUR 36, 255, 255
+#endif
+#ifndef UI_FLASH_STRIPE_W
+#    define UI_FLASH_STRIPE_W 14
+#endif
+#ifndef UI_FLASH_STRIPE_ROWS
+#    define UI_FLASH_STRIPE_ROWS 12
+#endif
 
 #if UI_INVERT_COLOURS
 #    define UI_FG UI_BG_COLOUR
@@ -196,6 +205,7 @@ typedef struct {
     bool    heartbeat;
     bool    mouse_lock;
     bool    bootloader; // the master is about to jump to its bootloader
+    bool    flash_run;  // the menu-bar app is running a flash (firmware_flash_run): the panel shows construction stripes
     bool    config;     // showing the config screen
     uint8_t config_tab;  // the config screen's tab (config_tabs[]); both halves are built alike
     uint8_t config_line; // the config screen's highlighted line (enum config_line), or CONFIG_ON_TABS for the tab strip
@@ -1374,12 +1384,47 @@ static void panel_sparkle(void) {
     }
 }
 
-static void panel_task(void) {
-    const bool enter = drawn.panel_mode != ui_state.panel_mode;
+#define PANEL_FLASH_RUN 0xFE // drawn.panel_mode while the stripes show (0xff is nothing drawn)
+
+// rgb565 as the st7789 takes it, high byte first, converted the way quantum painter does it
+static uint16_t panel_rgb565(uint8_t hue, uint8_t sat, uint8_t val) {
+    const rgb_t rgb = hsv_to_rgb_nocie((hsv_t){hue, sat, val});
+    return __builtin_bswap16((uint16_t)(rgb.r >> 3) << 11 | (uint16_t)(rgb.g >> 2) << 5 | (rgb.b >> 3));
+}
+
+// while a flash runs: diagonal yellow and black stripes over the whole panel, like construction tape. they go up a few
+// rows a frame, top to bottom, each row the one above shifted a pixel and sent as one block of pixels; then nothing is
+// drawn until the run ends
+static void panel_flash_stripes(bool enter) {
+    static uint16_t row = PANEL_H; // the next row to draw; PANEL_H once they're all up
+    static uint16_t px[LCD_WIDTH];
 
     if (enter) {
-        drawn.panel_mode = ui_state.panel_mode;
-        fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, UI_BG);
+        row = 0;
+    }
+    const uint16_t yellow = panel_rgb565(UI_FLASH_STRIPE_COLOUR), black = panel_rgb565(HSV_BLACK);
+    for (uint8_t n = 0; n < UI_FLASH_STRIPE_ROWS && row < PANEL_H; n++, row++) {
+        for (uint16_t x = 0; x < LCD_WIDTH; x++) {
+            px[x] = ((x + row) / UI_FLASH_STRIPE_W) % 2 ? black : yellow;
+        }
+        qp_viewport(display, 0, PANEL_Y + row, LCD_WIDTH - 1, PANEL_Y + row);
+        qp_pixdata(display, px, LCD_WIDTH);
+    }
+}
+
+static void panel_task(void) {
+    const uint8_t mode  = ui_state.flash_run ? PANEL_FLASH_RUN : ui_state.panel_mode;
+    const bool    enter = drawn.panel_mode != mode;
+
+    if (enter) {
+        drawn.panel_mode = mode;
+        if (mode != PANEL_FLASH_RUN) {
+            fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, UI_BG); // the stripes cover every pixel themselves
+        }
+    }
+    if (mode == PANEL_FLASH_RUN) {
+        panel_flash_stripes(enter); // the clock stays off until the run ends, and comes back with the panel
+        return;
     }
     switch (ui_state.panel_mode) {
         case UI_PANEL_BONGOCAT:
@@ -1466,6 +1511,7 @@ static void ui_sync_task(void) {
     ui_state.heartbeat  = heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
     ui_state.sync       = sync_ui_state();
+    ui_state.flash_run  = firmware_flash_run();
 #if defined(MEETING_ENABLE)
     ui_state.meeting = meeting_state();
 #endif

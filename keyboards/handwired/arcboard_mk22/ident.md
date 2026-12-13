@@ -62,6 +62,7 @@ One table for every device. A feature's version means the same on each: a device
 | 10 | the clock (`_CLOCK`, `0x09`) | 1 = 2.4.0 | 1 | 0 |
 | 11 | WLED layer, mouse and dragscroll (`_WLED`, `_WLED_MOUSE`, `_WLED_DRAGSCROLL`) | 1 = 5.1.0 (dragscroll; layer and mouse are older) | 1 | 0 |
 | 12 | WLED sleep (`_WLED_SLEEP`, `0x0B`) | 1 = 3.1.0 | 1 | 0 |
+| 13 | the flash run (`_FIRMWARE` `FW_FLASH_RUN`, `0x11` subtype `0x09`, host to keyboard): construction stripes on the panel while Build & Flash runs | 1 = 5.16.0 | 1 | 0 |
 
 The "first in" versions are the keyboard's, for the host's fallback and for the app to say which firmware a feature needs. A pedal feature that grows bumps its number by the same rules; the pedals may gain any of these (files, settings, the bootloader) on the same terms. A feature byte is 0 when the build leaves the feature out (`MEETING_ENABLE = no`, no display for the palette, and so on): it says what this build does, not what the keyboard could.
 
