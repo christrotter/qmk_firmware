@@ -1868,6 +1868,18 @@ void ui_flashing_begin(void) {
     qp_flush(display);
 }
 
+// the whole flash as one bar, in thousandths: checking the image 0-10%, erasing 10-20%, writing 20-97% (most of the
+// ~55 s), restarting the rest. the same split as the menu-bar app's band (qmk-hid-host, FlashOtherStatus.fraction)
+static uint32_t flash_overall(ui_flash_step_t step, uint32_t done, uint32_t total) {
+    const uint32_t part = total ? (uint32_t)((uint64_t)MIN(done, total) * 1000 / total) : 0;
+    switch (step) {
+        case UI_FLASH_CHECKING: return part / 10;
+        case UI_FLASH_ERASING: return 100 + part / 10;
+        case UI_FLASH_WRITING: return 200 + part * 77 / 100;
+        default: return 1000;
+    }
+}
+
 void ui_flashing_progress(ui_flash_step_t step, uint32_t done, uint32_t total) {
     const bool new_step = step != flash_progress.step;
     if (!new_step && timer_elapsed32(flash_progress.drawn_at) < UI_FLASH_PROGRESS_MS) return;
@@ -1879,7 +1891,7 @@ void ui_flashing_progress(ui_flash_step_t step, uint32_t done, uint32_t total) {
     }
     const uint8_t  percent = total ? (uint8_t)MIN(100, (uint64_t)done * 100 / total) : 0;
     const uint16_t inner   = FLASH_BAR_W - 2 * FLASH_BAR_LINE;
-    const uint16_t want    = total ? (uint16_t)((uint64_t)inner * MIN(done, total) / total) : 0;
+    const uint16_t want    = (uint16_t)((uint32_t)inner * flash_overall(step, done, total) / 1000);
     if (want > flash_progress.fill) {
         fill(FLASH_BAR_X + FLASH_BAR_LINE + flash_progress.fill, FLASH_BAR_Y + FLASH_BAR_LINE, want - flash_progress.fill, FLASH_BAR_H - 2 * FLASH_BAR_LINE, HSV_WHITE);
         flash_progress.fill = want;

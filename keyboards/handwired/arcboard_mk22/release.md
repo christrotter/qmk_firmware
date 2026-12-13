@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.14.2 | 2026-12-13 | the flashing bar is the whole flash | patch | no | no | the usb half's progress bar while it flashes the other half shows the whole flash (checking 0-10%, erasing 10-20%, writing 20-97%, restarting), as the menu-bar app's band does, instead of filling during the image check and sitting full |
 | 5.14.1 | 2026-12-13 | flashing the other half shows its progress | patch | no | no | while the usb half flashes the other over the split link, its display shows a progress bar and what it's doing under the DO NOT UNPLUG band, the big word blinking, so it doesn't look hung; a progress packet goes to the host at once and through the image check |
 | 5.14.0 | 2026-12-13 | flash the other half over the split link | minor | yes | no | the host stages an image on the usb half's spi flash and that half writes it to the other half through its rom bootloader, no cable move (`claude-tools/flash-other.swift`); the app doesn't drive it yet |
 | 5.13.0 | 2026-12-13 | rom bootloader spike | minor | yes | no | the master can send the other half to its rom bootloader over the split link and talk to it (sync, chip id, a write to ram and read back, go), then bring it back; nothing in flash is written. The first step to flashing the other half without moving the cable |
@@ -95,6 +96,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.14.2 (2026-12-13, the flashing bar is the whole flash)
+
+patch: the user saw 5.14.1's bar jump to nearly full and sit there. The bar only ever grows, and it measured each step on its own, so the image check (a few seconds) filled it and erasing and writing (~50 s) had nowhere to go. `ui_flashing_progress` now draws the whole flash on one bar (`flash_overall`: checking 0-10%, erasing 10-20% by sector, writing 20-97%, restarting to 100%), the same split as qmk-hid-host's band (`FlashOtherStatus.fraction`); the erase reports each sector to the display. The bottom row's Writing n% is still the write's own percent. Only the usb half needs it; nothing on the link or in the settings changes, so no `EE_CLR`.
 
 ### 5.14.1 (2026-12-13, flashing the other half shows its progress)
 

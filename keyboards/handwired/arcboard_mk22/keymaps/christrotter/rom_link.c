@@ -512,7 +512,6 @@ static void run_flash(uint8_t *out) {
         flash_finish(out, ROM_IMAGE_CRC, 2, 0, start);
         return;
     }
-    show(UI_FLASH_CHECKING, 0, length); // the bar starts again for the write
     uint8_t  status = rom_enter(&s, false);
     uint8_t  step   = 3;
     uint32_t done   = 0;
@@ -531,11 +530,12 @@ static void run_flash(uint8_t *out) {
 
         step = 5;
         flash_report(out, ROM_IN_PROGRESS, step, 0, start);
-        show(UI_FLASH_ERASING, 0, length);
-        const uint16_t last = app_sector(ROM_APP_BASE + length - 1);
-        for (uint16_t sector = app_sector(ROM_APP_BASE); sector <= last && status == ROM_OK; sector++) {
+        const uint16_t first = app_sector(ROM_APP_BASE), last = app_sector(ROM_APP_BASE + length - 1);
+        show(UI_FLASH_ERASING, 0, last - first + 1);
+        for (uint16_t sector = first; sector <= last && status == ROM_OK; sector++) {
             if (!erase_sector(sector)) status = ROM_ERASE_FAILED;
             out[27]++;
+            show(UI_FLASH_ERASING, sector - first + 1, last - first + 1);
             flash_report(out, status == ROM_OK ? ROM_IN_PROGRESS : status, step, 0, start);
         }
         if (status != ROM_OK) break;
