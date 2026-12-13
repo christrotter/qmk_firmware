@@ -100,7 +100,7 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 
 1. **The window:** one window, tabs across the top, holding today's screens unchanged (App Profiles, Backup History, Logs, Configuration, Settings). Useful alone, low risk, and everything after it lands there.
 2. Host and Logs as real tabs.
-3. Build & Flash. Design (proposed 2026-12-12): [`build-and-flash.md`](build-and-flash.md). Things known to need care: `build.sh`'s paths are the user's (a repo-path setting), an app started by launchd doesn't have the shell's `PATH` (Homebrew's `qmk` and ARM compiler), and the keyboard being flashed is the one being typed on (walk through each half and the bootloader; a HID command to enter it is later firmware work).
+3. Build & Flash. **Built 2026-12-13 (qmk-hid-host `macos/FlashPage.swift`, `Flash.swift`), not yet run with the keyboard.** Design and status: [`build-and-flash.md`](build-and-flash.md). Things known to need care: `build.sh`'s paths are the user's (a repo-path setting), an app started by launchd doesn't have the shell's `PATH` (Homebrew's `qmk` and ARM compiler), and the keyboard being flashed is the one being typed on (walk through each half and the bootloader; a HID command to enter it is later firmware work).
 4. Base layers on the board, then Sync and git.
 
 ### Step 1 decisions
@@ -121,7 +121,7 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 - **Buttons:** Start / Restart Host, Stop Host (also stops the retries after a crash), Show Logs.
 - **Where it reads from:** the app's own state and the run's log lines it already keeps, so nothing new from the host. WLED is the exception: the page asks `apiEndpoint` itself (one request at a time, 2 s timeout), every 2 s while the tab is showing.
 - **The menu-bar icon** (the user, 2026-12-12): a left click opens the window, the first time on App Profiles with the profile of the app in front (IN USE) selected, after that on the last tab. A right (or control-) click shows a short menu: Open QMK HID Host; Host, a submenu with its state (which opens the Host tab), then Start or Restart and Stop; Resolve Sync Conflict… only while one is waiting; Quit. The old menu's status lines, backup lines and the items for each window are gone: the window has them. Customize an App… went with them; `+` in App Profiles does the same.
-- **Tab order** is now App Profiles, Backup History, Host, Logs, Configuration, Settings (⌘1 to ⌘6), heading for the plan's order as Build & Flash and Sync arrive. Logs needed nothing more: step 1 made it a tab.
+- **Tab order** is now App Profiles (Keyboard), Build & Flash, Backup History, Host, Logs, Configuration, Settings (⌘1 to ⌘7), heading for the plan's order as Sync arrives. Logs needed nothing more: step 1 made it a tab.
 
 ### Step 4: one board for every layer (started 2026-12-12, before step 3, which it doesn't need)
 
