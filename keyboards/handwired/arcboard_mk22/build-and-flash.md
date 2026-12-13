@@ -2,7 +2,7 @@
 
 The menu-bar app's Build & Flash tab (step 3 of [`menu-bar-app-redesign.md`](menu-bar-app-redesign.md)) builds the firmware from this repo and flashes both halves. Since the layers overlay ([`layers-overlay.md`](layers-overlay.md)), layer changes don't need a flash. A flash is for new firmware: a feature, a fix, a QMK update. It should be rare, and painless when it happens.
 
-**Status:** proposed 2026-12-12, revised the same day with the user's rules. Step 1 (the firmware release, 5.12.0, and the build checks) built 2026-12-12: builds clean, its checks pass, and the settings layout check was tried against altered schemas (each change that would read settings wrong fails; a reset a flash can carry over warns; a field appended passes). Not yet on the keyboard: it goes on both halves by hand. Steps 2-4 not started.
+**Status:** proposed 2026-12-12, revised the same day with the user's rules. Step 1 (the firmware release, 5.12.0, and the build checks) built 2026-12-12: builds clean, its checks pass, and the settings layout check was tried against altered schemas (each change that would read settings wrong fails; a reset a flash can carry over warns; a field appended passes). Not yet on the keyboard: it goes on both halves by hand. Step 2 (the host, qmk-hid-host `src/firmware.rs`) built 2026-12-13: `firmware-status.json`, settings backups on every connect, `firmware-request.json`; packet parsing tested, not yet run against the keyboard (needs 5.12.0 on it). Steps 3-4 not started.
 
 ## Rules (the user's, 2026-12-12)
 
