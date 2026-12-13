@@ -58,3 +58,4 @@ Dates before 2026-12-11 come from git history and the readme's old notes.
 | the pedals' own keycodes in profiles | pedal slots only take plain QMK keycodes; the host would need the pedals to list theirs, which means a per-device push (`wont-do.md`) | 2026-12-11 |
 | show the profile's label somewhere | the pedals have no display; maybe a short ring animation on a profile change | 2026-12-11 |
 | bypass on the pedals | the mk22's app-profiles bypass idea doesn't apply while pedal slots aren't typing keys | 2026-12-11 |
+| `_IDENT` and the profile ack (1.2.0) | answer the host's `_IDENT` (`0x12`) and ack profile pushes on the same terms as the keyboard, so the host addresses the pedals by what they report and waits for their ack; design in `../arcboard_mk22/ident.md`. **Adopted** (the user, 2026-12-13) | 2026-12-13 |
