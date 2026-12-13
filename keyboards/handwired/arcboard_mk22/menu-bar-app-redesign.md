@@ -100,7 +100,7 @@ The menu-bar menu stays, for status at a glance and as a way into a tab. Conflic
 
 1. **The window:** one window, tabs across the top, holding today's screens unchanged (App Profiles, Backup History, Logs, Configuration, Settings). Useful alone, low risk, and everything after it lands there.
 2. Host and Logs as real tabs.
-3. Build & Flash. **Built 2026-12-13 (qmk-hid-host `macos/FlashPage.swift`, `Flash.swift`), not yet run with the keyboard.** Design and status: [`build-and-flash.md`](build-and-flash.md). Things known to need care: `build.sh`'s paths are the user's (a repo-path setting), an app started by launchd doesn't have the shell's `PATH` (Homebrew's `qmk` and ARM compiler), and the keyboard being flashed is the one being typed on (walk through each half and the bootloader; a HID command to enter it is later firmware work).
+3. Build & Flash. **Built 2026-12-13 (qmk-hid-host `macos/FlashPage.swift`, `Flash.swift`) and working with the keyboard, both halves, the other one over the split link (the user, 2026-12-13).** Design and status: [`build-and-flash.md`](build-and-flash.md). Things known to need care: `build.sh`'s paths are the user's (a repo-path setting), an app started by launchd doesn't have the shell's `PATH` (Homebrew's `qmk` and ARM compiler), and the keyboard being flashed is the one being typed on (walk through each half and the bootloader; a HID command to enter it is later firmware work).
 4. Base layers on the board, then Sync and git.
 
 ### Step 1 decisions
