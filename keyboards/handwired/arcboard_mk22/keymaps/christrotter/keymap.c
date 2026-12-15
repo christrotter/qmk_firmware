@@ -97,8 +97,9 @@ void housekeeping_task_user(void) {
 }
 
 
-// the layers: keys, key and dpad leds, encoders. generated from layers.json by gen-layers.py (build.sh runs it);
-// edit layers.json, not layers.c
+// the layers: keys, key and dpad leds, encoders and their leds. generated from layers.json by gen-layers.py (build.sh
+// runs it); edit layers.json, not layers.c
+#include "encoder_leds.h"
 #include "layers.c"
 
 // the layer a layer key targets, or 0xFF for any other key. LT(0, ...) is a tap-hold trick, not a layer key

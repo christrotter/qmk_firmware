@@ -108,7 +108,7 @@ The keyboard carries both your configuration and a backup of your profiles, so p
 
 ### Change a key or a colour on a layer
 
-Open the menu-bar app's Keyboard tab and pick the layer. Then click the key, dpad or encoder (or Tab to it and press Return), and choose what it does: search for a keycode, press Record and press the shortcut, or choose Transparent. You can also pick its LED colour.
+Open the menu-bar app's Keyboard tab and pick the layer. Then click the key, dpad or encoder (or Tab to it and press Return), and choose what it does: search for a keycode, press Record and press the shortcut, or choose Transparent. You can also pick its LED colour; an encoder has three, as in an app profile: its own, and one for each way it turns (firmware 5.17.0 or later).
 
 Your changes stay unsaved, marked • on the layer's tab, until you press Save Layers (⌘S). ⌘Z undoes. Save writes your configuration, the host builds it for the keyboard and sends it, and the keyboard uses it at once (once every key is up), with no build or flash. The bar under the board says what the keyboard did with it ("On the keyboard: 3 changes from the factory layout"). Keys you've changed from the factory layout have a dot.
 

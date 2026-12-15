@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates layers.c (the keymap, the key and dpad led maps, the encoder map and the layer names) from layers.json.
+"""Generates layers.c (the keymap, the key, dpad and encoder led maps, the encoder map and the layer names) from layers.json.
 
 layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), then run this, or let build.sh run it.
 layers.c is generated and committed; don't edit it. keymap.c #includes it.
@@ -11,7 +11,7 @@ layers.c is generated and committed; don't edit it. keymap.c #includes it.
 layers.json:
     {"version": 1, "layers": [ {layer}, ... ]}    in the order the arrays list them
     a layer: {"name": "_QWERTY", "keys": [7 rows], "leds": [5 rows], "dpad": [[4 left], [4 right]],
-              "encoders": [[ccw, cw] x 6]}
+              "encoders": [[ccw, cw] x 6], "encoderLeds": [[own, ccw, cw] x 6]}
     or a host layer: {"name": "_APP", "host": true}, all transparent here: qmk-hid-host fills it at run time
     keys: LAYOUT's order, rows of 12, 12, 12, 12, 10, 6, 10, each a C keycode expression ("KC_A", "MO(_NAV)", ...)
     leds: LEDMAP's order, rows of 12, 12, 12, 12, 10 (the key rows), each a colour name from rgb_ledmaps.h /
@@ -19,6 +19,9 @@ layers.json:
     dpad: DPADMAP's order, counter-clockwise from 12 o'clock, left half then right
     encoders: ENCODER_CCW_CW's order: left top lower, left top upper, left ring, right top lower, right top upper,
               right ring
+    encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
+              them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
+              layer below's, and below the bottom layer config.h's colour; ___b___ stops there at config.h's colour
 Exit codes: 0 done (or up to date), 1 out of date (--check), 2 bad layers.json.
 """
 
@@ -34,6 +37,7 @@ KEY_ROWS = [12, 12, 12, 12, 10, 6, 10]
 LED_ROWS = [12, 12, 12, 12, 10]
 DPAD_HALF = 4
 ENCODERS = 6
+ENCODER_LEDS = 3 # its own, ccw, cw: encoder_leds.h's ENCODER_LED_*
 TRANSPARENT_KEY = "_______"
 TRANSPARENT_LED = "___t___"
 
@@ -70,19 +74,22 @@ def load(path=SOURCE):
         check_rows(name, "leds", layer.get("leds"), LED_ROWS)
         check_rows(name, "dpad", layer.get("dpad"), [DPAD_HALF, DPAD_HALF])
         check_rows(name, "encoders", layer.get("encoders"), [2] * ENCODERS)
+        if "encoderLeds" in layer:
+            check_rows(name, "encoderLeds", layer["encoderLeds"], [ENCODER_LEDS] * ENCODERS)
     return data
 
 
 def filled(layer):
-    """A host layer as the transparent layer it is in flash."""
+    """A host layer as the transparent layer it is in flash; a layer without encoderLeds with them all transparent."""
     if not layer.get("host"):
-        return layer
+        return {"encoderLeds": [[TRANSPARENT_LED] * ENCODER_LEDS for _ in range(ENCODERS)], **layer}
     return {
         "name": layer["name"],
         "keys": [[TRANSPARENT_KEY] * n for n in KEY_ROWS],
         "leds": [[TRANSPARENT_LED] * n for n in LED_ROWS],
         "dpad": [[TRANSPARENT_LED] * DPAD_HALF for _ in range(2)],
         "encoders": [[TRANSPARENT_KEY] * 2 for _ in range(ENCODERS)],
+        "encoderLeds": [[TRANSPARENT_LED] * ENCODER_LEDS for _ in range(ENCODERS)],
     }
 
 
@@ -122,6 +129,7 @@ HOST_NOTES = {
     "dpad": "from the profile, in rgb_ledmaps.c",
     "leds": "key leds don't take profile colours yet",
     "encoders": "from the profile, in app_profile.c",
+    "encoderLeds": "from the profile, in encoder_leds.c",
 }
 
 
@@ -181,6 +189,22 @@ def generate(data):
         out.append(f"    {label} = \"{layer['name']}\",")
     out += ["};", ""]
 
+    out += [
+        "#if defined(ENCODER_ENABLE)",
+        "// per layer, per encoder (encoder_map's order): its own colour, then its counter-clockwise and clockwise turn",
+        "// colours (encoder_leds.c); ___t___ is the layer below's, and config.h's below the bottom one",
+        "const encoder_ledmap encoder_ledmaps[] = {",
+    ]
+    eled_width = max(len(c) for l in full for e in l["encoderLeds"] for c in e)
+    for layer in full:
+        note = f" // {HOST_NOTES['encoderLeds']}" if layer["name"] in host else ""
+        out.append(f"    [{layer['name']}] = {{{note}")
+        for cells in layer["encoderLeds"]:
+            text = " ".join((c + ",").ljust(eled_width + 1) if i < len(cells) - 1 else c for i, c in enumerate(cells))
+            out.append(f"        {{{text}}},")
+        out.append("    },")
+    out += ["};", "#endif", ""]
+
     out.append("const ledmap ledmaps[] = {")
     widths = widths_for(full, "leds")
     for layer in full:
@@ -203,7 +227,9 @@ def canonical_json(data):
         if layer.get("host"):
             fields.append('"host": true')
         else:
-            for field in ("keys", "leds", "dpad", "encoders"):
+            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds"):
+                if field not in layer:
+                    continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])
                 fields.append(f'"{field}": [\n{inner}\n      ]')
         body = ",\n      ".join(fields)

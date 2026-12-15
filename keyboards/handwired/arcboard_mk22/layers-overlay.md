@@ -1,6 +1,6 @@
 # The layers overlay
 
-Change any layer's keys, key and dpad leds and encoders from the menu-bar app without flashing. The compiled layers (`keymaps/christrotter/layers.json`, built into `layers.c`) stay the factory defaults. The user's changes are a separate overlay on the keyboard's SPI flash, read over them. If the overlay is missing, damaged, built for other firmware or would lock the keyboard out, the keyboard runs the factory layers as they are. The user's guide to the whole scheme is [`configuring-the-keyboard.md`](configuring-the-keyboard.md).
+Change any layer's keys, key and dpad leds, encoders and encoder leds from the menu-bar app without flashing. The compiled layers (`keymaps/christrotter/layers.json`, built into `layers.c`) stay the factory defaults. The user's changes are a separate overlay on the keyboard's SPI flash, read over them. If the overlay is missing, damaged, built for other firmware or would lock the keyboard out, the keyboard runs the factory layers as they are. The user's guide to the whole scheme is [`configuring-the-keyboard.md`](configuring-the-keyboard.md).
 
 Built 2026-12-12: firmware 5.11.0 (`keymaps/christrotter/layers_overlay.c`), qmk-hid-host (`src/layers.rs`, the sync worker, and the menu-bar app's Keyboard tab). Checked on the keyboard by the user 2026-12-12: a change saved and used, Reset Layer, and safe start. Not yet seen: the lockout refusal, a file built for other firmware, a damaged file. The user plans to try these negative cases once a second keyboard is built, rather than on the daily driver (2026-12-12).
 
@@ -30,7 +30,8 @@ menu-bar app ──Save Layers──▶ layers-overlay.json ◀──sync──�
     "_NAV.keys.0.1": "KC_SPCLEFT",
     "_NAV.leds.0.1": [0, 255, "RED"],
     "_NAV.dpad.1.3": "___o___",
-    "_MOUSE.encoders.5.1": "KC_VOLU"
+    "_MOUSE.encoders.5.1": "KC_VOLU",
+    "_NAV.encoderLeds.2.0": [85, 255, "GREEN"]
   }
 }
 ```
@@ -40,8 +41,9 @@ menu-bar app ──Save Layers──▶ layers-overlay.json ◀──sync──�
   - `leds`: rows of 12, 12, 12, 12, 10, in `LEDMAP`'s order.
   - `dpad`: the half (0 left), then the led, counter-clockwise from 12 o'clock.
   - `encoders`: the encoder (`ENCODER_CCW_CW`'s order), then the direction (0 counter-clockwise, 1 clockwise).
+  - `encoderLeds` (firmware 5.17.0): the encoder, then which colour: 0 its own, 1 while turning counter-clockwise, 2 clockwise (`encoder_leds.h`'s `ENCODER_LED_*`, `layers.json`'s optional `encoderLeds`).
 - Key and encoder cells hold a keycode as `layers.json` writes one. Layer names (`MO(_NAV)`), QMK names and functions, the keymap's custom keycodes, and the keymap's `#define`s listed in `defines` are all allowed.
-- A led is one of:
+- A led (a key, dpad or encoder led) is one of:
   - `[h, s]`, or `[h, s, "NAME"]`, where the name is for the editor;
   - `"___t___"` (transparent), `"___o___"` (off) or `"___b___"` (the base effect).
 
@@ -71,6 +73,9 @@ Each entry is `[layer, kind, index, direction, a, b]`:
 | 2 key led | `LEDMAP` position, 0-57 | h, s |
 | 3 dpad led | `DPADMAP` position, 0-7 | h, s |
 | 4 encoder | encoder, 0-5; direction 0 ccw, 1 cw | keycode |
+| 5 encoder led (5.17.0) | encoder, 0-5; 0 its own, 1 ccw, 2 cw | h, s |
+
+Kind 5 didn't change the format or the layout id, so a file built for 5.16.0 still applies. An older keyboard takes a file with a kind 5 entry as damaged, so the host sends kind 5 only to a keyboard whose `_IDENT` layers byte is 2 or more, and lists the cells it left out otherwise.
 
 Entries are sorted. A cell the host can't resolve is left out, and `layers-status.json` lists it with the reason, so one bad cell doesn't sink the rest.
 
@@ -117,7 +122,8 @@ The host's relay doesn't forward these replies.
 - **Swapping in:** the main loop copies `pending` into `live`. On the master this waits until no key is down, so a held key can't come back up as a different keycode. Until then the old overlay stays in use.
 - **Lookups:**
   - keycodes: `app_profile.c`'s `keymap_key_to_keycode` asks `layers_overlay_keycode` for every layer but `_APP`, before the compiled keymap;
-  - leds: `layer_stack_color` asks `layers_overlay_colour` before the compiled `ledmaps[]` / `dpadmaps[]`.
+  - leds: `layer_stack_color` asks `layers_overlay_colour` before the compiled `ledmaps[]` / `dpadmaps[]`;
+  - encoder leds: `encoder_leds.c` walks the layer stack the same way, asking `layers_overlay_encoder_colour` before the compiled `encoder_ledmaps[]`, `config.h`'s colour below the bottom layer or at a `___b___`.
 
   Both are dense arrays with a bit per cell, so a lookup is a bit test.
 - **Both halves:** each reads its own copy of the file, because the slave draws its own leds. Only the master uses the keycodes.

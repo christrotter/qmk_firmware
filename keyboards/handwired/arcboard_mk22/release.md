@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.17.0 | 2026-12-15 | encoder leds by layer | minor | no | yes | each layer can set the ring's and the top encoders' colours, the encoder's own and one per turn direction, as app profiles can: in `layers.json` (`encoderLeds`) or from the menu-bar app's base layer editor through the layers overlay; with none set the encoders look as before |
 | 5.16.0 | 2026-12-13 | construction stripes while flashing | minor | yes | yes | while the menu-bar app's Build & Flash runs a flash, from its start until the walkthrough is over, the middle panel on both halves shows yellow and black construction stripes instead of sparkle or bongocat; the host turns it on and off (`_FIRMWARE` `FW_FLASH_RUN`, `0x09`) |
 | 5.15.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the keyboard answers qmk-hid-host's `_IDENT` (`0x12`) with its version, which half it is, and a version for each host feature, so the host knows on connect what it can ask for instead of probing each feature |
 | 5.14.2 | 2026-12-13 | the flashing bar is the whole flash | patch | no | no | the usb half's progress bar while it flashes the other half shows the whole flash (checking 0-10%, erasing 10-20%, writing 20-97%, restarting), as the menu-bar app's band does, instead of filling during the image check and sitting full |
@@ -98,6 +99,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.17.0 (2026-12-15, encoder leds by layer)
+
+minor: every layer can colour the ring and top encoders, each one's own colour and its counter-clockwise and clockwise turn colours, the three an app profile sets. `layers.json` takes an optional `encoderLeds` per layer (`[[own, ccw, cw] x 6]`, led colour names; all `___t___` without it), generated into `layers.c` as `encoder_ledmaps[]`. The layers overlay gains entry kind 5 (encoder led: encoder 0-5, `[3]` 0 own, 1 ccw, 2 cw, then h, s); `layers.bin`'s format and the layout id don't change, so a file from 5.16.0 still applies. `encoder_leds.c` takes each colour from the layer stack as a key led does: the highest active layer that sets it, `_APP`'s from the profile as before, the others' from the overlay or `encoder_ledmaps[]`; `___t___` goes down a layer, `___b___` (or no layer setting it) is `config.h`'s colour as before, `___o___` is off. Since every factory layer is transparent, the encoders look as they did, and a profile's colours still show unless a layer above `_APP` sets its own. `_IDENT`'s layers byte goes to 2, which tells qmk-hid-host it may send kind 5 (an older keyboard would take the whole file as damaged). Each half reads its own copy of the overlay, so no split traffic changed; flash both for both halves' encoders. Nothing saved changes, no `EE_CLR`.
 
 ### 5.16.0 (2026-12-13, construction stripes while flashing)
 

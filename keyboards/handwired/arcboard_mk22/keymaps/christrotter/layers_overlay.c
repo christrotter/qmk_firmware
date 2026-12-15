@@ -23,13 +23,14 @@
 #include "littlefs/lfs_util.h"
 #include "storage_files.h"
 #include "layers_overlay.h"
+#include "encoder_leds.h"
 
 #define OVERLAY_PATH "/host/layers.bin"
 #define FORMAT_VERSION 1
 #define HEADER_SIZE 16
 #define ENTRY_SIZE 6
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
-enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4 };
+enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5 }; // 5: 5.17.0
 
 // requests (data[3]) of the host's _LAYERS packets
 enum { LAYERS_INFO = 0x01, LAYERS_NAME = 0x02 };
@@ -61,9 +62,12 @@ typedef struct {
     uint32_t encoder_set[LAYERS_OVERLAY_MAX_LAYERS];
     uint8_t  leds[LAYERS_OVERLAY_MAX_LAYERS][KEY_LEDS + DPAD_LEDS][2]; // h, s; the dpad's after the keys'
     uint32_t led_set[LAYERS_OVERLAY_MAX_LAYERS][BITS(KEY_LEDS + DPAD_LEDS)];
+    uint8_t  encoder_leds[LAYERS_OVERLAY_MAX_LAYERS][NUM_ENCODERS][ENCODER_LEDS][2]; // h, s; own, ccw, cw
+    uint32_t encoder_led_set[LAYERS_OVERLAY_MAX_LAYERS];
     uint16_t entries;
 } overlay_t;
 _Static_assert(NUM_ENCODERS * NUM_DIRECTIONS <= 32, "encoder_set is one word per layer");
+_Static_assert(NUM_ENCODERS * ENCODER_LEDS <= 32, "encoder_led_set is one word per layer");
 
 static overlay_t live;                      // main loop
 static layers_overlay_status_t live_status; // main loop
@@ -207,6 +211,12 @@ static bool take_entry(const uint8_t *e) {
             pending.encoders[layer][index][sub] = value;
             pending.encoder_set[layer] |= 1UL << (index * NUM_DIRECTIONS + sub);
             return true;
+        case KIND_ENCODER_LED:
+            if (index >= NUM_ENCODERS || sub >= ENCODER_LEDS) return false;
+            pending.encoder_leds[layer][index][sub][0] = e[4];
+            pending.encoder_leds[layer][index][sub][1] = e[5];
+            pending.encoder_led_set[layer] |= 1UL << (index * ENCODER_LEDS + sub);
+            return true;
         default:
             return false;
     }
@@ -320,6 +330,15 @@ bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h,
     if (!bit(live.led_set[layer], at)) return false;
     *h = live.leds[layer][at][0];
     *s = live.leds[layer][at][1];
+    return true;
+}
+
+bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s) {
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return false;
+    if (encoder >= NUM_ENCODERS || which >= ENCODER_LEDS) return false;
+    if (!(live.encoder_led_set[layer] & (1UL << (encoder * ENCODER_LEDS + which)))) return false;
+    *h = live.encoder_leds[layer][encoder][which][0];
+    *s = live.encoder_leds[layer][encoder][which][1];
     return true;
 }
 

@@ -1,7 +1,7 @@
 // Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// the layers overlay: the user's changes to the compiled layers (keys, key and dpad leds, encoders), kept in
+// the layers overlay: the user's changes to the compiled layers (keys, key and dpad leds, encoders and their leds), kept in
 // /host/layers.bin on the spi flash and read over the compiled ones, so a layer can change without flashing. the
 // compiled layers stay the factory defaults: with no file, a damaged one, one built for other firmware or one that
 // would leave no way to QK_BOOT or _MGMT, the keyboard uses them as they are. design and file format: layers-overlay.md
@@ -34,3 +34,6 @@ bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode);
 // both halves: a led's colour from the overlay, index as layer_stack_color's (dpad: DPADMAP's, else ledmaps[]' chain
 // order); false when the overlay doesn't set it
 bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h, uint8_t *s);
+// both halves: an encoder's colour from the overlay (global encoder index, which: encoder_leds.h's ENCODER_LED_*);
+// false when the overlay doesn't set it
+bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s);
