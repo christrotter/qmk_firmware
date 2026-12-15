@@ -35,7 +35,7 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 #    define FEATURE_FILES 0
 #endif
 #if defined(LAYERS_OVERLAY_ENABLE)
-#    define FEATURE_LAYERS 2 // 2: encoder leds (5.17.0)
+#    define FEATURE_LAYERS 3 // 2: encoder leds (5.17.0); 3: the factory layers on the flash, layers.bin format 2 (5.18.0)
 #else
 #    define FEATURE_LAYERS 0
 #endif

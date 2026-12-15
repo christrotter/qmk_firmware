@@ -65,6 +65,8 @@ Big-endian:
 | 12-15 | crc-32 (zlib's) of the entries |
 | 16- | entries, 6 bytes each |
 
+**Format 2** (5.18.0, [`layers-on-keyboard.md`](layers-on-keyboard.md)): byte 4 is 2, and bytes 16-19 are the crc-32 of the `/host/layers.json` the file was built from; the entries start at 20. The keyboard uses it only while its `layers.json` still has that crc (as META reports it), and reports it as stale (7) otherwise, so a `layers.bin` can't outlive the layers it came from. The layout id still hashes format 1, so a format 2 file doesn't change it. Format 1 files apply as before.
+
 Each entry is `[layer, kind, index, direction, a, b]`:
 
 | Kind | Index | a, b |
@@ -108,6 +110,7 @@ The status values (`layers_overlay_status_t`) are:
 | 4 | damaged | unreadable, wrong size or checksum, or a cell this firmware hasn't got |
 | 5 | refused | it would leave no key that is `QK_BOOT` or reaches `_MGMT` |
 | 6 | safe start | ignored for this power-up |
+| 7 | stale | format 2, built from a `layers.json` that isn't the keyboard's any more (5.18.0) |
 
 The host's relay doesn't forward these replies.
 

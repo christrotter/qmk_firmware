@@ -24,10 +24,15 @@
 #include "storage_files.h"
 #include "layers_overlay.h"
 #include "encoder_leds.h"
+#include "layers_seed.h"
 
 #define OVERLAY_PATH "/host/layers.bin"
-#define FORMAT_VERSION 1
+#define FORMAT_VERSION 1 // the format the layout id and LAYERS_INFO name; files of FORMAT_FROM_LAYERS are read too
 #define HEADER_SIZE 16
+// format 2 (5.18.0, layers-on-keyboard.md): format 1's header, then the crc-32 of the /host/layers.json the file was
+// built from. used only while layers.json is still that file, so a layers.bin can't outlive the layers it was made from
+#define FORMAT_FROM_LAYERS 2
+#define FROM_LAYERS_HEADER_SIZE 20
 #define ENTRY_SIZE 6
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5 }; // 5: 5.17.0
@@ -231,13 +236,21 @@ static layers_overlay_status_t load(lfs_t *fs) {
     if (lfs_file_opencfg(fs, &file, OVERLAY_PATH, LFS_O_RDONLY, &config) != LFS_ERR_OK) return LAYERS_OVERLAY_NONE;
 
     layers_overlay_status_t status = LAYERS_OVERLAY_DAMAGED;
-    uint8_t                 header[HEADER_SIZE];
+    uint8_t                 header[FROM_LAYERS_HEADER_SIZE];
     const lfs_soff_t        size = lfs_file_size(fs, &file);
-    if (lfs_file_read(fs, &file, header, sizeof(header)) == sizeof(header) && memcmp(header, magic, sizeof(magic)) == 0 && header[4] == FORMAT_VERSION) {
-        const uint16_t count = get16(&header[6]);
-        if (get32(&header[8]) != layout_id) {
+    if (lfs_file_read(fs, &file, header, HEADER_SIZE) == HEADER_SIZE && memcmp(header, magic, sizeof(magic)) == 0 &&
+        (header[4] == FORMAT_VERSION || header[4] == FORMAT_FROM_LAYERS)) {
+        const uint16_t count       = get16(&header[6]);
+        const bool     from_layers = header[4] == FORMAT_FROM_LAYERS;
+        const uint8_t  header_size = from_layers ? FROM_LAYERS_HEADER_SIZE : HEADER_SIZE;
+        uint32_t       layers_crc;
+        if (from_layers && lfs_file_read(fs, &file, &header[HEADER_SIZE], FROM_LAYERS_HEADER_SIZE - HEADER_SIZE) != FROM_LAYERS_HEADER_SIZE - HEADER_SIZE) {
+            status = LAYERS_OVERLAY_DAMAGED;
+        } else if (get32(&header[8]) != layout_id) {
             status = LAYERS_OVERLAY_OTHER_FIRMWARE;
-        } else if (size == HEADER_SIZE + (lfs_soff_t)count * ENTRY_SIZE) {
+        } else if (from_layers && (!storage_files_crc(fs, LAYERS_SEED_LAYERS_FILE, &layers_crc) || layers_crc != get32(&header[HEADER_SIZE]))) {
+            status = LAYERS_OVERLAY_STALE;
+        } else if (size == header_size + (lfs_soff_t)count * ENTRY_SIZE) {
             uint32_t crc  = 0xFFFFFFFF;
             bool     good = true;
             for (uint16_t done = 0; good && done < count;) {
@@ -265,7 +278,13 @@ static layers_overlay_status_t load(lfs_t *fs) {
 
 // storage_files.c, on the file thread: a host file changed, or (name NULL) the file system was just mounted
 void storage_file_changed_user(lfs_t *fs, const char *name) {
-    if (name && strcmp(name, "layers.bin") != 0) return;
+    if (name) {
+        layers_seed_changed(fs, name);
+    } else {
+        layers_seed_mounted(fs); // first: a format 2 layers.bin is checked against the layers.json this leaves
+    }
+    // layers.json too: a format 2 layers.bin is used only while layers.json is the one it was built from
+    if (name && strcmp(name, "layers.bin") != 0 && strcmp(name, LAYERS_SEED_LAYERS_FILE) != 0) return;
     chMtxLock(&lock);
     pending_status = load(fs);
     pending_ready  = true;
@@ -276,6 +295,7 @@ void storage_file_changed_user(lfs_t *fs, const char *name) {
 
 void layers_overlay_post_init(void) {
     layout_id = compute_layout_id();
+    layers_seed_post_init();
     if (is_keyboard_master()) {
         // the matrix still holds bootmagic's scan from power-up (quantum_init); the key is the second thumb key on the
         // half with usb, beside bootmagic's first

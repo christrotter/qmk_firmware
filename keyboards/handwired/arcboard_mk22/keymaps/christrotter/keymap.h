@@ -107,7 +107,8 @@
     X(UI_CFG_LEFT)  /* config screen: the highlighted setting's previous value */ \
     X(UI_CFG_RIGHT) /* config screen: the highlighted setting's next value */ \
     X(MTG_MIC)    /* mutes or unmutes the live meeting (zoom, teams, slack, meet) through qmk-hid-host; meeting.c */ \
-    X(MTG_CAM)    /* turns the live meeting's camera on or off, likewise */
+    X(MTG_CAM)    /* turns the live meeting's camera on or off, likewise */ \
+    X(LAYERS_RESET) /* the layers back to the factory file: deletes layers.json and layers.bin; layers_seed.c */
 
 #define CUSTOM_KEYCODE_ENUM(name) name,
 enum custom_keycodes {

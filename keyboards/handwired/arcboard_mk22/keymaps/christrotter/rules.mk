@@ -32,6 +32,8 @@ ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
 ifeq ($(strip $(STORAGE_ENABLE)), yes)
 ifeq ($(strip $(LAYERS_OVERLAY_ENABLE)), yes)
 	SRC += keymaps/christrotter/layers_overlay.c
+	# the factory layers on the flash, and layers.json seeded from them (layers-on-keyboard.md)
+	SRC += keymaps/christrotter/layers_seed.c
 	OPT_DEFS += -DLAYERS_OVERLAY_ENABLE
 endif
 endif

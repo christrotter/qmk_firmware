@@ -32,6 +32,12 @@ static char              forget[MAX_FORGET][NAME_FIELD];
 static lfs_t            *local_fs;
 static uint8_t           failed_subtype, failed_status; // the last failure, for INFO
 
+// a file that always goes from the half with usb to the other, whatever the mtimes: one describing this half's firmware
+// (the keymap's factory layers and names, written from its image). weak
+__attribute__((weak)) bool storage_file_from_usb_half_user(const char *name) {
+    return false;
+}
+
 void storage_replica_failure(uint8_t *subtype, uint8_t *status) {
     *subtype = failed_subtype;
     *status  = failed_status;
@@ -188,8 +194,8 @@ void storage_replicate(lfs_t *fs, uint16_t session) {
             return;
         }
         if (here.exists && there.exists && here.crc == there.crc) continue;
-        // the newer mtime wins; a tie goes to this half
-        const bool to_remote = here.exists && (!there.exists || here.mtime >= there.mtime);
+        // the newer mtime wins; a tie goes to this half, and so does a file about this half's firmware
+        const bool to_remote = here.exists && (!there.exists || here.mtime >= there.mtime || storage_file_from_usb_half_user(names[i]));
         state                = STORAGE_REPLICA_COPYING;
         storage_fs_changed();
         if (!copy(to_remote, names[i], to_remote ? &here : &there)) {

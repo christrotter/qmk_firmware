@@ -130,8 +130,14 @@ def read_schema(elf):
 # ---- the history
 
 
+# beside each build's sidecar, build.sh also keeps the layers it was built from (<name>.layers.json, .layer-names.json)
+NOT_SIDECARS = (".layers.json", ".layer-names.json")
+
+
 def sidecars(history):
-    return sorted(Path(history).glob("*.json")) if history and Path(history).is_dir() else []
+    if not history or not Path(history).is_dir():
+        return []
+    return sorted(p for p in Path(history).glob("*.json") if not p.name.endswith(NOT_SIDECARS))
 
 
 def version_tuple(text):

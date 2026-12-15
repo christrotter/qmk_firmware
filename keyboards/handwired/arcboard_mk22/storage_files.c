@@ -19,6 +19,7 @@
 
 #define HOST_DIR "/host"
 #define TMP_PATH HOST_DIR "/.tmp"
+#define OWN_TMP_PATH HOST_DIR "/.own" // the firmware's own writes (storage_files_put), apart from the host's .tmp
 #define GENERATION_PATH "/sys/generation"
 #define META_ATTR 0x01   // littlefs user attribute holding file_meta_t
 #define NAME_OFFSET 10
@@ -42,6 +43,12 @@ static file_meta_t      write_meta;
 static struct lfs_attr  write_attr        = {.type = META_ATTR, .buffer = &write_meta, .size = sizeof(write_meta)};
 static struct lfs_file_config write_config = {.buffer = write_cache, .attrs = &write_attr, .attr_count = 1};
 static struct lfs_file_config read_config  = {.buffer = read_cache};
+
+// the firmware's own writes have their own cache and meta, so one can run while a host write is open
+static uint8_t                own_cache[STORAGE_FS_CACHE_SIZE];
+static file_meta_t            own_meta;
+static struct lfs_attr        own_attr   = {.type = META_ATTR, .buffer = &own_meta, .size = sizeof(own_meta)};
+static struct lfs_file_config own_config = {.buffer = own_cache, .attrs = &own_attr, .attr_count = 1};
 
 static struct {
     bool       open;
@@ -148,6 +155,7 @@ static void abort_write(lfs_t *fs) {
 }
 
 __attribute__((weak)) void storage_file_changed_user(lfs_t *fs, const char *name) {}
+__attribute__((weak)) void storage_files_idle_user(lfs_t *fs) {}
 
 static void save_generation(lfs_t *fs) {
     lfs_file_t file;
@@ -169,6 +177,7 @@ void storage_files_mounted(lfs_t *fs) {
     storage_files_reset();
     lfs_mkdir(fs, HOST_DIR); // LFS_ERR_EXIST is fine
     lfs_remove(fs, TMP_PATH); // an unfinished write from before the reset
+    lfs_remove(fs, OWN_TMP_PATH);
 
     // a commit cut off between its two renames: name~1 is there and name isn't. put the old version back
     static char         pending[8][NAME_FIELD];
@@ -301,16 +310,43 @@ static void data(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
 }
 
 // reads the closed .tmp back from flash, so a write the chip didn't really take is caught before it replaces anything
-static bool tmp_reads_back(lfs_t *fs, uint32_t want_crc) {
+static bool tmp_reads_back(lfs_t *fs, const char *tmp, uint32_t want_crc) {
     lfs_file_t                    file;
     static struct lfs_file_config config = {.buffer = read_cache}; // the read below is closed first
     close_read(fs);
-    if (lfs_file_opencfg(fs, &file, TMP_PATH, LFS_O_RDONLY, &config)) return false;
+    if (lfs_file_opencfg(fs, &file, tmp, LFS_O_RDONLY, &config)) return false;
     uint32_t    crc = crc_start();
     lfs_ssize_t got;
     while ((got = lfs_file_read(fs, &file, check_buffer, sizeof(check_buffer))) > 0) crc = crc_add(crc, check_buffer, got);
     lfs_file_close(fs, &file);
     return got == 0 && crc_end(crc) == want_crc;
+}
+
+// a checked write in tmp becomes name: the older versions shift down (name~4 -> name~5, ..., name -> name~1), then tmp
+// is renamed to name. a FILES_* status
+static uint8_t install(lfs_t *fs, const char *tmp, const char *name, const file_meta_t *meta) {
+    char from[PATH_MAX_LEN], to[PATH_MAX_LEN];
+    int  err;
+    file_path(to, name, STORAGE_FILES_VERSIONS);
+    lfs_remove(fs, to);
+    for (uint8_t v = STORAGE_FILES_VERSIONS; v > 0; v--) {
+        file_path(from, name, v - 1);
+        file_path(to, name, v);
+        err = lfs_rename(fs, from, to);
+        if (err && err != LFS_ERR_NOENT) return lfs_status(err);
+    }
+    file_path(to, name, 0);
+    err = lfs_rename(fs, tmp, to);
+    if (err) return lfs_status(err);
+    // rename should carry the attribute across; if it didn't, set it again
+    file_meta_t check = {0};
+    if (lfs_getattr(fs, to, META_ATTR, &check, sizeof(check)) != sizeof(check) || check.crc != meta->crc) {
+        lfs_setattr(fs, to, META_ATTR, meta, sizeof(*meta));
+    }
+    generation++;
+    save_generation(fs);
+    storage_file_changed_user(fs, name);
+    return FILES_OK;
 }
 
 static void commit(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
@@ -344,39 +380,43 @@ static void commit(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
         reply[5] = lfs_status(err);
         return;
     }
-    if (!tmp_reads_back(fs, crc)) {
+    if (!tmp_reads_back(fs, TMP_PATH, crc)) {
         lfs_remove(fs, TMP_PATH);
         reply[5] = FILES_BAD_CRC;
         return;
     }
+    reply[5] = install(fs, TMP_PATH, w.name, &write_meta);
+    if (reply[5] == FILES_OK) put32(&reply[6], generation);
+}
 
-    char from[PATH_MAX_LEN], to[PATH_MAX_LEN];
-    file_path(to, w.name, STORAGE_FILES_VERSIONS);
-    lfs_remove(fs, to);
-    for (uint8_t v = STORAGE_FILES_VERSIONS; v > 0; v--) {
-        file_path(from, w.name, v - 1);
-        file_path(to, w.name, v);
-        err = lfs_rename(fs, from, to);
-        if (err && err != LFS_ERR_NOENT) {
-            reply[5] = lfs_status(err);
-            return;
-        }
+bool storage_files_crc(lfs_t *fs, const char *name, uint32_t *crc) {
+    char                   path[PATH_MAX_LEN];
+    static struct lfs_info info;
+    file_path(path, name, 0);
+    if (lfs_stat(fs, path, &info) != LFS_ERR_OK) return false;
+    file_meta_t m = {0};
+    lfs_getattr(fs, path, META_ATTR, &m, sizeof(m));
+    *crc = m.crc;
+    return true;
+}
+
+bool storage_files_put(lfs_t *fs, const char *name, const void *data, uint32_t len) {
+    lfs_file_t file;
+    memset(&own_meta, 0, sizeof(own_meta));
+    if (lfs_file_opencfg(fs, &file, OWN_TMP_PATH, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &own_config)) return false;
+    const lfs_ssize_t put = lfs_file_write(fs, &file, data, len);
+    // the attribute is written with the file when it closes. mtime 0: older than any host's, so a mac's copy of the same
+    // file wins when the halves are compared (storage_replicate.c)
+    own_meta.crc        = crc_end(crc_add(crc_start(), data, len));
+    own_meta.mtime      = 0;
+    own_meta.generation = generation + 1;
+    memcpy(own_meta.writer, STORAGE_FILES_FIRMWARE_WRITER, WRITER_LEN);
+    const int err = lfs_file_close(fs, &file);
+    if (put != (lfs_ssize_t)len || err || !tmp_reads_back(fs, OWN_TMP_PATH, own_meta.crc)) {
+        lfs_remove(fs, OWN_TMP_PATH);
+        return false;
     }
-    file_path(to, w.name, 0);
-    err = lfs_rename(fs, TMP_PATH, to);
-    if (err) {
-        reply[5] = lfs_status(err);
-        return;
-    }
-    // rename should carry the attribute across; if it didn't, set it again
-    file_meta_t check = {0};
-    if (lfs_getattr(fs, to, META_ATTR, &check, sizeof(check)) != sizeof(check) || check.crc != crc) {
-        lfs_setattr(fs, to, META_ATTR, &write_meta, sizeof(write_meta));
-    }
-    generation++;
-    save_generation(fs);
-    put32(&reply[6], generation);
-    storage_file_changed_user(fs, w.name);
+    return install(fs, OWN_TMP_PATH, name, &own_meta) == FILES_OK;
 }
 
 static void read_file(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
@@ -481,4 +521,5 @@ void storage_files_idle(lfs_t *fs) {
     const sysinterval_t limit = TIME_MS2I(STORAGE_FILES_IDLE_TIMEOUT_MS);
     if (w.open && chVTTimeElapsedSinceX(w.last) > limit) abort_write(fs);
     if (r.open && chVTTimeElapsedSinceX(r.last) > limit) close_read(fs);
+    storage_files_idle_user(fs);
 }

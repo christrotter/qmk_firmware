@@ -73,6 +73,7 @@
     {"name": "UI_CFG_RIGHT", "detail": "the keymap's own keycode"},
     {"name": "MTG_MIC", "detail": "the keymap's own keycode"},
     {"name": "MTG_CAM", "detail": "the keymap's own keycode"},
+    {"name": "LAYERS_RESET", "detail": "the keymap's own keycode"},
     {"name": "XXX", "detail": "KC_NO"},
     {"name": "KC_CAD", "detail": "LALT(LCTL(KC_DEL))"},
     {"name": "KC_MACLOCK", "detail": "LGUI(LCTL(KC_Q))"},

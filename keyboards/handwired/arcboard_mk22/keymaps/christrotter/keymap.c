@@ -23,6 +23,7 @@
 
 #if defined(LAYERS_OVERLAY_ENABLE)
     #include "layers_overlay.h"
+    #include "layers_seed.h"
 #endif
 
 #include "firmware.h"
@@ -219,6 +220,13 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 return false;
             } // do nothing on key up
             return true; // prevent further processing of keycode
+#if defined(LAYERS_OVERLAY_ENABLE)
+        case LAYERS_RESET:
+            if (record->event.pressed && is_keyboard_master()) {
+                layers_seed_reset();
+            }
+            return false;
+#endif
 #if defined(QUANTUM_PAINTER_ENABLE)
         case UI_MODE:
             if (record->event.pressed) {

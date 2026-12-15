@@ -50,6 +50,7 @@ QMK's SPI layer already takes the bus lock in `spi_start` (`SPI_USE_MUTUAL_EXCLU
 - **Mounting:** three tries. A chip with no LittleFS on it at all (no `littlefs` magic in block 0 or 1) is formatted; one that has LittleFS but won't mount is reported as failed and left alone, since formatting would throw the host's files away over what might be a passing read error. Only `FORMAT` from the host wipes it.
 - **Partition:** the first part of the chip for files (a few MB is plenty); the rest is reserved, with a fixed block set aside for EEPROM.
 - **Layout:** `/host/` for the host's files, plus a small `/host/.meta` per file (hash, timestamp, the Mac that wrote it, generation).
+- **The firmware's own files** (5.18.0, [`layers-on-keyboard.md`](layers-on-keyboard.md)): the half with usb writes `layers-factory.json` and `layer-names.json` from its image, and seeds `layers.json`, through `storage_files_put` (the commit's checks and versions, from `/host/.own`, writer `firmware`, mtime 0, so a Mac's copy of a file always beats the firmware's between the halves). Replication copies the factory and names files from the half with usb whatever their mtimes (`storage_file_from_usb_half_user`), since they describe its firmware.
 
 ### File thread
 

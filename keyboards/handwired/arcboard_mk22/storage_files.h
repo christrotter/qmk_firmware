@@ -56,3 +56,13 @@ void storage_files_reset(void);                                            // fo
 // file thread: a host file was committed or deleted (name), or the file system was just mounted (NULL: any may have
 // changed). weak; the keymap's layers overlay reloads layers.bin from it
 void storage_file_changed_user(lfs_t *fs, const char *name);
+// file thread, each time the thread wakes (storage_files_idle). weak; the keymap seeds layers.json from it
+void storage_files_idle_user(lfs_t *fs);
+
+// the firmware's own host files (the keymap's layers-on-keyboard.md: the factory layers and their names, compiled into
+// the image). file thread only
+#define STORAGE_FILES_FIRMWARE_WRITER "firmware" // the writer a META reply gives them: 8 characters, no NUL
+// writes name as a host commit would, with the same checks and versions; false if it failed (the old version stays)
+bool storage_files_put(lfs_t *fs, const char *name, const void *data, uint32_t len);
+// the current version's crc-32, as META reports it; false if there's no such file
+bool storage_files_crc(lfs_t *fs, const char *name, uint32_t *crc);

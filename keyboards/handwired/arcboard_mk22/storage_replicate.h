@@ -4,6 +4,7 @@
 // keeps both halves' host files the same (phase 5 of keyboard-files.md). runs on the file thread of the half with usb
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "littlefs/lfs.h"
 
@@ -21,3 +22,5 @@ storage_replica_t storage_replica_state(void);
 // STORAGE_REPLICA_NO_REPLY), both 0 if it didn't fail
 void storage_replica_failure(uint8_t *subtype, uint8_t *status);
 #define STORAGE_REPLICA_NO_REPLY 0xFF
+// weak: true for a file that always goes from the half with usb to the other, whatever the mtimes
+bool storage_file_from_usb_half_user(const char *name);
