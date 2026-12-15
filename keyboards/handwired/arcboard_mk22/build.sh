@@ -18,6 +18,7 @@ ELF=$HOME_DIR/.build/handwired_arcboard_mk22_christrotter.elf
 # the build's checks (keymaps/christrotter/build-checks.py, build-and-flash.md): PASS / WARN / FAIL lines, like a
 # pre-commit hook. a FAIL stops the build and nothing is archived. each archived build keeps its .elf and a sidecar
 # (<name>.json: version, image crc, settings schema, the checks) beside its .uf2, for the menu-bar app's flash
+# (and <name>.layers.json / <name>.layer-names.json: the layers it was built from, layers-on-keyboard.md)
 CHECKS="$KB_DIR/keymaps/$KEYMAP/build-checks.py"
 HISTORY_DIR=$USERSPACE_DIR/firmware-history
 CURRENT_FILE=$HISTORY_DIR/current
@@ -97,7 +98,7 @@ archive_uf2() {
     excess=$(( $(history_list | wc -l) - HISTORY_KEEP ))
     if [ "$excess" -gt 0 ]; then
         history_list | head -n "$excess" | while read -r old; do
-            [ "$old" != "$name" ] && rm -f "$HISTORY_DIR/$old" "$HISTORY_DIR/${old%.uf2}.json" "$HISTORY_DIR/${old%.uf2}.elf"
+            [ "$old" != "$name" ] && rm -f "$HISTORY_DIR/$old" "$HISTORY_DIR/${old%.uf2}".{json,elf,layers.json,layer-names.json}
         done
     fi
 }
@@ -146,6 +147,10 @@ do_build() {
     name=$(current_name)
     cp "$post" "$HISTORY_DIR/${name%.uf2}.json"
     cp "$ELF" "$HISTORY_DIR/${name%.uf2}.elf"
+    # the layers it was built from and their names, for a host that needs the factory layers of the build on the
+    # keyboard rather than the repo's (layers-on-keyboard.md)
+    cp "$KB_DIR/keymaps/$KEYMAP/layers.json" "$HISTORY_DIR/${name%.uf2}.layers.json"
+    cp "$KB_DIR/keymaps/$KEYMAP/layer-names.json" "$HISTORY_DIR/${name%.uf2}.layer-names.json"
     rm -f "$pre" "$post"
     echo "INFO: Built $name (checks: ./build.sh checks)"
 }
@@ -225,7 +230,7 @@ elif [ "$1" == "keep" ];then
     name="${base}${label:+_$label}.uf2"
     mkdir -p "$KNOWN_GOOD_DIR"
     cp "$HISTORY_DIR/$cur" "$KNOWN_GOOD_DIR/$name" || exit 2
-    for ext in json elf; do
+    for ext in json elf layers.json layer-names.json; do
         [ -f "$HISTORY_DIR/${cur%.uf2}.$ext" ] && cp "$HISTORY_DIR/${cur%.uf2}.$ext" "$KNOWN_GOOD_DIR/${name%.uf2}.$ext"
     done
     echo "INFO: Kept $cur as known-good $name"

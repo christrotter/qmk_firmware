@@ -5,7 +5,7 @@ layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), the
 layers.c is generated and committed; don't edit it. keymap.c #includes it.
 
     gen-layers.py            write layers.c from layers.json
-    gen-layers.py --check    exit 1 if layers.c isn't what layers.json makes (nothing written)
+    gen-layers.py --check    exit 1 if layers.c or layer-names.json isn't what the sources make (nothing written)
     gen-layers.py --format   rewrite layers.json in the canonical layout (one row per line), after an edit
 
 layers.json:
@@ -26,12 +26,17 @@ Exit codes: 0 done (or up to date), 1 out of date (--check), 2 bad layers.json.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "layers.json"
 TARGET = HERE / "layers.c"
+# the names layers.json uses, for a Mac without this repo (layers-on-keyboard.md): generated and committed, like layers.c
+NAMES_TARGET = HERE / "layer-names.json"
+KEYBOARD_DIR = HERE.parent.parent
+QMK_DIR = HERE.parents[4]
 
 KEY_ROWS = [12, 12, 12, 12, 10, 6, 10]
 LED_ROWS = [12, 12, 12, 12, 10]
@@ -238,6 +243,148 @@ def canonical_json(data):
     return "\n".join(lines)
 
 
+# layer-names.json: the colour names, the keymap's own keycodes and its keycode #defines, read from the headers the
+# same way qmk-hid-host's menu-bar app reads them from this repo (macos/Layers.swift: cDefines, LedColours,
+# KeymapNames), so a Mac without the repo can show and edit layers.json (layers-on-keyboard.md). Keep them in step.
+COLOUR_HEADERS = ["quantum/color.h", "keyboards/handwired/arcboard_mk22/arcboard_mk22.h",
+                  "keyboards/handwired/arcboard_mk22/keymaps/christrotter/rgb_ledmaps.h",
+                  "keyboards/handwired/arcboard_mk22/keymaps/christrotter/keymap.h"]
+KEYMAP_HEADERS = ["keyboards/handwired/arcboard_mk22/keymaps/christrotter/keymap.h",
+                  "keyboards/handwired/arcboard_mk22/arcboard_mk22.h"]
+# where QMK's keycode names and keycode functions are, as qmk-hid-host's tools/gen-keycodes.py reads them
+QMK_KEYCODE_HEADERS = ["quantum/keycodes.h", "quantum/keymap_extras/keymap_us.h", "quantum/quantum_keycodes.h",
+                       "quantum/modifiers.h"]
+SPECIAL_LEDS = ["___t___", "___o___", "___b___"]
+
+
+def c_defines(text):
+    """A header's object-like #defines (not NAME(...)), in order: comments dropped, backslash continuations joined."""
+    out, line = [], ""
+    for raw in text.split("\n"):
+        part = raw.split("//")[0]
+        if part.endswith("\\"):
+            line += part[:-1] + " "
+            continue
+        line += part
+        words = re.split(r" +", line.replace("\t", " ").strip(), maxsplit=2)
+        if len(words) == 3 and words[0] == "#define" and "(" not in words[1]:
+            out.append((words[1], words[2].strip()))
+        line = ""
+    return out
+
+
+def read_header(path):
+    try:
+        return (QMK_DIR / path).read_text()
+    except OSError:
+        return None
+
+
+def number(token):
+    try:
+        return int(token, 0)
+    except ValueError:
+        try:
+            return float(token)
+        except ValueError:
+            return None
+
+
+def expand(defines, text, depth=0):
+    """A name or a list of them, followed down to numbers."""
+    if depth >= 12:
+        return []
+    out = []
+    for token in text.replace("{", " ").replace("}", " ").split(","):
+        token = token.strip()
+        if not token:
+            continue
+        n = number(token)
+        if n is not None:
+            out.append(n)
+        elif token in defines:
+            out.extend(expand(defines, defines[token], depth + 1))
+    return out
+
+
+def qmk_keycode_names():
+    """QMK's keycode names and its keycode functions' names (LGUI, MO, LT, ...)."""
+    keycodes, functions = set(), set()
+    for path in QMK_KEYCODE_HEADERS:
+        for line in (read_header(path) or "").splitlines():
+            line = re.sub(r"//.*", "", line)
+            m = re.match(r"#define\s+(\w+)\(", line)
+            if m:
+                functions.add(m.group(1))
+                continue
+            m = re.match(r"#define\s+(\w+)\s+\S", line) or re.match(r"\s*(\w+)\s*=\s*[^,/]+?\s*,", line)
+            if m:
+                keycodes.add(m.group(1))
+    return keycodes, functions
+
+
+def layer_names(data):
+    defines, colours = {}, []
+    for path in COLOUR_HEADERS:
+        text = read_header(path)
+        if text is None:
+            raise BadSource(f"can't read {path}")
+        for name, value in c_defines(text):
+            defines[name] = value
+            # a led colour is a braced value ({ HSV_RED }, {255, 255}), or another one's name (TOG_NAV CHART)
+            if not path.startswith("quantum") and (value.startswith("{") or value in colours) and name not in colours:
+                colours.append(name)
+    colours = [c for c in SPECIAL_LEDS if c in colours] + [c for c in colours if c not in SPECIAL_LEDS]
+
+    qmk_keycodes, qmk_functions = qmk_keycode_names()
+    keycodes, keycode_defines = [], {}
+
+    def add(name, detail):
+        if not any(k["name"] == name for k in keycodes):
+            keycodes.append({"name": name, "detail": detail})
+
+    for path in KEYMAP_HEADERS:
+        text = read_header(path) or ""
+        for m in re.finditer(r"X\(([A-Za-z][A-Za-z0-9_]*)\)", text):
+            add(m.group(1), "the keymap's own keycode")
+        for m in re.finditer(r"^\s+([A-Z][A-Z0-9_]+)\s*=\s*0x[0-9A-Fa-f]+,", text, re.M):
+            add(m.group(1), "the keyboard's own keycode")
+        for name, value in c_defines(text):
+            if name.startswith("_"):
+                continue
+            looks_like_keycode = (value in qmk_keycodes or value.endswith(")") and value.split("(")[0] in qmk_functions
+                                  or any(k["name"] == value for k in keycodes))
+            if looks_like_keycode:
+                add(name, value)
+                keycode_defines[name] = value
+
+    return {
+        "version": 1,
+        "layers": [{"name": layer["name"], "host": True} if layer.get("host") else {"name": layer["name"]}
+                   for layer in data["layers"]],
+        # each colour name in the editor's order, with its value followed down to numbers: [h, s, v] for a HSV_
+        # colour, [h, s] for the ledmaps' own ({255, 255} is ___t___)
+        "colours": [{"name": c, "values": expand(defines, c)} for c in colours],
+        "keycodes": keycodes,
+        "defines": keycode_defines,
+    }
+
+
+def names_json(names):
+    lines = ["{", f'  "version": {names["version"]},', '  "layers": [']
+    lines += [f"    {json.dumps(l)}," for l in names["layers"]]
+    lines[-1] = lines[-1].rstrip(",")
+    lines += ["  ],", '  "colours": [']
+    lines += [f"    {json.dumps(c)}," for c in names["colours"]]
+    lines[-1] = lines[-1].rstrip(",")
+    lines += ["  ],", '  "keycodes": [']
+    lines += [f"    {json.dumps(k)}," for k in names["keycodes"]]
+    lines[-1] = lines[-1].rstrip(",")
+    lines += ["  ],", f'  "defines": {json.dumps(names["defines"], indent=4)}'.replace("\n}", "\n  }")]
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
 def main(argv):
     try:
         data = load()
@@ -248,16 +395,20 @@ def main(argv):
         SOURCE.write_text(canonical_json(data))
         print(f"INFO: formatted {SOURCE.name}")
         return 0
-    text = generate(data)
-    current = TARGET.read_text() if TARGET.exists() else None
+    try:
+        outputs = [(TARGET, generate(data)), (NAMES_TARGET, names_json(layer_names(data)))]
+    except BadSource as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    stale = [target for target, text in outputs if (target.read_text() if target.exists() else None) != text]
     if "--check" in argv:
-        if current == text:
-            return 0
-        print(f"ERROR: {TARGET.name} is out of date with {SOURCE.name}: run gen-layers.py", file=sys.stderr)
-        return 1
-    if current != text:
-        TARGET.write_text(text)
-        print(f"INFO: wrote {TARGET.name}")
+        for target in stale:
+            print(f"ERROR: {target.name} is out of date: run gen-layers.py", file=sys.stderr)
+        return 1 if stale else 0
+    for target, text in outputs:
+        if target in stale:
+            target.write_text(text)
+            print(f"INFO: wrote {target.name}")
     return 0
 
 
