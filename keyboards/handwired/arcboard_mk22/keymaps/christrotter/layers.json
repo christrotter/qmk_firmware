@@ -24,12 +24,20 @@
         ["GREEN", "GREEN", "GREEN", "GREEN"]
       ],
       "encoders": [
-        ["SFT_ALT_TAB", "ALT_TAB"],
+        ["KC_TAB_R", "KC_TAB_L"],
         ["KC_MPRV", "KC_MNXT"],
         ["KC_VOLU", "KC_VOLD"],
         ["KC_TAB_R", "KC_TAB_L"],
         ["KC_PGDN", "KC_PGUP"],
         ["ALT_TAB", "SFT_ALT_TAB"]
+      ],
+      "encoderLeds": [
+        ["CYAN", "RED", "GREEN"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"]
       ]
     },
     {
