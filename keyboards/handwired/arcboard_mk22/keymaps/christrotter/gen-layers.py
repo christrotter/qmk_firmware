@@ -9,7 +9,8 @@ layers.c is generated and committed; don't edit it. keymap.c #includes it.
     gen-layers.py --format   rewrite layers.json in the canonical layout (one row per line), after an edit
 
 layers.json:
-    {"version": 1, "layers": [ {layer}, ... ]}    in the order the arrays list them
+    {"version": 1, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ]}    the layers in the order the arrays list them;
+    homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used here
     a layer: {"name": "_QWERTY", "keys": [7 rows], "leds": [5 rows], "dpad": [[4 left], [4 right]],
               "encoders": [[ccw, cw] x 6], "encoderLeds": [[own, ccw, cw] x 6]}
     or a host layer: {"name": "_APP", "host": true}, all transparent here: qmk-hid-host fills it at run time
@@ -228,7 +229,12 @@ def canonical_json(data):
     def row(cells):
         return "[" + ", ".join(json.dumps(c) for c in cells) + "]"
 
-    lines = ["{", '  "version": 1,', '  "layers": [']
+    lines = ["{", '  "version": 1,']
+    # the Mac that keeps this repo's file (layers-on-keyboard.md, "Home base"); qmk-hid-host writes it the same way
+    if isinstance(data.get("homeBase"), dict):
+        home = {k: data["homeBase"][k] for k in ("name", "id") if k in data["homeBase"]}
+        lines.append(f'  "homeBase": {json.dumps(home)},')
+    lines.append('  "layers": [')
     for i, layer in enumerate(data["layers"]):
         fields = [f'"name": {json.dumps(layer["name"])}']
         if layer.get("host"):
