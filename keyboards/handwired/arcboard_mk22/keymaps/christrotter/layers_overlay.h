@@ -38,3 +38,9 @@ bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h,
 // both halves: an encoder's colour from the overlay (global encoder index, which: encoder_leds.h's ENCODER_LED_*);
 // false when the overlay doesn't set it
 bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s);
+// both halves: a layer's own colour (layer_colour) from the layer file; false when it doesn't set one (5.20.0)
+bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
+// both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)
+const char *layers_overlay_layer_label(uint8_t layer);
+// both halves: changes whenever the layer file in use does, so a screen showing its label can redraw
+uint16_t layers_overlay_generation(void);

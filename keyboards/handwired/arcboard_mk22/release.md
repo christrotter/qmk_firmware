@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.20.0 | 2026-12-17 | base layer labels and colours | minor | no | yes | each layer's label on the screens and its colour (the layer fin, wled's layer segment, the pedals' indicators) are `layers.json`'s `label` and `colour`, and the menu-bar app can change them from a base layer's page without a flash, as an app profile's |
 | 5.19.0 | 2026-12-17 | the layer state for the pedals | minor | no | yes | the keyboard sends its layer state (`_LAYER_STATE`, `0x14`, without the automouse layer) for the foot pedals to follow, and does the pedals' layer keys (`_LAYER` `0x10` / `0x11`) as its own |
 | 5.18.2 | 2026-12-17 | the pedals' cells in `layers.json` | patch | no | yes | `layers.json` carries the foot pedals' keys and leds per layer, for the pedals' build; the keyboard ignores them |
 | 5.17.0 | 2026-12-15 | encoder leds by layer | minor | no | yes | each layer can set the ring's and the top encoders' colours, the encoder's own and one per turn direction, as app profiles can: in `layers.json` (`encoderLeds`) or from the menu-bar app's base layer editor through the layers overlay; with none set the encoders look as before |
@@ -101,6 +102,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.20.0 (2026-12-17, base layer labels and colours)
+
+minor: base layers get an app profile's top fields (`improvements.md`). Each layer in `layers.json` can carry a `label` (up to 8 printable ASCII characters, the screens' layer cell; without one the name without its `_`) and a `colour` (one of QMK's colour names or `[hue, sat]`, as an app profile writes it; white without one). `gen-layers.py` compiles them into `layers.c` (`layer_labels`, `layer_colours`), replacing `ui.c`'s `layer_names` and `keymap.h`'s `LAYER_<name>_COLOUR`, so they're the same as before. `layers.bin` takes two new entry kinds, read only from a file built for this firmware: 6, a layer's colour (index 0, h, s), and 7, its label (index n: characters 2n and 2n + 1, 0 past the end), `_APP`'s included, where an app profile's own label and colour still come first. `layer_colour()` (the fin, `send_wled_layer`) and the layer cell take them over the compiled ones; a new file redraws the cell and resends `_WLED`. The pedals' indicators still take the compiled colour (their layer block has no place for it). `_IDENT`'s layers byte is 4. **Host:** qmk-hid-host from 2026-12-17 sends them only to a keyboard whose layers byte is 4; an older keyboard would take them as damaged. Nothing saved changes, no `EE_CLR`. Flash both: each half draws its own screens from its own copy.
 
 ### 5.19.0 (2026-12-17, the layer state for the pedals)
 

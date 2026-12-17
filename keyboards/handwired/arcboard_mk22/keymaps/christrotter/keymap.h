@@ -139,14 +139,8 @@ enum custom_keycodes {
 // superwhisper
 #define WHISP_REC   LSFT(LGUI(LALT(KC_R)))
 
-#define BACKGROUND_SILVER 25, 25, 255
-#define LAYER_QWERTY_COLOUR  BACKGROUND_SILVER
-#define LAYER_APP_COLOUR     HSV_WHITE // _APP when the profile has no colour of its own
-#define LAYER_MOUSE_COLOUR   HSV_ORANGE
-#define LAYER_SYMBOLS_COLOUR HSV_PINK
-#define LAYER_NAV_COLOUR     HSV_CHARTREUSE
-#define LAYER_RECT_COLOUR    HSV_RED
-#define LAYER_MGMT_COLOUR    HSV_RED
+// each layer's colour (the layer fin, wled) and its label on the screens are layers.json's "colour" and "label"
+// (gen-layers.py writes them into layers.c), so the menu-bar app can change them without a flash
 
 // constants across all layers, vs. setting key-led-slots individually
 // note: these cannot have braces e.g. #define HRM_SFT {GREEN} blows up the evaluation of the [3] part of the int[KEYS_COUNT][3]; sees it as one item

@@ -35,7 +35,10 @@
 #define FROM_LAYERS_HEADER_SIZE 20
 #define ENTRY_SIZE 6
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
-enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5 }; // 5: 5.17.0
+// 5: 5.17.0. 6, 7 (5.20.0): a layer's colour (index 0, then h and s) and its label (index n: characters 2n and 2n + 1,
+// 0 past the end), which _APP takes too: the app profile's own label and colour still come first
+enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7 };
+#define LABEL_LEN 8 // the screens' layer cell, as an app profile's label
 
 // requests (data[3]) of the host's _LAYERS packets
 enum { LAYERS_INFO = 0x01, LAYERS_NAME = 0x02 };
@@ -69,13 +72,19 @@ typedef struct {
     uint32_t led_set[LAYERS_OVERLAY_MAX_LAYERS][BITS(KEY_LEDS + DPAD_LEDS)];
     uint8_t  encoder_leds[LAYERS_OVERLAY_MAX_LAYERS][NUM_ENCODERS][ENCODER_LEDS][2]; // h, s; own, ccw, cw
     uint32_t encoder_led_set[LAYERS_OVERLAY_MAX_LAYERS];
+    uint8_t  layer_colour[LAYERS_OVERLAY_MAX_LAYERS][2]; // h, s
+    char     label[LAYERS_OVERLAY_MAX_LAYERS][LABEL_LEN + 1];
+    uint8_t  layer_colour_set; // a bit per layer
+    uint8_t  label_set;
     uint16_t entries;
 } overlay_t;
+_Static_assert(LAYERS_OVERLAY_MAX_LAYERS <= 8, "layer_colour_set and label_set are a byte each");
 _Static_assert(NUM_ENCODERS * NUM_DIRECTIONS <= 32, "encoder_set is one word per layer");
 _Static_assert(NUM_ENCODERS * ENCODER_LEDS <= 32, "encoder_led_set is one word per layer");
 
 static overlay_t live;                      // main loop
 static layers_overlay_status_t live_status; // main loop
+static uint16_t  live_generation;           // main loop: counts the swaps, so the screens redraw a new label
 static bool      safe_start;                // master: the safe start key was held at power-up
 
 static overlay_t                        pending; // file thread, under `lock`
@@ -181,7 +190,8 @@ static uint32_t get32(const uint8_t *p) {
 static bool take_entry(const uint8_t *e) {
     const uint8_t layer = e[0], kind = e[1], index = e[2], sub = e[3];
     const uint16_t value = get16(&e[4]);
-    if (layer >= layer_count() || layer == _APP) return false;
+    if (layer >= layer_count()) return false;
+    if (layer == _APP && kind != KIND_LAYER_COLOUR && kind != KIND_LAYER_LABEL) return false; // the host fills its keys
     switch (kind) {
         case KIND_KEY: {
             if (index >= LAYOUT_KEYS) return false;
@@ -221,6 +231,21 @@ static bool take_entry(const uint8_t *e) {
             pending.encoder_leds[layer][index][sub][0] = e[4];
             pending.encoder_leds[layer][index][sub][1] = e[5];
             pending.encoder_led_set[layer] |= 1UL << (index * ENCODER_LEDS + sub);
+            return true;
+        case KIND_LAYER_COLOUR:
+            if (index != 0 || sub != 0) return false;
+            pending.layer_colour[layer][0] = e[4];
+            pending.layer_colour[layer][1] = e[5];
+            pending.layer_colour_set |= 1U << layer;
+            return true;
+        case KIND_LAYER_LABEL:
+            if (index >= LABEL_LEN / 2 || sub != 0) return false;
+            for (uint8_t i = 0; i < 2; i++) {
+                const uint8_t c = e[4 + i];
+                if (c != 0 && (c < 32 || c > 126)) return false; // the screens' font has printable ascii only
+                pending.label[layer][index * 2 + i] = (char)c;
+            }
+            pending.label_set |= 1U << layer;
             return true;
         default:
             return false;
@@ -323,7 +348,9 @@ void layers_overlay_task(void) {
     }
     live_status   = status;
     pending_ready = false;
+    live_generation++;
     chMtxUnlock(&lock);
+    if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
 }
 
 bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode) {
@@ -360,6 +387,24 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
     *h = live.encoder_leds[layer][encoder][which][0];
     *s = live.encoder_leds[layer][encoder][which][1];
     return true;
+}
+
+bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s) {
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return false;
+    if (!(live.layer_colour_set & (1U << layer))) return false;
+    *h = live.layer_colour[layer][0];
+    *s = live.layer_colour[layer][1];
+    return true;
+}
+
+const char *layers_overlay_layer_label(uint8_t layer) {
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return NULL;
+    if (!(live.label_set & (1U << layer)) || live.label[layer][0] == '\0') return NULL;
+    return live.label[layer];
+}
+
+uint16_t layers_overlay_generation(void) {
+    return live_generation;
 }
 
 // ---- the host's requests

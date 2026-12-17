@@ -154,6 +154,29 @@ const char *const layer_enum_names[] = {
     [_MGMT]    = "_MGMT",
 };
 
+// each layer's label on the screens and its colour (the layer fin, wled's layer segment), from layers.json's
+// label and colour; the layer file can change them without a flash (layers_overlay.c). _APP's are used when the
+// app profile has none of its own
+const char *const layer_labels[] = {
+    [_QWERTY]  = "QWERTY",
+    [_MOUSE]   = "MOUSE",
+    [_SYMBOLS] = "SYMBOLS",
+    [_NAV]     = "NAV",
+    [_RECT]    = "RECT",
+    [_APP]     = "APP",
+    [_MGMT]    = "MGMT",
+};
+const hsv_t layer_colours[] = {
+    [_QWERTY]  = {25, 25, 255},
+    [_MOUSE]   = {21, 255, 255},
+    [_SYMBOLS] = {234, 128, 255},
+    [_NAV]     = {64, 255, 255},
+    [_RECT]    = {0, 255, 255},
+    [_APP]     = {0, 0, 255},
+    [_MGMT]    = {0, 255, 255},
+};
+const uint8_t layer_label_count = ARRAY_SIZE(layer_labels);
+
 #if defined(ENCODER_ENABLE)
 // per layer, per encoder (encoder_map's order): its own colour, then its counter-clockwise and clockwise turn
 // colours (encoder_leds.c); ___t___ is the layer below's, and config.h's below the bottom one

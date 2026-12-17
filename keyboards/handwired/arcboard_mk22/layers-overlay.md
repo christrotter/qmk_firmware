@@ -78,8 +78,12 @@ Each entry is `[layer, kind, index, direction, a, b]`:
 | 3 dpad led | `DPADMAP` position, 0-7 | h, s |
 | 4 encoder | encoder, 0-5; direction 0 ccw, 1 cw | keycode |
 | 5 encoder led (5.17.0) | encoder, 0-5; 0 its own, 1 ccw, 2 cw | h, s |
+| 6 layer colour (5.20.0) | 0; 0 | h, s |
+| 7 layer label (5.20.0) | n, 0-3; 0 | characters 2n and 2n + 1 (printable ASCII, 0 past the end) |
 
 Kind 5 didn't change the format or the layout id, so a file built for 5.16.0 still applies. An older keyboard takes a file with a kind 5 entry as damaged, so the host sends kind 5 only to a keyboard whose `_IDENT` layers byte is 2 or more, and lists the cells it left out otherwise.
+
+Kinds 6 and 7 are a layer's own fields, `layers.json`'s `colour` and `label` (5.20.0), and may be on `_APP` too, unlike the others. The host sends all four of a label's entries, so a shorter label leaves nothing of a longer one, and only to a keyboard whose `_IDENT` layers byte is 4, with one line in `layers-status.json`'s errors otherwise. `layer_colour()` (the layer fin, `send_wled_layer`) and `ui.c`'s layer cell take them over the compiled `layer_colours[]` and `layer_labels[]`, an app profile's own colour and label still first on `_APP`; a new file redraws the cell and resends `_WLED`.
 
 Entries are sorted. A cell the host can't resolve is left out, and `layers-status.json` lists it with the reason, so one bad cell doesn't sink the rest.
 

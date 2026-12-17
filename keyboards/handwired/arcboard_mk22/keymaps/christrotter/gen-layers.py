@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates layers.c (the keymap, the key, dpad and encoder led maps, the encoder map and the layer names) from layers.json.
+"""Generates layers.c (the keymap, the key, dpad and encoder led maps, the encoder map, the layer names, labels and
+colours) from layers.json.
 
 layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), then run this, or let build.sh run it.
 layers.c is generated and committed; don't edit it. keymap.c #includes it.
@@ -11,9 +12,16 @@ layers.c is generated and committed; don't edit it. keymap.c #includes it.
 layers.json:
     {"version": 1, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ]}    the layers in the order the arrays list them;
     homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used here
-    a layer: {"name": "_QWERTY", "keys": [7 rows], "leds": [5 rows], "dpad": [[4 left], [4 right]],
-              "encoders": [[ccw, cw] x 6], "encoderLeds": [[own, ccw, cw] x 6]}
-    or a host layer: {"name": "_APP", "host": true}, all transparent here: qmk-hid-host fills it at run time
+    a layer: {"name": "_QWERTY", "label"?: "QWERTY", "colour"?: "RED" or [h, s], "keys": [7 rows], "leds": [5 rows],
+              "dpad": [[4 left], [4 right]], "encoders": [[ccw, cw] x 6], "encoderLeds": [[own, ccw, cw] x 6]}
+    or a host layer: {"name": "_APP", "host": true, "label"?, "colour"?}, all transparent here: qmk-hid-host fills it at
+              run time
+    label: optional, the layer's name on the screens, up to 8 printable ASCII characters (no " or \\); without one
+              the name without its _. _APP's is shown when the app profile has no label of its own
+    colour: optional, the layer's colour (the layer fin, wled's layer segment, the pedals' indicators) as an app
+              profile writes one: one of QMK's colour names (quantum/color.h's HSV_<name>) or [hue, sat], 0-255 each;
+              white without one. _APP's is used when the app profile has no colour of its own. The layer file can
+              change both without a flash (layers_overlay.c, 5.20.0)
     keys: LAYOUT's order, rows of 12, 12, 12, 12, 10, 6, 10, each a C keycode expression ("KC_A", "MO(_NAV)", ...)
     leds: LEDMAP's order, rows of 12, 12, 12, 12, 10 (the key rows), each a colour name from rgb_ledmaps.h /
           keymap.h ("CYAN", "___t___" transparent, "___o___" off, "___b___" the base effect)
@@ -61,6 +69,8 @@ PEDALS_HEADER = PEDALS_DIR / "layers.h"
 KEYBOARD_HEADER = KEYBOARD_DIR / "arcboard_mk22.h"
 TRANSPARENT_KEY = "_______"
 TRANSPARENT_LED = "___t___"
+LABEL_LEN = 8 # the screens' layer cell, and an app profile's label (app_profile.c)
+WHITE = [0, 0]
 
 
 class BadSource(Exception):
@@ -76,6 +86,35 @@ def check_rows(layer, field, rows, lengths):
                 raise BadSource(f"{layer}: {field} has an empty or non-text cell")
 
 
+def check_label_and_colour(name, layer):
+    label = layer.get("label")
+    if label is not None and (not isinstance(label, str) or len(label) > LABEL_LEN
+                              or any(not 32 <= ord(c) < 127 or c in '"\\' for c in label)):
+        raise BadSource(f"{name}: label must be up to {LABEL_LEN} printable ASCII characters, without \" or \\")
+    colour = layer.get("colour")
+    if colour is not None and not (isinstance(colour, str) and colour
+                                   or isinstance(colour, list) and len(colour) == 2
+                                   and all(isinstance(v, int) and 0 <= v <= 255 for v in colour)):
+        raise BadSource(f"{name}: colour must be a QMK colour name or [hue, sat]")
+
+
+def layer_label(layer):
+    return layer.get("label", layer["name"].lstrip("_"))
+
+
+def layer_colour(defines, layer):
+    """A layer's colour as [h, s]: QMK's HSV_<name>, or the [h, s] layers.json gives; white without one."""
+    colour = layer.get("colour")
+    if colour is None:
+        return WHITE
+    if isinstance(colour, list):
+        return colour
+    values = expand(defines, "HSV_" + colour.upper())
+    if len(values) < 2:
+        raise BadSource(f"{layer['name']}: colour {colour} isn't one of QMK's (HSV_{colour.upper()})")
+    return [int(values[0]), int(values[1])]
+
+
 def load(path=SOURCE):
     try:
         data = json.loads(path.read_text())
@@ -89,6 +128,7 @@ def load(path=SOURCE):
         if not isinstance(name, str) or not name.startswith("_") or name in names:
             raise BadSource(f"layer name {name!r}: missing, not _NAME, or listed twice")
         names.add(name)
+        check_label_and_colour(name, layer)
         if layer.get("host"):
             continue
         check_rows(name, "keys", layer.get("keys"), KEY_ROWS)
@@ -157,7 +197,7 @@ HOST_NOTES = {
 }
 
 
-def generate(data):
+def generate(data, defines):
     layers = data["layers"]
     full = [filled(l) for l in layers]
     host = {l["name"] for l in layers if l.get("host")}
@@ -214,6 +254,22 @@ def generate(data):
     out += ["};", ""]
 
     out += [
+        "// each layer's label on the screens and its colour (the layer fin, wled's layer segment), from layers.json's",
+        "// label and colour; the layer file can change them without a flash (layers_overlay.c). _APP's are used when the",
+        "// app profile has none of its own",
+        "const char *const layer_labels[] = {",
+    ]
+    for layer in layers:
+        label = f"[{layer['name']}]".ljust(name_width)
+        out.append(f"    {label} = \"{layer_label(layer)}\",")
+    out += ["};", "const hsv_t layer_colours[] = {"]
+    for layer in layers:
+        label = f"[{layer['name']}]".ljust(name_width)
+        h, s = layer_colour(defines, layer)
+        out.append(f"    {label} = {{{h}, {s}, 255}},")
+    out += ["};", "const uint8_t layer_label_count = ARRAY_SIZE(layer_labels);", ""]
+
+    out += [
         "#if defined(ENCODER_ENABLE)",
         "// per layer, per encoder (encoder_map's order): its own colour, then its counter-clockwise and clockwise turn",
         "// colours (encoder_leds.c); ___t___ is the layer below's, and config.h's below the bottom one",
@@ -255,7 +311,10 @@ def canonical_json(data):
         fields = [f'"name": {json.dumps(layer["name"])}']
         if layer.get("host"):
             fields.append('"host": true')
-        else:
+        for field in ("label", "colour"):
+            if field in layer:
+                fields.append(f'"{field}": {json.dumps(layer[field])}')
+        if not layer.get("host"):
             for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS):
                 if field not in layer:
                     continue
@@ -430,7 +489,7 @@ def layer_files(layers_bytes, names_bytes):
 
 
 # the pedals' layers.c and layers.h (arcpedals_mk2's layers-on-pedals.md, phase 1): the keyboard's layers, numbered as
-# its enum, with each layer's pedal parts; the indicators take the layer's colour (LAYER_<name>_COLOUR, keymap.h).
+# its enum, with each layer's pedal parts; the indicators take the layer's colour (layers.json's colour).
 # a pedal led is {h, s, how}: PEDAL_LED_* below, which the pedals' rgb_ledmaps.c follows down the layer stack
 PEDAL_LED_HOW = {"___t___": 0, "___o___": 2, "___b___": 3}  # 1: the colour
 
@@ -522,9 +581,9 @@ def generate_pedals(data):
             note = " // the host's: the profile's colours, in rgb_ledmaps.c"
         else:
             leds = layer.get("pedalLeds") or [["___t___"] * n for n in PEDAL_ROWS]
-            colour = f"LAYER{name}_COLOUR"
-            indicator = pedal_led(defines, name, colour) if colour in defines else "{0, 0, 0}"
-            note = "" if colour in defines else f" // no {colour}: the indicators show the layer below's"
+            h, s = layer_colour(defines, layer)
+            indicator = f"{{{h}, {s}, 1}}"
+            note = ""
         feet = [", ".join(pedal_led(defines, name, c) for c in foot) + ", " + ", ".join([indicator] * 4) for foot in leds]
         # the cells as the array LEDMAP() would make: a macro would split the braced values at their commas
         body.append(f"    {f'[{name}]'.ljust(width)} = {{{feet[0]},    {feet[1]}}},{note}")
@@ -544,7 +603,7 @@ def main(argv):
         return 0
     try:
         names = names_json(layer_names(data))
-        outputs = [(TARGET, generate(data)), (NAMES_TARGET, names),
+        outputs = [(TARGET, generate(data, colour_defines())), (NAMES_TARGET, names),
                    (FILES_TARGET, layer_files(SOURCE.read_bytes(), names.encode()))]
         if PEDALS_DIR.is_dir():
             pedals, pedals_header = generate_pedals(data)

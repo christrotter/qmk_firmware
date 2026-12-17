@@ -30,6 +30,9 @@
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
 #    include "rgb_ledmaps.h"
 #endif
+#if defined(LAYERS_OVERLAY_ENABLE)
+#    include "layers_overlay.h"
+#endif
 
 #include "graphics/vt323-24.qff.h"
 #include "graphics/vt323-54.qff.h"
@@ -245,6 +248,7 @@ static uint8_t sparkle_saved; // the palette this half's eeprom holds, resolved,
 static struct {
     uint8_t  layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
     uint16_t app_generation;        // app profile last drawn in the layer cell
+    uint16_t layers_generation;     // layer file last drawn in the layer cell, for its labels
     uint16_t config_app_generation; // app profile last drawn on the config screen
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
@@ -270,11 +274,9 @@ static painter_image_handle_t bongo_base;
 static painter_image_handle_t bongo_left[2]; // [0] up, [1] down
 static painter_image_handle_t bongo_right[2];
 
-static const char *const layer_names[] = {
-    [_QWERTY] = "QWERTY", [_MOUSE] = "MOUSE",   [_SYMBOLS] = "SYMBOLS", [_NAV] = "NAV",     [_RECT] = "RECT",
-    [_MGMT] = "MGMT",
-    [_APP] = "APP", // shown when the app profile has no label
-};
+// layers.c (generated from layers.json's labels); _APP's is shown when the app profile has no label
+extern const char *const layer_labels[];
+extern const uint8_t     layer_label_count;
 
 
 static void fill(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t hue, uint8_t sat, uint8_t val) {
@@ -1074,7 +1076,16 @@ static void labels_task(void) {
     const bool     dragscroll = kb_get_pointer_dragscroll_enabled();
     const uint32_t scans      = get_matrix_scan_rate();
 
-    const char *layer_name = layer < ARRAY_SIZE(layer_names) ? layer_names[layer] : "?";
+    const char *layer_name = layer < layer_label_count ? layer_labels[layer] : "?";
+#if defined(LAYERS_OVERLAY_ENABLE)
+    // the layer file's label (5.20.0); a new file redraws the cell, since its label may have changed
+    const char *file_label = layers_overlay_layer_label(layer);
+    if (file_label) layer_name = file_label;
+    if (drawn.layers_generation != layers_overlay_generation()) {
+        drawn.layers_generation = layers_overlay_generation();
+        drawn.layer             = UINT8_MAX;
+    }
+#endif
 #if defined(APP_PROFILE_ENABLE)
     // _APP shows the profile's label, so a new profile redraws the cell even though the layer hasn't changed
     const uint16_t app_generation = app_profile_generation();

@@ -128,9 +128,12 @@ static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightn
     return (uint32_t)brightness * (timeout - elapsed) / timeout;
 }
 
-// a layer's colour (LAYER_<name>_COLOUR), the one source for both the layer fin and wled's layer segment
-// (send_wled_layer). keyed by layer name, so reordering the layer enum keeps each layer's colour. _APP takes the app
-// profile's colour when it has one
+// layers.c (generated from layers.json's colours)
+extern const hsv_t   layer_colours[];
+extern const uint8_t layer_label_count;
+
+// a layer's colour, the one source for both the layer fin and wled's layer segment (send_wled_layer): the layer file's
+// (5.20.0), else layers.json's as compiled in (layers.c). _APP takes the app profile's colour first, when it has one
 hsv_t layer_colour(uint8_t layer) {
 #if defined(APP_PROFILE_ENABLE)
     hsv_t app;
@@ -138,12 +141,13 @@ hsv_t layer_colour(uint8_t layer) {
         return app;
     }
 #endif
-    static const hsv_t layer_colors[] = {
-        [_QWERTY] = {LAYER_QWERTY_COLOUR}, [_MOUSE] = {LAYER_MOUSE_COLOUR},
-        [_SYMBOLS] = {LAYER_SYMBOLS_COLOUR}, [_NAV] = {LAYER_NAV_COLOUR},       [_RECT] = {LAYER_RECT_COLOUR},
-        [_MGMT] = {LAYER_MGMT_COLOUR},     [_APP] = {LAYER_APP_COLOUR},
-    };
-    return layer < ARRAY_SIZE(layer_colors) ? layer_colors[layer] : (hsv_t){HSV_WHITE};
+#if defined(LAYERS_OVERLAY_ENABLE)
+    uint8_t h, s;
+    if (layers_overlay_layer_colour(layer, &h, &s)) {
+        return (hsv_t){h, s, 255};
+    }
+#endif
+    return layer < layer_label_count ? layer_colours[layer] : (hsv_t){HSV_WHITE};
 }
 
 #define FIN_COUNT 4 // the indicator leds are this many fins, each lit as one colour
