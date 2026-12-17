@@ -7,6 +7,7 @@
 #pragma once
 
 #include <stdint.h>
+#include "quantum.h"
 
 #if defined(RAW_ENABLE)
     // [2-byte source id][type][type id][data]
@@ -26,6 +27,7 @@
         _PROFILE    = 0x0A, // app profiles: app_profile.c, the mk22's app-profiles.md
         _FIRMWARE   = 0x11, // only INFO (subtype 1): firmware.c
         _IDENT      = 0x12, // the pedals' version and a version per host feature: ident.c, the mk22's ident.md
+        _LAYER_STATE = 0x14, // from the mk22, relayed by the host: its layer state, which the pedals follow (follow_keyboard_layers)
         _CYCLE_PEDAL_LAYERS = 0xBA, // from the mk22's KC_PD_LAYER, relayed by the host; a type of its own, no type id
     } hid_types;
 
@@ -37,11 +39,30 @@
     } hid_oneshot_ids;
 
     typedef enum {
+        PEDAL_LAYER_PRESS   = 0x10, // a _LAYER type id: a layer key on a pedal went down, for the mk22 to do; payload the operation, the layer
+        PEDAL_LAYER_RELEASE = 0x11, // and came up
         _TOGGLE_KB_RECT = 0xDF, // a _LAYER type id: the mk22 turns on its _RECT layer as a one-shot
     } hid_layers;
+
+    // a layer key's operation, as the mk22's hid_functionality.h has it
+    typedef enum {
+        PEDAL_LAYER_MO  = 1, // MO(), and LT()'s hold
+        PEDAL_LAYER_TG  = 2,
+        PEDAL_LAYER_TO  = 3,
+        PEDAL_LAYER_OSL = 4,
+    } pedal_layer_ops;
 
     // master: ask the mk22, through the host's relay
     void send_keyboard_dragscroll(void);
     void send_keyboard_oneshot_gui(void);
     void send_keyboard_rect(void);
+
+    // the keyboard's layers (layers-on-pedals.md, phase 2): the master follows the mk22's _LAYER_STATE, keeping _APP
+    // its own; the slave gets it over the split's layer sync. While it's following, a layer key on a pedal goes to the
+    // keyboard instead (layer_key_to_keyboard). With no state for FOLLOW_TIMEOUT_MS the pedals go back to their own
+    // layers, from _QWERTY
+    bool following_keyboard_layers(void);
+    void follow_keyboard_layers_task(void);
+    // true when keycode is a layer key that went to the keyboard: the caller then stops QMK doing it here
+    bool layer_key_to_keyboard(uint16_t keycode, keyrecord_t *record);
 #endif // RAW_ENABLE

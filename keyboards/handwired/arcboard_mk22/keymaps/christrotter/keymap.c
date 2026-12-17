@@ -74,6 +74,9 @@ void keyboard_post_init_user(void) {
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
 void housekeeping_task_user(void) {
     firmware_task();
+#if defined(RAW_ENABLE)
+    layer_state_host_task();
+#endif
     rom_link_task();
 #if defined(HAPTIC_ENABLE)
     haptics_task();
@@ -311,6 +314,7 @@ void matrix_scan_user(void) {
 layer_state_t layer_state_set_user(layer_state_t state) {
     #if defined(RAW_ENABLE)
         xprintf("Layer changed to: %u\n", state);
+        send_layer_state(state); // first: the pedals wait on it, wled doesn't
         send_wled_layer(state);
     #endif
     return state;

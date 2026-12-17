@@ -1,6 +1,6 @@
 # Layers on the pedals: the keyboard's layers, edited from the host
 
-**Status:** phase 1 built 2026-12-17 (pedals 1.3.0, mk22 5.18.2, qmk-hid-host), flashed and checked on both feet 2026-12-17 (holding a ball lights `_MGMT`, letting go returns, an app profile's pedal slots still apply). Phases 2-6 are design. This is phase 2b of qmk-hid-host's `ui-change-proposal.md` (the board overhaul), and the pedals' part of the mk22's [`layers-on-keyboard.md`](../arcboard_mk22/layers-on-keyboard.md). It spans this firmware, the mk22's and `~/git/qmk-hid-host` (the host and the menu-bar app). Every question is answered (2026-12-17); phase 2 is next.
+**Status:** phase 1 built 2026-12-17 (pedals 1.3.0, mk22 5.18.2, qmk-hid-host), flashed and checked on both feet 2026-12-17 (holding a ball lights `_MGMT`, letting go returns, an app profile's pedal slots still apply). Phase 2 built 2026-12-17 (pedals 1.4.0, mk22 5.19.0, qmk-hid-host); the mk22 flashed to 5.19.0 the same day (the link flash took three tries, mk22 #42), the pedals not yet, so not checked. Phases 3-6 are design. This is phase 2b of qmk-hid-host's `ui-change-proposal.md` (the board overhaul), and the pedals' part of the mk22's [`layers-on-keyboard.md`](../arcboard_mk22/layers-on-keyboard.md). It spans this firmware, the mk22's and `~/git/qmk-hid-host` (the host and the menu-bar app). Every question is answered (2026-12-17).
 
 ## Why
 
@@ -70,7 +70,7 @@ Seven keyboard layers at most 16 + 7 × 33 = 247 bytes, so `EECONFIG_USER_DATA_S
 The pedals need the keyboard's whole layer state, not just its top layer, so a transparent pedal cell finds the layer below as the keyboard would.
 
 - **The keyboard** sends a new `_LAYER_STATE` packet (`0x14`, keyboard to host: `[id 2][0x14][0][state, 4 bytes][default layer]`) from `layer_state_set_user` on every change, and every few seconds while the host is there. Today's `_WLED` carries only the highest layer, so it doesn't do.
-- **The automouse is the keyboard's alone** (2026-12-17): `_LAYER_STATE` leaves out the automouse layer (`get_auto_mouse_layer()`, the keyboard's `_MOUSE`), as `_WLED` does, so the pedals never change when the trackball moves. The keyboard's `_MOUSE` therefore has no pedal part: the app shows the pedal panel there read only, saying the pedals don't follow that layer. This is the one mk22 firmware change (a minor release); `_IDENT` gets a keyboard feature byte for it.
+- **The automouse is the keyboard's alone** (2026-12-17): `_LAYER_STATE` leaves out the automouse layer (`get_auto_mouse_layer()`, the keyboard's `_MOUSE`), as `_WLED` does, so the pedals never change when the trackball moves. The keyboard's `_MOUSE` therefore has no pedal part: the app shows the pedal panel there read only, saying the pedals don't follow that layer. This is the one mk22 firmware change (a minor release); `_IDENT` gets a keyboard feature byte for it (built: byte 15, the layer state, 5.19.0).
 - **The host** forwards it to the pedals as it is (the relay does this already; the pedals' write thread lets it through once they report the pedal layers feature, below). It's sent the moment it arrives: the relay's latency is the write thread's 1 ms poll while packets are flowing, so a held `MO(_NAV)` reaches the pedals within a few ms. That's to be measured in phase 2.
 - **The pedals** keep the state (the master; it syncs it to the slave over the RPC below, for the leds) and look a pedal up as the keyboard does: from the highest active layer down, the first layer whose cell isn't transparent; then the bottom layer; then the compiled layers.
 - **Without the keyboard** (no state heard for 5 s, or no host): the bottom layer's cells, from the block, else the compiled ones. The indicators show that layer's colour.
@@ -91,7 +91,7 @@ The pedals' build reads the pedal part of the mk22's `layers.json` (same repo; t
 
 ### Packets: `_PEDAL_LAYERS` (`0x13`, both ways)
 
-A type of its own, not the mk22's `_LAYERS` (`0x10`): the host's write threads route a request by `_IDENT` feature (`Idents::wants`), and the mk22 has the layers feature too, so packets under `0x10` meant for the pedals would reach the keyboard. A new feature byte keeps them apart: **`_IDENT` byte 14, pedal layers, version 1** (the pedals report 1; the keyboard never reports byte 14). `_LAYER_STATE` goes to devices with byte 14 too. The mk22 reserves `0x13` in its `hid_functionality.h`.
+A type of its own, not the mk22's `_LAYERS` (`0x10`): the host's write threads route a request by `_IDENT` feature (`Idents::wants`), and the mk22 has the layers feature too, so packets under `0x10` meant for the pedals would reach the keyboard. A new feature byte keeps them apart: **`_IDENT` byte 14, pedal layers** (the keyboard never reports byte 14). Built in phase 2: version 1 follows `_LAYER_STATE`, which goes only to a device with byte 14; the block is version 2. `_LAYER_STATE` goes to devices with byte 14 too. The mk22 reserves `0x13` in its `hid_functionality.h`.
 
 Host to pedals `[source 2][0x13][sub][id 2][args]`; the reply echoes type, sub and id, as `_LAYERS` and `_FIRMWARE` do. Only to the host's source id (`BA CE`), as `_IDENT`.
 
@@ -140,7 +140,12 @@ Either foot can be the master, so both feet keep the block. The master takes the
 ## Phases
 
 1. **The pedal part in `layers.json`** (both firmwares and the host's and app's writers): today's pedal layers moved into the keyboard's layers (`_SCROLL` to `_QWERTY`, with its ball pedals `MO(_MGMT)`; `_MGMT` to `_MGMT`; the pedals' `_MOUSE` dropped), `gen-layers.py` writing the pedals' `layers.c`, the three formatters checked byte for byte. **Built 2026-12-17.** The mk22's firmware isn't byte-identical after all: its image carries `layers.json` as text (`layer_files.inc`, for `layers-factory.json`), so the pedal parts change it (5.18.2). Its `layers.c` didn't change for them; it did pick up five stale cells (see 5.18.2). The pedals (1.3.0) run the keyboard's layers on their own layer state, usable before phase 2.
-2. **Following the keyboard:** `_LAYER_STATE` and the pedals' layer keys (`_LAYER` `0x10`/`0x11`) on the mk22, the relay to the pedals, the lookup, the latency measured.
+2. **Following the keyboard:** `_LAYER_STATE` and the pedals' layer keys (`_LAYER` `0x10`/`0x11`) on the mk22, the relay to the pedals, the lookup, the latency measured. **Built 2026-12-17** (pedals 1.4.0, mk22 5.19.0, qmk-hid-host's `_IDENT` bytes 14 and 15):
+   - The master sets its layer state from the keyboard's (`hid_functionality.c`, `follow_keyboard_layers`), keeping `_APP` its own, so QMK's own lookup walks the keyboard's stack; the slave gets it over the existing split layer sync (`SPLIT_LAYER_STATE_ENABLE`), so no RPC changed.
+   - The keyboard sends the state on a change and every 2 s while the host is there; with none for 5 s the pedals go back to their own layers from `_QWERTY`, and their layer keys act locally again (so an older mk22, or none, works as 1.3.0).
+   - Layer keys: `MO()`, `TG()`, `TO()`, `OSL()` and `LT()`'s hold go to the keyboard while following; `TT()` and `LM()` still act on the pedals alone.
+   - Known gap: a pedal's `MO()` held while the pedals or host go away leaves the keyboard's layer on until it's pressed again.
+   - Latency, not yet measured: qmk-hid-host's relay sleeps 100 ms after each packet it forwards (`relay.rs`, from upstream), so the keyboard's reply to a pedal's layer key, arriving during that sleep, waits up to 100 ms. A pedal pressed within that time after the ball still reads the layer below.
 3. **The block and `_PEDAL_LAYERS`:** storage, the packets, the RPC, safe start; tested with a `claude-tools/` script before the host.
 4. **The host:** building and writing the block, the status, tests (the block's encoding, the lookup order).
 5. **The app:** editing in the pedal panel.

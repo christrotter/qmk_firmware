@@ -24,10 +24,23 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.4.0 | 2026-12-17 | following the keyboard's layers | minor | no | no | with the mk22 5.19.0 the pedals follow the keyboard's layers (not its automouse), and a layer key on a pedal (the ball's `MO(_MGMT)`) changes the keyboard's layer; without it, as 1.3.0 |
 | 1.3.0 | 2026-12-17 | the keyboard's layers | minor | yes | no | the pedals' layers are the mk22's (`_QWERTY` ... `_MGMT`, its numbers), generated from its `layers.json`; the ball pedals hold `_MGMT` instead of cycling `_SCROLL` / `_MOUSE` / `_MGMT`; the indicators show the layer's colour |
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.4.0 (2026-12-17)
+
+Phase 2 of [`layers-on-pedals.md`](layers-on-pedals.md): following the keyboard.
+
+- **The keyboard's layer state:** the master takes the mk22's `_LAYER_STATE` (`0x14`, 5.19.0), relayed by the host, as its layers (`hid_functionality.c`, `follow_keyboard_layers`), keeping `_APP` its own; the slave gets it over the split's layer sync (`SPLIT_LAYER_STATE_ENABLE`, as before). The keyboard leaves out its automouse layer, so the pedals don't change when the trackball moves.
+- **Layer keys:** while following, a layer key on a pedal (`MO()`, `TG()`, `TO()`, `OSL()`, `LT()`'s hold) isn't done here: it goes to the keyboard as `_LAYER` `0x10` (press) / `0x11` (release) with the operation and layer, and the keyboard does it as its own key would; the pedals follow the state that comes back. `TT()` and `LM()` still act on the pedals alone.
+- **Without the keyboard:** with no `_LAYER_STATE` for 5 s (an older mk22, no host, the keyboard unplugged) the pedals go back to their own layers from `_QWERTY`, and their layer keys act on the pedals, as in 1.3.0.
+- **`_IDENT`:** byte 14, the pedals' layers, 1 (follows `_LAYER_STATE`); byte 15 (the keyboard's) 0. The host sends `_LAYER_STATE` only to a device with byte 14.
+- **Both halves:** no RPC or synced struct changed, but only the master follows, so a foot on 1.3.0 with USB doesn't. Flash both. **Host:** works with the current host (it relays every packet); the new one only routes `_LAYER_STATE` to the pedals.
+- **EEPROM:** no `EE_CLR` needed. Nothing saved changes.
+- **Check on the pedals** (with the mk22 5.19.0): a held `MO(_NAV)` or `_SYMBOLS` on the keyboard changes the pedals' indicators to that layer's colour; the trackball's automouse doesn't; holding a ball pedal turns on the keyboard's `_MGMT` (its fin and the pedals' indicators red) and letting go turns it off; unplugging the keyboard puts the pedals back on their own layers within ~5 s.
 
 ## 1.3.0 (2026-12-17)
 

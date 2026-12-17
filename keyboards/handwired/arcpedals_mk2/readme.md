@@ -31,7 +31,7 @@ The pedals' layers are the mk22's (1.3.0, [`layers-on-pedals.md`](layers-on-peda
 | 6 | `_MGMT` | mk22 drag-scroll, `EE_CLR`, (held), mk22 oneshot ⌘ | mk22 rect layer, `QK_BOOT`, (held), – | red |
 
 - Each pedal's led and each indicator is the highest active layer's that isn't transparent (`rgb_ledmaps.c`); the indicators take the layer's colour, the mk22's `LAYER_<name>_COLOUR`, as its front fin.
-- **Until phase 2** the pedals keep their own layer state: the keyboard's layer doesn't move them, and `MO(_MGMT)` on a ball pedal moves only the pedals. Phase 2 has them follow the keyboard (its `_LAYER_STATE`, not the automouse) and sends a pedal's layer keys to the keyboard.
+- **Following the keyboard** (1.4.0, with the mk22 5.19.0): the pedals' layers are the keyboard's, from its `_LAYER_STATE` (relayed by qmk-hid-host; not its automouse layer), and a layer key on a pedal (`MO()`, `TG()`, `TO()`, `OSL()`, `LT()`'s hold) changes the keyboard's layer instead: holding a ball pedal turns on the keyboard's `_MGMT`. With no state from the keyboard for 5 s (an older mk22, no host) the pedals keep their own layers, from `_QWERTY`, and their layer keys act on them alone.
 - The old cycle (`KC_CYCLE_LAYERS`, the mk22's `KC_PD_LAYER`, packet `0xBA`) is retired and does nothing. The retired trackball's flicks still pick `_QWERTY`, `_MOUSE`, `_MGMT` in the code (issue 10).
 - Layer changes in code go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
 
@@ -54,7 +54,9 @@ The pedals take part in the mk22's app profiles (`../arcboard_mk22/app-profiles.
 | Direction | Packet | What |
 |---|---|---|
 | host → pedals | `_PROFILE` (`0x0A`) | app profiles, above |
-| mk22 → pedals, relayed | `0xBA` | `KC_PD_LAYER`: cycle the pedal layer |
+| mk22 → pedals, relayed | `0xBA` | retired in 1.3.0 (was `KC_PD_LAYER`'s cycle): ignored |
+| mk22 → pedals, relayed | `_LAYER_STATE` (`0x14`) | the keyboard's layer state, which the pedals follow (1.4.0) |
+| pedals → mk22, relayed | `_LAYER` / `0x10`, `0x11` | a layer key on a pedal, pressed / released: the operation and the layer, for the keyboard to do (1.4.0) |
 | pedals → mk22, relayed | `_LAYER` / `_TOGGLE_KB_RECT` | `_MGMT`'s right foot left pedal: the mk22's `_RECT` layer as a one-shot |
 | pedals → mk22, relayed | `_ONESHOT` / `_ONESHOT_LGUI` | `_MGMT`'s left foot right pedal: a one-shot ⌘ on the mk22 |
 | pedals → mk22, relayed | `_DRAGSCROLL` | `_MGMT`'s left foot left pedal: the mk22 ignores it today (issue 5) |

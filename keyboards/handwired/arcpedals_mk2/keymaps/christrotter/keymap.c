@@ -42,6 +42,9 @@ void housekeeping_task_user(void) {
 #if defined(APP_PROFILE_ENABLE)
     app_profile_task();
 #endif
+#if defined(RAW_ENABLE)
+    follow_keyboard_layers_task();
+#endif
 }
 
 void pedal_layer_move(uint8_t layer) {
@@ -81,6 +84,12 @@ void                       post_process_record_user(uint16_t keycode, keyrecord_
 
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
+#if defined(RAW_ENABLE)
+    // following the keyboard, a pedal's layer key changes the keyboard's layers, and these follow them
+    if (layer_key_to_keyboard(keycode, record)) {
+        return false;
+    }
+#endif
     if (!(process_record_keymap(keycode, record)
         #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
             && process_record_user_rgb_matrix(keycode, record)

@@ -28,6 +28,8 @@
         _LAYERS     = 0x10, // the layers overlay, both ways: type_id 1 info, 2 a layer's name; layers_overlay.c, layers-overlay.md
         _FIRMWARE   = 0x11, // build & flash, both ways: type_id 1 info, 2 settings schema, 3/4 settings read/write, 5 reboot, 6 bootloader, 7 the other half's rom bootloader, 8 flashing it (rom_link.c), 9 a flash run under way (host to keyboard, no reply); firmware.c, build-and-flash.md
         _IDENT      = 0x12, // both ways: type_id 1, the device's version and a version per host feature; ident.c, ident.md
+        _PEDAL_LAYERS = 0x13, // reserved: the foot pedals' layer block, host and pedals only (the pedals' layers-on-pedals.md); the keyboard never sees it
+        _LAYER_STATE = 0x14, // keyboard to host, relayed to the pedals: payload[0..3] the layer state big-endian, without the automouse layer; payload[4] the default layer. send_layer_state
         _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
     } hid_types;
     
@@ -44,12 +46,24 @@
     
     // refactor this code to use the native layers...
     typedef enum {
+        PEDAL_LAYER_PRESS   = 0x10, // from the foot pedals: a layer key went down; payload[0] the operation (below), payload[1] the layer
+        PEDAL_LAYER_RELEASE = 0x11, // and came up
         _TOGGLE_KB_RECT = 0xDF,
     } hid_layers;
+
+    // a pedal layer key's operation, as the pedals send it; the pedals' hid_functionality.h has the same
+    typedef enum {
+        PEDAL_LAYER_MO  = 1, // MO(), and LT()'s hold
+        PEDAL_LAYER_TG  = 2,
+        PEDAL_LAYER_TO  = 3,
+        PEDAL_LAYER_OSL = 4,
+    } pedal_layer_ops;
 #endif // RAW_ENABLE
 
 void cycle_pedal_layer(void);
 void send_wled_layer(layer_state_t layer);
+void send_layer_state(layer_state_t state);
+void layer_state_host_task(void);
 void wled_mouse_task(void);
 void wled_dragscroll_task(void);
 void send_host_screensaver(void);

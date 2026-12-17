@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.19.0 | 2026-12-17 | the layer state for the pedals | minor | no | yes | the keyboard sends its layer state (`_LAYER_STATE`, `0x14`, without the automouse layer) for the foot pedals to follow, and does the pedals' layer keys (`_LAYER` `0x10` / `0x11`) as its own |
 | 5.18.2 | 2026-12-17 | the pedals' cells in `layers.json` | patch | no | yes | `layers.json` carries the foot pedals' keys and leds per layer, for the pedals' build; the keyboard ignores them |
 | 5.17.0 | 2026-12-15 | encoder leds by layer | minor | no | yes | each layer can set the ring's and the top encoders' colours, the encoder's own and one per turn direction, as app profiles can: in `layers.json` (`encoderLeds`) or from the menu-bar app's base layer editor through the layers overlay; with none set the encoders look as before |
 | 5.16.0 | 2026-12-13 | construction stripes while flashing | minor | yes | yes | while the menu-bar app's Build & Flash runs a flash, from its start until the walkthrough is over, the middle panel on both halves shows yellow and black construction stripes instead of sparkle or bongocat; the host turns it on and off (`_FIRMWARE` `FW_FLASH_RUN`, `0x09`) |
@@ -100,6 +101,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.19.0 (2026-12-17, the layer state for the pedals)
+
+minor: phase 2 of the pedals' `layers-on-pedals.md`, the pedals following the keyboard's layers. A new packet, `_LAYER_STATE` (`0x14`, keyboard to host): `payload[0..3]` the layer state, big-endian, without the automouse layer (as `_WLED`, so the pedals don't change when the trackball moves); `payload[4]` the default layer. The master sends it from `layer_state_set_user` when what the pedals see changes, before `_WLED`, and every 2 s while the host's heartbeat is there (`layer_state_host_task`, `LAYER_STATE_RESEND_MS`); the host relays it to the pedals. The pedals' layer keys come back as `_LAYER` type ids `0x10` (press) and `0x11` (release), `payload[0]` the operation (1 `MO`, 2 `TG`, 3 `TO`, 4 `OSL`), `payload[1]` the layer, done as the keyboard's own key would (`pedal_layer_key`). Known gap: a pedal's `MO()` held while the pedals or the host go away leaves that layer on until it's pressed again. `_PEDAL_LAYERS` (`0x13`) is reserved for the pedals (phase 3). `_IDENT`: byte 14 (the pedals' layers) 0, byte 15 (the layer state) 1. **Host:** today's relays it already; qmk-hid-host from 2026-12-17 sends it only to the pedals. Nothing saved changes, no `EE_CLR`. Only the master sends it, but flash both so they match.
 
 ### 5.18.2 (2026-12-17, the pedals' cells in `layers.json`)
 

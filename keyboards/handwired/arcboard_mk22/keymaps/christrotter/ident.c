@@ -70,6 +70,8 @@ static const uint8_t features[] = {
     1,                // 11 wled layer, mouse and dragscroll
     1,                // 12 wled sleep
     1,                // 13 the flash run look (_FIRMWARE FW_FLASH_RUN, 0x09)
+    0,                // 14 the pedals' layers (a pedal feature)
+    1,                // 15 the layer state (_LAYER_STATE, 0x14) and pedal layer keys (_LAYER 0x10 / 0x11)
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");
 

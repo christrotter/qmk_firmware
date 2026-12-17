@@ -71,6 +71,95 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         raw_hid_send(data, 32);
     }
 
+    // the keyboard's layer state for the foot pedals, which follow it (the pedals' layers-on-pedals.md, phase 2):
+    // [id][_LAYER_STATE][0][the state, 4 bytes big-endian][the default layer]. The automouse layer is left out, as for
+    // wled, so the pedals don't change when the trackball moves. Sent from layer_state_set_user on a change of what
+    // the pedals see, and every LAYER_STATE_RESEND_MS while the host is there (layer_state_host_task), so pedals that
+    // connect later, or lose one, catch up; the pedals drop back to their own layers when it stops. Master only.
+    #    ifndef LAYER_STATE_RESEND_MS
+    #        define LAYER_STATE_RESEND_MS 2000
+    #    endif
+    static layer_state_t layer_state_sent;
+    static uint32_t      layer_state_timer;
+    static bool          layer_state_once; // sent at least once
+
+    static layer_state_t layer_state_for_pedals(layer_state_t state) {
+    #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+        state &= ~((layer_state_t)1 << get_auto_mouse_layer());
+    #    endif
+        return state;
+    }
+
+    static void send_layer_state_now(layer_state_t state) {
+        uint8_t data[32];
+        memset(data, 0, 32);
+        data[0] = (uint8_t)(PRODUCT_ID >> 8) & 0xFF;
+        data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
+        data[2] = _LAYER_STATE;
+        data[4] = (uint8_t)((uint32_t)state >> 24);
+        data[5] = (uint8_t)((uint32_t)state >> 16);
+        data[6] = (uint8_t)((uint32_t)state >> 8);
+        data[7] = (uint8_t)state;
+        data[8] = get_highest_layer(default_layer_state);
+        raw_hid_send(data, 32);
+        layer_state_sent  = state;
+        layer_state_timer = timer_read32();
+        layer_state_once  = true;
+    }
+
+    void send_layer_state(layer_state_t state) {
+        if (!is_keyboard_master()) {
+            return;
+        }
+        state = layer_state_for_pedals(state);
+        if (layer_state_once && state == layer_state_sent) {
+            return;
+        }
+        send_layer_state_now(state);
+    }
+
+    // master: the resend; call every loop
+    void layer_state_host_task(void) {
+        if (!is_keyboard_master() || !heartbeat_state || timer_elapsed32(layer_state_timer) < LAYER_STATE_RESEND_MS) {
+            return;
+        }
+        send_layer_state_now(layer_state_for_pedals(layer_state));
+    }
+
+    // a layer key on a foot pedal: the pedals send it here (_LAYER, PEDAL_LAYER_PRESS or _RELEASE, then the operation
+    // and the layer), and it does what the same key would on the keyboard. The pedals then follow the new state
+    static void pedal_layer_key(bool pressed, uint8_t op, uint8_t layer) {
+        if (layer >= MAX_LAYER) {
+            return;
+        }
+        switch (op) {
+            case PEDAL_LAYER_MO:
+                if (pressed) {
+                    layer_on(layer);
+                } else {
+                    layer_off(layer);
+                }
+                break;
+            case PEDAL_LAYER_TG:
+                if (pressed) {
+                    layer_invert(layer);
+                }
+                break;
+            case PEDAL_LAYER_TO:
+                if (pressed) {
+                    layer_move(layer);
+                }
+                break;
+            case PEDAL_LAYER_OSL:
+                if (pressed) {
+                    set_oneshot_layer(layer, ONESHOT_START);
+                } else {
+                    clear_oneshot_layer_state(ONESHOT_PRESSED);
+                }
+                break;
+        }
+    }
+
     // master only: the manual sleep (UI_SLEEP) also starts the mac's screensaver; the SCREEN_TIMEOUT sleep doesn't,
     // since macos has its own idle timer
     void send_host_screensaver(void) {
@@ -312,6 +401,10 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
                     case _TOGGLE_KB_RECT:
                         set_oneshot_layer(_RECT, ONESHOT_START);
                         clear_oneshot_layer_state(ONESHOT_PRESSED);
+                        break;
+                    case PEDAL_LAYER_PRESS:
+                    case PEDAL_LAYER_RELEASE:
+                        pedal_layer_key(msg->type_id == PEDAL_LAYER_PRESS, msg->payload[0], msg->payload[1]);
                         break;
                 }
                 break;
