@@ -55,7 +55,7 @@ Dates before 2026-12-11 come from git history and the readme's old notes.
 
 | Idea | Notes | Raised |
 |---|---|---|
-| base layers from a JSON layer file the host sends, instead of `keymap.c`, so the menu-bar app's base layer view edits the pedals as it does the mk22 (its `layers-on-keyboard.md`); needs a way for the file to reach the pedals, which have no host-visible file storage (qmk-hid-host `ui-change-proposal.md`, phase 2b) | the user's ask | 2026-12-16 |
+| base layers from a JSON layer file the host sends, instead of `keymap.c`, so the menu-bar app's base layer view edits the pedals as it does the mk22 (its `layers-on-keyboard.md`); decided 2026-12-17: the pedals' layers become the keyboard's (a `pedals` part per layer in the mk22's `layers.json`, the pedals following the keyboard's layer state), sent the pedals' own way as an EEPROM block over a new `_PEDAL_LAYERS` (`0x13`), `_IDENT` byte 14; design in [`layers-on-pedals.md`](layers-on-pedals.md), every question answered (qmk-hid-host `ui-change-proposal.md`, phase 2b) | the user's ask | 2026-12-16 |
 | the pedals' own keycodes in profiles | pedal slots only take plain QMK keycodes; the host would need the pedals to list theirs, which means a per-device push (`wont-do.md`) | 2026-12-11 |
 | show the profile's label somewhere | the pedals have no display; maybe a short indicator animation on a profile change | 2026-12-11 |
 | bypass on the pedals | the mk22's app-profiles bypass idea doesn't apply while pedal slots aren't typing keys | 2026-12-11 |
