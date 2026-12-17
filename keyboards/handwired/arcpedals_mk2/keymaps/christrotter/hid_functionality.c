@@ -61,7 +61,8 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
             firmware_receive(data);
             break;
         case _CYCLE_PEDAL_LAYERS:
-            pedal_layer_cycle();
+            // the mk22's KC_PD_LAYER stepped the pedals' own layers, retired in 1.3.0: the pedals' layers are the
+            // keyboard's (layers-on-pedals.md)
             break;
         default:
             dprintf("Raw-hid: received unexpected type: %02x\n", msg->type);

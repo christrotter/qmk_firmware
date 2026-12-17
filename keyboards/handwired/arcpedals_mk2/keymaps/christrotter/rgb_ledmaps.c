@@ -16,20 +16,22 @@ bool process_record_user_rgb_matrix(uint16_t keycode, keyrecord_t *record) { ret
 bool rgb_matrix_indicators_user(void) { return rgb_matrix_indicators_keymap(); }
 
 
-void set_rgb_ledmap(uint8_t first_led, uint8_t last_led, int val, int layer) {
-    const ledmap *l = &(ledmaps[layer]);
-
-    for (int i = first_led; i <= last_led; i++) {
-        HSV hsv = {
-            .h = (*l)[i][0],
-            .s = (*l)[i][1],
-            .v = val,
-        };
-        if (hsv.h || hsv.s) {
-            RGB rgb = hsv_to_rgb(hsv);
-            rgb_matrix_set_color(i, rgb.r, rgb.g, rgb.b);
+// a led as the layer stack shows it (layers-on-pedals.md): from the highest active layer down, the first layer whose
+// cell isn't transparent; its colour, off, or (PEDAL_LED_BASE, or transparent all the way down) the rgb matrix effect
+static uint8_t stack_led(layer_state_t state, uint8_t led, uint8_t *h, uint8_t *s) {
+    for (int8_t layer = PEDAL_LAYER_COUNT - 1; layer >= 0; layer--) {
+        if (!(state & ((layer_state_t)1 << layer))) {
+            continue;
         }
+        const uint8_t *cell = ledmaps[layer][led];
+        if (cell[2] == PEDAL_LED_TRANSPARENT) {
+            continue;
+        }
+        *h = cell[0];
+        *s = cell[1];
+        return cell[2];
     }
+    return PEDAL_LED_BASE;
 }
 
 void set_rgb_range(uint8_t first_led, uint8_t last_led, int hue, int sat, int val) {
@@ -78,9 +80,27 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     const uint8_t       first = is_keyboard_left() ? 0 : FOOT_LEDS;
     const uint8_t       val   = rgb_matrix_get_val();
 
-    // _APP has no ledmap of its own: it shows the layer under it, with the profile's colours on top
+    // the pedals and the indicators, each from the layer stack; _APP's cells are all transparent, so it shows the
+    // layers under it, with the profile's colours on top (below)
+    uint8_t ring_h = 0, ring_s = 0;
+    bool    ring   = false;
+    for (uint8_t i = first; i < first + FOOT_LEDS; i++) {
+        uint8_t h = 0, s = 0;
+        switch (stack_led(state, i, &h, &s)) {
+            case PEDAL_LED_COLOUR:
+                set_led_hsv(i, h, s, val);
+                if (i == first + PEDAL_LEDS) {
+                    ring_h = h, ring_s = s, ring = true;
+                }
+                break;
+            case PEDAL_LED_OFF:
+                rgb_matrix_set_color(i, 0, 0, 0);
+                break;
+            default:
+                break;
+        }
+    }
     const bool app = layer == _APP;
-    set_rgb_ledmap(first, first + FOOT_LEDS - 1, val, app ? get_highest_layer(state & ~((layer_state_t)1 << _APP)) : layer);
     HSV app_colour = {RING_APP};
 #if defined(APP_PROFILE_ENABLE)
     if (app) {
@@ -98,22 +118,11 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
 #endif
 
     if (!is_keyboard_left()) {
-        // set trackball module leds to layer colour
-        switch (layer) {
-            case _SCROLL:
-                set_rgb_array(layerIndicatorLeds, RING_SCROLL);
-                break;
-            case _APP:
-                set_rgb_array(layerIndicatorLeds, app_colour.h, app_colour.s, app_colour.v);
-                break;
-            case _MOUSE:
-                set_rgb_array(layerIndicatorLeds, RING_MOUSE);
-                break;
-            case _MGMT:
-                set_rgb_array(layerIndicatorLeds, RING_MGMT);
-                break;
-            default:
-                break;
+        // the trackball ring (retired: issue 10) in the indicators' colour
+        if (app) {
+            set_rgb_array(layerIndicatorLeds, app_colour.h, app_colour.s, app_colour.v);
+        } else if (ring) {
+            set_rgb_array(layerIndicatorLeds, ring_h, ring_s, val);
         }
     }
     return rgb_matrix_indicators_advanced_keymap(led_min, led_max);

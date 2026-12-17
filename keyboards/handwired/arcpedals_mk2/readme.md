@@ -21,16 +21,19 @@ Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` 
 
 ## Layers
 
-| # | Layer | Set by | Left foot (left, toe, ball, right) | Right foot (left, toe, ball, right) | Ring |
-|---|---|---|---|---|---|
-| 0 | `_SCROLL` | base | left click, scroll down, cycle, scroll right | scroll left, scroll up, cycle, middle click | spring green |
-| 1 | `_APP` | the host (app profiles) | from the profile; else the layer below | from the profile; else the layer below | the profile's colour, white without one |
-| 2 | `_MOUSE` | ball pedal, ball flick left | –, middle, cycle, left click | –, left, cycle, right click | pink |
-| 3 | `_MGMT` | ball pedal, ball flick down | mk22 drag-scroll, `EE_CLR`, cycle, mk22 oneshot ⌘ | mk22 rect layer, `QK_BOOT`, cycle, – | red |
+The pedals' layers are the mk22's (1.3.0, [`layers-on-pedals.md`](layers-on-pedals.md)): its seven, numbered as its enum, with each layer's pedal cells in the mk22's `keymaps/christrotter/layers.json` (`pedalKeys`, `pedalLeds`: a row per foot, left, toe, ball, right). The mk22's `gen-layers.py` generates `keymaps/christrotter/layers.h` and `layers.c` from it (`build.sh` runs it); edit `layers.json`, never those. A layer without pedal cells, or a cell set to `_______` / `___t___`, shows the layer below's.
 
-- The ball pedals (`KC_CYCLE_LAYERS`) step `_SCROLL` → `_MOUSE` → `_MGMT` → `_SCROLL`, and so does the mk22's `KC_PD_LAYER` (packet `0xBA`, relayed by the host). A flick of the trackball right picks `_SCROLL`, left `_MOUSE`, down `_MGMT`; up does nothing (it picked `_FUSION` before 1.1.0). The ball never moves the pointer. (The trackball is retired, so in practice only the ball pedals and `KC_PD_LAYER` change layers.)
-- All of these go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
-- `_APP` sits just above the base, as on the mk22, so a layer you pick always wins over an app's profile.
+| # | Layer | Left foot (left, toe, ball, right) | Right foot (left, toe, ball, right) | Indicators |
+|---|---|---|---|---|
+| 0 | `_QWERTY` (the base) | left click, scroll down, hold `_MGMT`, scroll right | scroll left, scroll up, hold `_MGMT`, middle click | the layer's colour, pale silver |
+| 1 | `_APP` (the host: app profiles) | from the profile; else the layer below | from the profile; else the layer below | the profile's colour, white without one |
+| 2-5 | `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT` | `_QWERTY`'s | `_QWERTY`'s | each layer's colour |
+| 6 | `_MGMT` | mk22 drag-scroll, `EE_CLR`, (held), mk22 oneshot ⌘ | mk22 rect layer, `QK_BOOT`, (held), – | red |
+
+- Each pedal's led and each indicator is the highest active layer's that isn't transparent (`rgb_ledmaps.c`); the indicators take the layer's colour, the mk22's `LAYER_<name>_COLOUR`, as its front fin.
+- **Until phase 2** the pedals keep their own layer state: the keyboard's layer doesn't move them, and `MO(_MGMT)` on a ball pedal moves only the pedals. Phase 2 has them follow the keyboard (its `_LAYER_STATE`, not the automouse) and sends a pedal's layer keys to the keyboard.
+- The old cycle (`KC_CYCLE_LAYERS`, the mk22's `KC_PD_LAYER`, packet `0xBA`) is retired and does nothing. The retired trackball's flicks still pick `_QWERTY`, `_MOUSE`, `_MGMT` in the code (issue 10).
+- Layer changes in code go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
 
 ## App profiles
 

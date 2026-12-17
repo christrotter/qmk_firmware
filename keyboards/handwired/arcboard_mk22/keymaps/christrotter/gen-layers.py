@@ -20,6 +20,11 @@ layers.json:
     dpad: DPADMAP's order, counter-clockwise from 12 o'clock, left half then right
     encoders: ENCODER_CCW_CW's order: left top lower, left top upper, left ring, right top lower, right top upper,
               right ring
+    pedalKeys, pedalLeds: optional, the foot pedals' cells on this layer (arcpedals_mk2's layers-on-pedals.md: the
+              pedals' layers are the keyboard's). A row per foot, left then right, each left, toe, ball, right (the
+              PEDAL_* slots' order): keycodes the pedals know (QMK's, and their keymap.c's own), and colour names.
+              Without them the layer's pedals are transparent. The keyboard's own layers.c ignores them; they make
+              arcpedals_mk2's layers.c and layers.h (PEDALS_TARGET), with the pedals' indicators in the layer's colour
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer config.h's colour; ___b___ stops there at config.h's colour
@@ -46,6 +51,14 @@ LED_ROWS = [12, 12, 12, 12, 10]
 DPAD_HALF = 4
 ENCODERS = 6
 ENCODER_LEDS = 3 # its own, ccw, cw: encoder_leds.h's ENCODER_LED_*
+PEDAL_ROWS = [4, 4] # a foot each, left then right: left, toe, ball, right
+PEDAL_PARTS = ["pedalKeys", "pedalLeds"]
+# the pedals' generated layers, from this file's pedal parts (arcpedals_mk2's layers-on-pedals.md)
+PEDALS_DIR = KEYBOARD_DIR.parent / "arcpedals_mk2" / "keymaps" / "christrotter"
+PEDALS_TARGET = PEDALS_DIR / "layers.c"
+PEDALS_HEADER = PEDALS_DIR / "layers.h"
+# the keyboard's layer enum, whose numbers the pedals' layers take
+KEYBOARD_HEADER = KEYBOARD_DIR / "arcboard_mk22.h"
 TRANSPARENT_KEY = "_______"
 TRANSPARENT_LED = "___t___"
 
@@ -84,6 +97,9 @@ def load(path=SOURCE):
         check_rows(name, "encoders", layer.get("encoders"), [2] * ENCODERS)
         if "encoderLeds" in layer:
             check_rows(name, "encoderLeds", layer["encoderLeds"], [ENCODER_LEDS] * ENCODERS)
+        for part in PEDAL_PARTS:
+            if part in layer:
+                check_rows(name, part, layer[part], PEDAL_ROWS)
     return data
 
 
@@ -240,7 +256,7 @@ def canonical_json(data):
         if layer.get("host"):
             fields.append('"host": true')
         else:
-            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds"):
+            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS):
                 if field not in layer:
                     continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])
@@ -413,6 +429,109 @@ def layer_files(layers_bytes, names_bytes):
     return "\n".join(lines) + "\n"
 
 
+# the pedals' layers.c and layers.h (arcpedals_mk2's layers-on-pedals.md, phase 1): the keyboard's layers, numbered as
+# its enum, with each layer's pedal parts; the indicators take the layer's colour (LAYER_<name>_COLOUR, keymap.h).
+# a pedal led is {h, s, how}: PEDAL_LED_* below, which the pedals' rgb_ledmaps.c follows down the layer stack
+PEDAL_LED_HOW = {"___t___": 0, "___o___": 2, "___b___": 3}  # 1: the colour
+
+
+def keyboard_layer_enum():
+    """The keyboard's layer names in its enum's order (arcboard_mk22.h's userspace_layers)."""
+    text = KEYBOARD_HEADER.read_text()
+    m = re.search(r"enum\s+userspace_layers\s*\{(.*?)\};", text, re.S)
+    if not m:
+        raise BadSource(f"no enum userspace_layers in {KEYBOARD_HEADER.name}")
+    body = re.sub(r"//.*", "", m.group(1))
+    names = []
+    for item in body.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        name = item.split("=")[0].strip()
+        value = item.split("=")[1].strip() if "=" in item else None
+        if name == "FIRST_DEFAULT_LAYER":
+            continue
+        if value is not None and value != str(len(names)):
+            raise BadSource(f"{KEYBOARD_HEADER.name}: {name} = {value} isn't in order")
+        names.append(name)
+    return names
+
+
+def colour_defines():
+    defines = {}
+    for path in COLOUR_HEADERS:
+        text = read_header(path)
+        if text is None:
+            raise BadSource(f"can't read {path}")
+        defines.update(c_defines(text))
+    return defines
+
+
+def pedal_led(defines, layer, name):
+    if name in PEDAL_LED_HOW:
+        return f"{{0, 0, {PEDAL_LED_HOW[name]}}}"
+    values = expand(defines, name)
+    if len(values) < 2 or values[:2] == [255, 255]:
+        raise BadSource(f"{layer}: pedal led {name} isn't a colour")
+    return f"{{{int(values[0])}, {int(values[1])}, 1}}"
+
+
+def generate_pedals(data):
+    order = keyboard_layer_enum()
+    by_name = {l["name"]: l for l in data["layers"]}
+    missing = [n for n in order if n not in by_name] + [n for n in by_name if n not in order]
+    if missing:
+        raise BadSource(f"layers.json and {KEYBOARD_HEADER.name}'s enum differ: {', '.join(missing)}")
+    defines = colour_defines()
+    head = ["// generated by the mk22's gen-layers.py from its layers.json (keyboards/handwired/arcboard_mk22/keymaps/christrotter):",
+            "// edit that, then run gen-layers.py (both build.sh's do). don't edit this. layers-on-pedals.md"]
+    header = head + [
+        "",
+        "#pragma once",
+        "",
+        "// the keyboard's layers, numbered as its enum (arcboard_mk22.h), so the pedals' layers are the keyboard's",
+        "enum userspace_layers {",
+    ]
+    header += [f"    {name}{' = 0' if i == 0 else ''}," for i, name in enumerate(order)]
+    header += ["};", "", f"#define PEDAL_LAYER_COUNT {len(order)}", "",
+               "// a pedal led's third byte: how it's taken (rgb_ledmaps.c)",
+               "#define PEDAL_LED_TRANSPARENT 0 // the layer below's",
+               "#define PEDAL_LED_COLOUR 1      // h and s, at the matrix's brightness",
+               "#define PEDAL_LED_OFF 2         // black",
+               "#define PEDAL_LED_BASE 3        // the rgb matrix effect, the layers below not looked at", ""]
+
+    width = max(len(n) for n in order) + 2
+    body = head + ["// #included by keymap.c, after its custom keycodes", "",
+                   "// per foot, left then right: left, toe, ball, right",
+                   "const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {"]
+    for name in order:
+        layer = by_name[name]
+        keys = layer.get("pedalKeys") or [[TRANSPARENT_KEY] * n for n in PEDAL_ROWS]
+        note = " // the host's: app_profile.c fills it from the live profile" if layer.get("host") else ""
+        cells = ", ".join(keys[0]) + ",    " + ", ".join(keys[1])
+        body.append(f"    {f'[{name}]'.ljust(width)} = LAYOUT({cells}),{note}")
+    body += ["};", "",
+             "// per foot, left then right: the four pedals' leds, then the four indicators in the layer's colour; each",
+             "// {h, s, how}, how a PEDAL_LED_* (layers.h)",
+             "const ledmap ledmaps[] = {"]
+    for name in order:
+        layer = by_name[name]
+        if layer.get("host"):
+            leds = [["___t___"] * 4] * 2
+            indicator = "{0, 0, 0}"
+            note = " // the host's: the profile's colours, in rgb_ledmaps.c"
+        else:
+            leds = layer.get("pedalLeds") or [["___t___"] * n for n in PEDAL_ROWS]
+            colour = f"LAYER{name}_COLOUR"
+            indicator = pedal_led(defines, name, colour) if colour in defines else "{0, 0, 0}"
+            note = "" if colour in defines else f" // no {colour}: the indicators show the layer below's"
+        feet = [", ".join(pedal_led(defines, name, c) for c in foot) + ", " + ", ".join([indicator] * 4) for foot in leds]
+        # the cells as the array LEDMAP() would make: a macro would split the braced values at their commas
+        body.append(f"    {f'[{name}]'.ljust(width)} = {{{feet[0]},    {feet[1]}}},{note}")
+    body += ["};", ""]
+    return "\n".join(body), "\n".join(header)
+
+
 def main(argv):
     try:
         data = load()
@@ -427,6 +546,9 @@ def main(argv):
         names = names_json(layer_names(data))
         outputs = [(TARGET, generate(data)), (NAMES_TARGET, names),
                    (FILES_TARGET, layer_files(SOURCE.read_bytes(), names.encode()))]
+        if PEDALS_DIR.is_dir():
+            pedals, pedals_header = generate_pedals(data)
+            outputs += [(PEDALS_TARGET, pedals), (PEDALS_HEADER, pedals_header)]
     except BadSource as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2

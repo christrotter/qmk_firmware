@@ -15,7 +15,7 @@
         x = mouse_report.x;
         y = mouse_report.y;
         if (x > 100) {
-            pedal_layer_move(_SCROLL);
+            pedal_layer_move(_QWERTY);
         } else if (x < -100) {
             pedal_layer_move(_MOUSE);
         }

@@ -44,23 +44,9 @@ void housekeeping_task_user(void) {
 #endif
 }
 
-static const uint8_t cycle_layers[] = PEDAL_CYCLE_LAYERS;
-
 void pedal_layer_move(uint8_t layer) {
     const layer_state_t app_bit = (layer_state_t)1 << _APP;
     layer_state_set(((layer_state_t)1 << layer) | (layer_state & app_bit));
-}
-
-void pedal_layer_cycle(void) {
-    const uint8_t current = get_highest_layer(layer_state & ~((layer_state_t)1 << _APP));
-    uint8_t       next    = cycle_layers[0]; // from a layer that isn't on the cycle, start it again
-    for (uint8_t i = 0; i < ARRAY_SIZE(cycle_layers); i++) {
-        if (cycle_layers[i] == current) {
-            next = cycle_layers[(i + 1) % ARRAY_SIZE(cycle_layers)];
-            break;
-        }
-    }
-    pedal_layer_move(next);
 }
 
 #if defined(TAP_DANCE_ENABLE)
@@ -75,6 +61,8 @@ tap_dance_action_t tap_dance_actions[] = {
 };
 #endif
 
+// KC_CYCLE_LAYERS and KC_PD_LAYER are retired with the pedals' own layers (1.3.0, layers-on-pedals.md): kept so the
+// keycodes after them keep their numbers, and do nothing
 enum keycodes {
   KC_CYCLE_LAYERS = QK_USER,
   KC_PD_LAYER,
@@ -87,36 +75,9 @@ __attribute__((weak)) bool process_record_keymap(uint16_t keycode, keyrecord_t *
 __attribute__((weak)) void post_process_record_keymap(uint16_t keycode, keyrecord_t *record) {}
 void                       post_process_record_user(uint16_t keycode, keyrecord_t *record) { post_process_record_keymap(keycode, record); }
 
-const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
-[_SCROLL] = LAYOUT(
-    // physical layout is:
-    //      (LEFT)                                                   (RIGHT)
-    // left, toe, ball, right                              -    left, toe, ball, right
-    MS_BTN1, MS_WHLD, KC_CYCLE_LAYERS, MS_WHLR,      MS_WHLL, MS_WHLU, KC_CYCLE_LAYERS, MS_BTN3
-),
-[_MOUSE] = LAYOUT(
-    KC_NO, MS_BTN3, KC_CYCLE_LAYERS, MS_BTN1,                            KC_NO, MS_BTN1, KC_CYCLE_LAYERS, MS_BTN2
-),
-// _APP has no keymap here: its keycodes come from the host's profile (app_profile.c)
-[_MGMT] = LAYOUT(
-    KC_KB_DRAGSCROLL, EE_CLR, KC_CYCLE_LAYERS, KC_KB_ONESHOT_GUI,       KC_KB_RECT, QK_BOOT, KC_CYCLE_LAYERS, KC_NO
-)
-};
-
-#if defined(RGB_MATRIX_LEDMAPS_ENABLED)
-// the indicator LEDs are mapped using the flags and for loop.
-const ledmap ledmaps[] = {
-    [_SCROLL]   = LEDMAP(
-      ORANGE, RED, CYAN, PINK, LAYER_SCROLL, LAYER_SCROLL, LAYER_SCROLL, LAYER_SCROLL,          PINK, GREEN, WHITE, SPRING, LAYER_SCROLL, LAYER_SCROLL, LAYER_SCROLL, LAYER_SCROLL
-   ),
-   [_MOUSE]     = LEDMAP(
-      WHITE, WHITE, WHITE, PINK, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE,            WHITE, PINK, WHITE, PURPLE, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE, LAYER_MOUSE
-   ),
-   [_MGMT]     = LEDMAP(
-      WHITE, RED, RED, WHITE, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT,                   WHITE, RED, RED, WHITE, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT, LAYER_MGMT
-   )
-};
-#endif // RGB_MATRIX_LEDMAPS_ENABLED
+// the keymap and the ledmaps, generated from the mk22's layers.json: its layers, with each one's pedal parts
+// (layers-on-pedals.md). _APP's keycodes come from the host's profile (app_profile.c)
+#include "layers.c"
 
 
 bool process_record_user(uint16_t keycode, keyrecord_t *record) {
@@ -141,7 +102,6 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 // dprintf("KC_CYCLE_LAYERS released\n");
                 return false;
               }
-              pedal_layer_cycle();
               return false;
             case KC_PD_LAYER:
               if (record->event.pressed) {
@@ -176,7 +136,7 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
               return true;
             case KC_TEST:
                 if (record->event.pressed) {
-                    pedal_layer_move(_SCROLL);
+                    pedal_layer_move(_QWERTY);
                     return false;
                 }
             return true;

@@ -24,9 +24,23 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.3.0 | 2026-12-17 | the keyboard's layers | minor | yes | no | the pedals' layers are the mk22's (`_QWERTY` ... `_MGMT`, its numbers), generated from its `layers.json`; the ball pedals hold `_MGMT` instead of cycling `_SCROLL` / `_MOUSE` / `_MGMT`; the indicators show the layer's colour |
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.3.0 (2026-12-17)
+
+Phase 1 of [`layers-on-pedals.md`](layers-on-pedals.md): the pedals' layers become the keyboard's.
+
+- **The layers:** the mk22's seven, numbered as its enum (`_QWERTY`, `_APP`, `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT`, `_MGMT`), generated into `keymaps/christrotter/layers.h` and `layers.c` by the mk22's `gen-layers.py` from the pedal parts of its `layers.json` (`build.sh` runs it). `keymap.c` and `ledmaps[]` no longer list layers. A layer without pedal cells is transparent, so it shows `_QWERTY`'s.
+- **`_QWERTY`** is the old `_SCROLL`, except the ball pedals: `MO(_MGMT)`, held. **`_MGMT`** is as before, its ball pedals transparent so the held `MO(_MGMT)` holds it. The pedals' `_MOUSE` is gone (the keyboard's `_MOUSE` is its automouse, which the pedals won't follow).
+- **Not yet following the keyboard:** until phase 2 the pedals keep their own layer state, so the keyboard's layer doesn't change the pedals, and `MO(_MGMT)` on a pedal changes only the pedals.
+- **Retired:** `KC_CYCLE_LAYERS` and the mk22's `KC_PD_LAYER` (`0xBA`) do nothing; the keycodes keep their numbers.
+- **Leds:** each pedal and indicator is looked up down the layer stack, the first layer that isn't transparent (`rgb_ledmaps.c`); the indicators show the layer's colour (the mk22's `LAYER_<name>_COLOUR`: `_QWERTY` a pale silver, was spring green), the retired ring the same. Colour names are the mk22's (its `WHITE` is `{5, 5, 255}`, the pedals' old one).
+- **Both halves:** yes: each foot draws its own leds by layer number. **Host:** no change needed; app profiles work as before (`_APP` is still layer 1).
+- **EEPROM:** no `EE_CLR` needed. Nothing saved changes.
+- **Check on the pedals:** each foot's pedals do what `_SCROLL` did (left click, scroll down, scroll right; scroll left, scroll up, middle click); holding a ball pedal lights `_MGMT` (red indicators) and its toe and side pedals do the `_MGMT` keys; letting go returns to `_QWERTY`; an app with pedal slots still sets them. Checked on both feet 2026-12-17.
 
 ## 1.2.0 (2026-12-13)
 

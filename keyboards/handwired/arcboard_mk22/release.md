@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.18.2 | 2026-12-17 | the pedals' cells in `layers.json` | patch | no | yes | `layers.json` carries the foot pedals' keys and leds per layer, for the pedals' build; the keyboard ignores them |
 | 5.17.0 | 2026-12-15 | encoder leds by layer | minor | no | yes | each layer can set the ring's and the top encoders' colours, the encoder's own and one per turn direction, as app profiles can: in `layers.json` (`encoderLeds`) or from the menu-bar app's base layer editor through the layers overlay; with none set the encoders look as before |
 | 5.16.0 | 2026-12-13 | construction stripes while flashing | minor | yes | yes | while the menu-bar app's Build & Flash runs a flash, from its start until the walkthrough is over, the middle panel on both halves shows yellow and black construction stripes instead of sparkle or bongocat; the host turns it on and off (`_FIRMWARE` `FW_FLASH_RUN`, `0x09`) |
 | 5.15.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the keyboard answers qmk-hid-host's `_IDENT` (`0x12`) with its version, which half it is, and a version for each host feature, so the host knows on connect what it can ask for instead of probing each feature |
@@ -99,6 +100,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.18.2 (2026-12-17, the pedals' cells in `layers.json`)
+
+patch: `layers.json` gains the foot pedals' parts (`pedalKeys`, `pedalLeds`, on `_QWERTY` and `_MGMT`; arcpedals_mk2's `layers-on-pedals.md`, phase 1), which this firmware ignores: its `layers.c` doesn't use them and the host leaves them out of `layers.bin`. What changes in the image is the factory file it carries (`layer_files.inc`), so a reflash writes a new `layers-factory.json`, merged into an edited `layers.json` by the host. Also compiled in for the first time: the five cells the 2026-12-15 saves put in `layers.json` (the left top encoder's turns and colours, two `_MGMT` leds), which the keyboard has run from `layers.bin` since, so nothing changes on the board. **Host:** qmk-hid-host from 2026-12-17 keeps the pedal parts; an older one drops them when it merges the factory file. Nothing saved changes, no `EE_CLR`. Flash both.
 
 ### 5.18.1 (2026-12-15, `LAYERS_RESET` on `_MGMT`)
 

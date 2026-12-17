@@ -1,6 +1,6 @@
 # Layers on the pedals: the keyboard's layers, edited from the host
 
-**Status:** design, 2026-12-17. Nothing built. This is phase 2b of qmk-hid-host's `ui-change-proposal.md` (the board overhaul), and the pedals' part of the mk22's [`layers-on-keyboard.md`](../arcboard_mk22/layers-on-keyboard.md). It spans this firmware, the mk22's and `~/git/qmk-hid-host` (the host and the menu-bar app). Every question is answered (2026-12-17); phase 1 is next.
+**Status:** phase 1 built 2026-12-17 (pedals 1.3.0, mk22 5.18.2, qmk-hid-host), flashed and checked on both feet 2026-12-17 (holding a ball lights `_MGMT`, letting go returns, an app profile's pedal slots still apply). Phases 2-6 are design. This is phase 2b of qmk-hid-host's `ui-change-proposal.md` (the board overhaul), and the pedals' part of the mk22's [`layers-on-keyboard.md`](../arcboard_mk22/layers-on-keyboard.md). It spans this firmware, the mk22's and `~/git/qmk-hid-host` (the host and the menu-bar app). Every question is answered (2026-12-17); phase 2 is next.
 
 ## Why
 
@@ -27,26 +27,24 @@ The menu-bar app edits the mk22's base layers without a flash (`layers-on-keyboa
 
 ## Design
 
-### The cells: a `pedals` part in the keyboard's `layers.json`
+### The cells: pedal parts in the keyboard's `layers.json`
 
-Each layer in the mk22's `keymaps/christrotter/layers.json` gains an optional part:
+Each layer in the mk22's `keymaps/christrotter/layers.json` gains two optional parts (built: two parts, not one `pedals` object, so a cell is still `layer.part.row.column`, which the host's merge, sync and the app all go by):
 
 ```json
-"pedals": {
-  "keys": [["MS_BTN1", "MS_WHLD", "KC_CYCLE_LAYERS", "MS_WHLR"], ["MS_WHLL", "MS_WHLU", "KC_CYCLE_LAYERS", "MS_BTN3"]],
-  "leds": [["ORANGE", "RED", "CYAN", "PINK"], ["PINK", "GREEN", "WHITE", "SPRINGGREEN"]]
-}
+"pedalKeys": [["MS_BTN1", "MS_WHLD", "MO(_MGMT)", "MS_WHLR"], ["MS_WHLL", "MS_WHLU", "MO(_MGMT)", "MS_BTN3"]],
+"pedalLeds": [["ORANGE", "RED", "CYAN", "PINK"], ["PINK", "GREEN", "{5, 5, 255}", "SPRING"]]
 ```
 
-- `keys`: one row per foot, left then right, each left, toe, ball, right (the pedals' `LAYOUT` order, as `PEDAL_*` slots number them).
-- `leds`: the same, one per pedal. `___t___` (transparent: the layer below's), `___o___` (off) as the keyboard's.
+- `pedalKeys`: one row per foot, left then right, each left, toe, ball, right (the pedals' `LAYOUT` order, as `PEDAL_*` slots number them).
+- `pedalLeds`: the same, one per pedal; a colour name, `{h, s, 255}`, or `___t___` (transparent: the layer below's), `___o___` (off) as the keyboard's.
 - **No indicator cells.** The four indicator posts on each foot show the layer's own colour, `LAYER_<name>_COLOUR`, the same colour as the keyboard's front fin (2026-12-17: one colour per layer). The layer colour comes with the layer, so the indicators need nothing in the file.
 - A layer without `pedals`, and every pedal key set to `_______`, falls through to the layer below, as the keyboard's keys do. Only the bottom layer (`_QWERTY`) has to have every cell.
 - `_APP` stays the host's: the profile's `PEDAL_*` slots fill it, as now.
 
 The pedals' keycodes are plain QMK ones and the pedals' own six, never the mk22's custom keycodes, whose numbers mean something else on the pedals. The app's keycode search offers them that way, as the profile editor already does for pedal slots.
 
-Because the cells are in the keyboard's `layers.json`, everything the layer file already does applies to them unchanged: it travels with the keyboard, is merged per cell (`merge_layers`), held at home base, and Save Layers writes it. What changes: `gen-layers.py --format`, `src/layer_file.rs`'s `format` and the app's `LayerFile.swift` (the three writers, checked byte for byte against the repo's file) learn the part, and the cell names gain `layer.pedals.keys.<foot>.<pedal>` and `layer.pedals.leds.<foot>.<pedal>`. The mk22's firmware ignores the part (its `layers.bin` never has pedal cells).
+Because the cells are in the keyboard's `layers.json`, everything the layer file already does applies to them unchanged: it travels with the keyboard, is merged per cell (`merge_layers`), held at home base, and Save Layers writes it. What changes: `gen-layers.py --format`, `src/layer_file.rs`'s `format` and the app's `LayerFile.swift` (the three writers, checked byte for byte against the repo's file) learn the part, and the cells are `layer.pedalKeys.<foot>.<pedal>` and `layer.pedalLeds.<foot>.<pedal>`. Unlike `encoderLeds`, a layer without them has no pedal cells listed (not filled in as transparent), so a merge doesn't add empty parts to every layer. The mk22's firmware ignores the part (its `layers.bin` never has pedal cells).
 
 ### The layer block (on the pedals)
 
@@ -134,13 +132,14 @@ Either foot can be the master, so both feet keep the block. The master takes the
 
 ## Versions
 
-- **Pedals 1.3.0** (minor: a new feature, no settings changed, no `EE_CLR`): the layer tables from `layers.json`, the block, `_PEDAL_LAYERS`, following `_LAYER_STATE`, `_IDENT` byte 14. Both feet, because of the RPC. A behaviour change for the user: the pedals' own layers (`_SCROLL`, `_MOUSE`, `_MGMT`) go, and the ball pedals become `MO(_MGMT)` (layer keys on the pedals change the keyboard's layer). The current `_SCROLL` cells move to `_QWERTY`'s pedal part, so the default feel stays.
-- **The mk22, minor:** `_LAYER_STATE`, its `_IDENT` byte, reserving `0x13`; `gen-layers.py` and `layers.json` with the pedal part, which the firmware ignores (byte-identical otherwise).
+- **Built in phase 1:** pedals 1.3.0 (the keyboard's layers from `layers.json`, the cycle retired; the pedals' own layer state until phase 2), mk22 5.18.2 (patch: the factory file with the pedal parts), qmk-hid-host (the pedal parts read, written, merged, kept out of `layers.bin`). So the numbers below move on: the rest is pedals 1.4.0 and an mk22 minor.
+- **Pedals, the rest (was planned as 1.3.0)** (minor: a new feature, no settings changed, no `EE_CLR`): the layer tables from `layers.json`, the block, `_PEDAL_LAYERS`, following `_LAYER_STATE`, `_IDENT` byte 14. Both feet, because of the RPC. A behaviour change for the user: the pedals' own layers (`_SCROLL`, `_MOUSE`, `_MGMT`) go, and the ball pedals become `MO(_MGMT)` (layer keys on the pedals change the keyboard's layer). The current `_SCROLL` cells move to `_QWERTY`'s pedal part, so the default feel stays.
+- **The mk22, minor:** `_LAYER_STATE`, its `_IDENT` byte, reserving `0x13`.
 - **The host** and the app: after both.
 
 ## Phases
 
-1. **The pedal part in `layers.json`** (both firmwares and the host's and app's writers): today's pedal layers moved into the keyboard's layers (`_SCROLL` to `_QWERTY`, with its ball pedals `MO(_MGMT)`; `_MGMT` to `_MGMT`; the pedals' `_MOUSE` dropped), `gen-layers.py` writing the pedals' `layers.c`, the three formatters checked byte for byte. The mk22's firmware byte-identical (`firmware-compare.sh`). The pedals' firmware changes here (their layers become the keyboard's), so this is 1.3.0's first half; it can be flashed and used on its own with the compiled layers, once `_LAYER_STATE` is in.
+1. **The pedal part in `layers.json`** (both firmwares and the host's and app's writers): today's pedal layers moved into the keyboard's layers (`_SCROLL` to `_QWERTY`, with its ball pedals `MO(_MGMT)`; `_MGMT` to `_MGMT`; the pedals' `_MOUSE` dropped), `gen-layers.py` writing the pedals' `layers.c`, the three formatters checked byte for byte. **Built 2026-12-17.** The mk22's firmware isn't byte-identical after all: its image carries `layers.json` as text (`layer_files.inc`, for `layers-factory.json`), so the pedal parts change it (5.18.2). Its `layers.c` didn't change for them; it did pick up five stale cells (see 5.18.2). The pedals (1.3.0) run the keyboard's layers on their own layer state, usable before phase 2.
 2. **Following the keyboard:** `_LAYER_STATE` and the pedals' layer keys (`_LAYER` `0x10`/`0x11`) on the mk22, the relay to the pedals, the lookup, the latency measured.
 3. **The block and `_PEDAL_LAYERS`:** storage, the packets, the RPC, safe start; tested with a `claude-tools/` script before the host.
 4. **The host:** building and writing the block, the status, tests (the block's encoding, the lookup order).

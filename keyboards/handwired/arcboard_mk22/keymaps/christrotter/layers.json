@@ -39,6 +39,14 @@
         ["___t___", "___t___", "___t___"],
         ["___t___", "___t___", "___t___"],
         ["___t___", "___t___", "___t___"]
+      ],
+      "pedalKeys": [
+        ["MS_BTN1", "MS_WHLD", "MO(_MGMT)", "MS_WHLR"],
+        ["MS_WHLL", "MS_WHLU", "MO(_MGMT)", "MS_BTN3"]
+      ],
+      "pedalLeds": [
+        ["ORANGE", "RED", "CYAN", "PINK"],
+        ["PINK", "GREEN", "{5, 5, 255}", "SPRING"]
       ]
     },
     {
@@ -198,6 +206,14 @@
         ["_______", "_______"],
         ["_______", "_______"],
         ["_______", "_______"]
+      ],
+      "pedalKeys": [
+        ["KC_KB_DRAGSCROLL", "EE_CLR", "_______", "KC_KB_ONESHOT_GUI"],
+        ["KC_KB_RECT", "QK_BOOT", "_______", "KC_NO"]
+      ],
+      "pedalLeds": [
+        ["{5, 5, 255}", "RED", "RED", "{5, 5, 255}"],
+        ["{5, 5, 255}", "RED", "RED", "{5, 5, 255}"]
       ]
     }
   ]

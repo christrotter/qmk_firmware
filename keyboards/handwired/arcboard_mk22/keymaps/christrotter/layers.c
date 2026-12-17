@@ -5,7 +5,7 @@
 // per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
     [_QWERTY] = {
-        ENCODER_CCW_CW(SFT_ALT_TAB, ALT_TAB),
+        ENCODER_CCW_CW(KC_TAB_R,    KC_TAB_L),
         ENCODER_CCW_CW(KC_MPRV,     KC_MNXT),
         ENCODER_CCW_CW(KC_VOLU,     KC_VOLD),
         ENCODER_CCW_CW(KC_TAB_R,    KC_TAB_L),
@@ -159,7 +159,7 @@ const char *const layer_enum_names[] = {
 // colours (encoder_leds.c); ___t___ is the layer below's, and config.h's below the bottom one
 const encoder_ledmap encoder_ledmaps[] = {
     [_QWERTY] = {
-        {___t___, ___t___, ___t___},
+        {CYAN,    RED,     GREEN},
         {___t___, ___t___, ___t___},
         {___t___, ___t___, ___t___},
         {___t___, ___t___, ___t___},
@@ -261,7 +261,7 @@ const ledmap ledmaps[] = {
         ___t___, ___t___, ___t___, ___t___, ___t___,              ___t___, ___t___, ___t___, ___t___, ___t___
     ),
     [_MGMT] = LEDMAP(
-        RED,     ORANGE,  ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ORANGE,   RED,
+        RED,     ORANGE,  RED,     SPRING,  ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ORANGE,   RED,
         ___t___, ___t___, ___t___, ___t___, MAGENT,  ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  ___t___,
         ___t___, ___t___, BLUE,    ___t___, CYAN,    ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  ___t___,
         ___t___, ___t___, ___t___, PURPLE,  ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  ___t___,
