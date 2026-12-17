@@ -17,7 +17,7 @@ Firmware version: `VERSION` (history in `release.md`). Open problems: `issues.md
 
 ## Hardware
 
-Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` columns, `GP15` row), and eight WS2812 LEDs on `GP20`: one under each pedal, then four indicators. The right foot also has a PMW3360 trackball (SPI1, CS `GP13`) inside a 24-LED ring, chained after its eight, so the right half drives 32 LEDs (`split_count` `[8, 32]`). The halves talk half-duplex serial on `GP1` through PIO1, at 800 kbaud (PIO0 dropped packets). Parts and build notes are under "Old notes".
+Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` columns, `GP15` row), and eight WS2812 LEDs on `GP20`: one under each pedal, then four indicators. The right foot also has a PMW3360 trackball (SPI1, CS `GP13`) inside a 24-LED ring, chained after its eight, so the right half drives 32 LEDs (`split_count` `[8, 32]`). **The trackball and ring are retired** (retired 2026-12-16: an early prototype, no longer used; its firmware code is still there): the ball flicks and the Ring column below describe that code, not hardware in use. The halves talk half-duplex serial on `GP1` through PIO1, at 800 kbaud (PIO0 dropped packets). Parts and build notes are under "Old notes".
 
 ## Layers
 
@@ -28,7 +28,7 @@ Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` 
 | 2 | `_MOUSE` | ball pedal, ball flick left | –, middle, cycle, left click | –, left, cycle, right click | pink |
 | 3 | `_MGMT` | ball pedal, ball flick down | mk22 drag-scroll, `EE_CLR`, cycle, mk22 oneshot ⌘ | mk22 rect layer, `QK_BOOT`, cycle, – | red |
 
-- The ball pedals (`KC_CYCLE_LAYERS`) step `_SCROLL` → `_MOUSE` → `_MGMT` → `_SCROLL`, and so does the mk22's `KC_PD_LAYER` (packet `0xBA`, relayed by the host). A flick of the trackball right picks `_SCROLL`, left `_MOUSE`, down `_MGMT`; up does nothing (it picked `_FUSION` before 1.1.0). The ball never moves the pointer.
+- The ball pedals (`KC_CYCLE_LAYERS`) step `_SCROLL` → `_MOUSE` → `_MGMT` → `_SCROLL`, and so does the mk22's `KC_PD_LAYER` (packet `0xBA`, relayed by the host). A flick of the trackball right picks `_SCROLL`, left `_MOUSE`, down `_MGMT`; up does nothing (it picked `_FUSION` before 1.1.0). The ball never moves the pointer. (The trackball is retired, so in practice only the ball pedals and `KC_PD_LAYER` change layers.)
 - All of these go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
 - `_APP` sits just above the base, as on the mk22, so a layer you pick always wins over an app's profile.
 

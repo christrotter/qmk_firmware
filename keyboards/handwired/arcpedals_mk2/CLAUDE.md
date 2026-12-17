@@ -1,6 +1,6 @@
 # arcpedals_mk2
 
-QMK firmware for handwired split foot pedals: a Waveshare RP2040-Plus per foot, four pedals each (left, toe, ball, right), per-key WS2812 LEDs, and on the right foot a PMW3360 trackball that picks the layer, inside a 24-LED ring. No display, encoders, audio or haptics. They work alongside the arcboard mk22 and qmk-hid-host, and take part in the mk22's app profiles.
+QMK firmware for handwired split foot pedals: a Waveshare RP2040-Plus per foot, four pedals each (left, toe, ball, right), per-key WS2812 LEDs, and on the right foot a PMW3360 trackball that picks the layer, inside a 24-LED ring (retired 2026-12-16: an early prototype, no longer used; its firmware code is still there). No display, encoders, audio or haptics. They work alongside the arcboard mk22 and qmk-hid-host, and take part in the mk22's app profiles.
 
 ## Where things are
 

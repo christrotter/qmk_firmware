@@ -134,6 +134,16 @@ Base layers are edited at home base and reach the keyboard by building and flash
 - **4e. Commit and push** from the app at home base.
 - **4f. Away from home base:** app edits carried home by the keyboard as a pending changeset, and the "connect to home base" reminder.
 
+### Step 5: the board true to life, the pedals first class, swappable devices (planned 2026-12-16)
+
+The user's ask, from photos of the right half and the right mk2 pedal. The plan, the mockups and the decisions are in qmk-hid-host's `ui-change-proposal.md`. Style A's mockups are in `docs/board/mockups/`.
+
+- **The look:** the real geometry on a pixel grid. The body (shell, palm rest, wing) is cut off at the panel's edges. The fins are lit in the layer colour and the screens are blacked out. The caps are dark with an LED bar (style A, decided 2026-12-17). The encoders glow, and the dpad is one cap on the trackball.
+- **The panels:** two of them, the keyboard on top and the pedals underneath, each with a title bar.
+- **The pedals:** the mk2 drawn from the photo. Base layers will edit them too, once their firmware runs layers from a file sent over raw HID (phase 2b).
+- **Swappable devices:** a definition file per device (mk22, mk2 pedals; later mk23, mk4), picked in Settings.
+- **Phase 0, done 2026-12-17:** `pipeline.sh render`, the offscreen before and after check.
+
 ## How the theme works (read before changing it)
 
 - **System look:** every token is the system's own catalog colour or font, exactly as before the 8-bit looks. That keeps vibrancy, and selected rows' label colours flipping to white.
