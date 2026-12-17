@@ -130,6 +130,10 @@ The layer list (its names, order and count, the enum in `arcboard_mk22.h`) and t
 
 App profiles (`_APP`, `profiles.json`) don't change.
 
+### The foot pedals (added 2026-12-17)
+
+The pedals' layers became this file's too: each layer can carry `pedalKeys` and `pedalLeds`, a row per foot (left, toe, ball, right), synced, merged and formatted like the rest, left out of the keyboard's `layers.bin`. The host sends them to the pedals as a block of their own, and the pedals follow the keyboard's layer state. Design and status: [`../arcpedals_mk2/layers-on-pedals.md`](../arcpedals_mk2/layers-on-pedals.md).
+
 ### Migration
 
 The first host with this sees an existing `layers-overlay.json`. It writes `layers.json` as the factory file with the overlay applied, which keeps the same effective layers:

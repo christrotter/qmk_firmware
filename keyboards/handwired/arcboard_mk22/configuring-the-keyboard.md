@@ -11,6 +11,7 @@ This guide explains how the arcboard's keys, encoders and lights are configured,
 - **You change keys in the menu-bar app, or in `layers.json`, never in code.** A change in the app takes effect without flashing.
 - **Your layers are one file, `layers.json`, kept on the keyboard.** Every Mac reads them from there, so they travel with the keyboard.
 - **One Mac is the home base**, the one with the firmware repo. Its changes go into the repo's `layers.json`. Any other Mac is away: it edits the keyboard's copy, and the home base asks before taking those changes in.
+- **The foot pedals share the keyboard's layers.** Each layer in `layers.json` also holds the pedals' keys and colours, edited on the same page; the host sends them to the pedals, and the pedals follow the keyboard's layer.
 - **A firmware update's new defaults are merged in.** Keys you never changed take them; keys you changed keep yours.
 - **If your layers are lost or damaged, the keyboard uses the factory layers.** `LAYERS_RESET` on `_MGMT` goes back to them on purpose.
 - **You can't lock yourself out:**
@@ -56,6 +57,7 @@ flowchart TB
 | `LAYERS_RESET`, Use Factory, Reset Layer, safe start | **Works** |
 | A new factory layout merged into your layers | **Built**: checked when nothing needed merging; a merge with edited keys not yet seen on the keyboard |
 | The keyboard refusing unsafe layers | **Built**, not yet seen on the keyboard |
+| The foot pedals on the keyboard's layers: following its layer, edited in the app, sent without flashing | **Works** (pedals 1.5.0, firmware 5.19.0 and qmk-hid-host, 2026-12-17) |
 
 The design is in [`layers-on-keyboard.md`](layers-on-keyboard.md); the file the keyboard reads, `layers.bin`, is described in [`layers-overlay.md`](layers-overlay.md).
 
@@ -130,6 +132,7 @@ The repo file is only written, never committed: commit it as you would any chang
 | The names layers use (colours, the keymap's keycodes) | `layer-names.json`, written by the firmware with `layers-factory.json` | as above |
 | A backup of your layers | the sync's snapshots on your Mac, the last 5 versions, in the app's Backup History tab; the keyboard's last 5 versions of each file; the repo, under git | whatever happens to the keyboard |
 | App profiles | `profiles.json` on your Mac (`~/Documents/qmk-hid-host/`), also backed up to the keyboard's flash | on the keyboard, unplugging only until the host sends them again |
+| The pedals' layers | in `layers.json` with the keyboard's (`pedalKeys`, `pedalLeds`); the pedals keep the host's copy (the layer block) in each foot's eeprom, over the layers compiled into their firmware | unplugging; the host sends it again when it differs |
 | Settings (brightness, haptics, palette, ...) | QMK's settings store, on the keyboard's flash chip | flashing; cleared by `EE_CLR` or bootmagic |
 
 The keyboard carries your layers, the factory layers and a backup of your profiles, so plugging it into another Mac with the host installed brings your setup with it.
@@ -141,6 +144,14 @@ The keyboard carries your layers, the factory layers and a backup of your profil
 Open the menu-bar app's Keyboard tab and pick the layer. Then click the key, dpad or encoder (or Tab to it and press Return), and choose what it does: search for a keycode, press Record and press the shortcut, or choose Transparent. You can also pick its LED colour; an encoder has three, as in an app profile: its own, and one for each way it turns.
 
 Your changes stay unsaved, marked • on the layer's row, until you press Save Layers (⌘S). ⌘Z undoes. Save writes `layers.json` (the repo's at home base, the keyboard's away), the host puts it on the keyboard and builds `layers.bin`, and the keyboard uses it at once (once every key is up), with no build or flash. The bar under the board says what the keyboard did with it ("On the keyboard: 3 changes from the factory layout"). Keys that differ from the factory layers have a dot.
+
+### Change a foot pedal
+
+On a base layer the pedals are drawn under the keyboard. Click a pedal and set it as you would a key: its keycode (QMK's, or the pedals' own few; not the keyboard's custom keycodes, which mean nothing to the pedals) and its LED. A transparent pedal shows the layer below's, faint. Save Layers saves them with the keyboard's, and the host sends the pedals their layers within a few seconds; the bar under the board adds the pedals' state ("The pedals: on both feet"). The pedals' four indicator lights take the layer's colour.
+
+The pedals follow the keyboard's layer (not its automouse layer), and a layer key on a pedal changes the keyboard's: holding a ball pedal turns on `_MGMT`. Without the keyboard or the host for 5 s they go back to their own layer state, from `_QWERTY`. An app profile's pedal slots still apply over all of it.
+
+If the pedals' layers go wrong, hold the right pedal of the foot with the USB cable while plugging it in: the pedals use the layers compiled into their firmware until the next power-up. The pedals' firmware is built from the same `layers.json` (the pedals' `build.sh`), so at home base a saved pedal change reaches the next pedal build too. The design is in the pedals' [`layers-on-pedals.md`](../arcpedals_mk2/layers-on-pedals.md).
 
 ### Change keys without the app
 
