@@ -143,6 +143,7 @@ The user's ask, from photos of the right half and the right mk2 pedal. The plan,
 - **The pedals:** the mk2 drawn from the photo. Base layers will edit them too, once their firmware runs layers from a file sent over raw HID (phase 2b).
 - **Swappable devices:** a definition file per device (mk22, mk2 pedals; later mk23, mk4), picked in Settings.
 - **Phase 0, done 2026-12-17:** `pipeline.sh render`, the offscreen before and after check.
+- **Phase 1, done 2026-12-17 (qmk-hid-host `LayerBoardView.swift`):** the keyboard true to life, not yet checked by the user on screen. In order: black screens and a title bar, the shell, the layer fin, dark caps with LED bars, the lit encoders, the dpad cap on its trackball, 1.5U thumbs, and in 8-bit the pixel grid.
 
 ## How the theme works (read before changing it)
 
