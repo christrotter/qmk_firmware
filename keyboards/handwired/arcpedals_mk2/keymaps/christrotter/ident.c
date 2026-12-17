@@ -30,6 +30,12 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 #        define FEATURE_PROFILES 0
 #    endif
 
+#if defined(PEDAL_LAYERS_ENABLE)
+#    define FEATURE_PEDAL_LAYERS 2
+#else
+#    define FEATURE_PEDAL_LAYERS 1
+#endif
+
 static const uint8_t features[] = {
     FEATURE_PROFILES, // 0 app profiles, acking the commit
     0,                // 1 custom keycodes: pedal slots take qmk keycodes only
@@ -45,7 +51,7 @@ static const uint8_t features[] = {
     0,                // 11 wled layer, mouse and dragscroll
     0,                // 12 wled sleep
     0,                // 13 the flash run look
-    1,                // 14 the pedals' layers: 1 follows the keyboard's _LAYER_STATE, sends layer keys to it (1.4.0)
+    FEATURE_PEDAL_LAYERS, // 14 the pedals' layers: 1 follows the keyboard's _LAYER_STATE, sends layer keys to it (1.4.0); 2 the layer block (1.5.0)
     0,                // 15 the layer state: the keyboard's
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");

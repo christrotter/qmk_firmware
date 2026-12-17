@@ -9,6 +9,9 @@
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 #endif
+#if defined(PEDAL_LAYERS_ENABLE)
+#    include "layer_block.h"
+#endif
 
 __attribute__((weak)) bool rgb_matrix_indicators_keymap(void) { return true; }
 __attribute__((weak)) bool rgb_matrix_indicators_advanced_keymap(uint8_t led_min, uint8_t led_max) { return true; }
@@ -19,10 +22,23 @@ bool rgb_matrix_indicators_user(void) { return rgb_matrix_indicators_keymap(); }
 // a led as the layer stack shows it (layers-on-pedals.md): from the highest active layer down, the first layer whose
 // cell isn't transparent; its colour, off, or (PEDAL_LED_BASE, or transparent all the way down) the rgb matrix effect
 static uint8_t stack_led(layer_state_t state, uint8_t led, uint8_t *h, uint8_t *s) {
+#if defined(PEDAL_LAYERS_ENABLE)
+    // a pedal's led (each foot's first 4): the host's layer block first (layer_block.c)
+    const int8_t cell = led < 4 ? led : (led >= 8 && led < 12) ? 4 + led - 8 : -1;
+#endif
     for (int8_t layer = PEDAL_LAYER_COUNT - 1; layer >= 0; layer--) {
         if (!(state & ((layer_state_t)1 << layer))) {
             continue;
         }
+#if defined(PEDAL_LAYERS_ENABLE)
+        uint8_t how;
+        if (cell >= 0 && layer_block_led(layer, cell, h, s, &how)) {
+            if (how == PEDAL_LED_TRANSPARENT) {
+                continue;
+            }
+            return how;
+        }
+#endif
         const uint8_t *cell = ledmaps[layer][led];
         if (cell[2] == PEDAL_LED_TRANSPARENT) {
             continue;

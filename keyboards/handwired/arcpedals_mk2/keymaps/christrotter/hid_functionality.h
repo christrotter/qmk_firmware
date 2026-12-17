@@ -27,6 +27,7 @@
         _PROFILE    = 0x0A, // app profiles: app_profile.c, the mk22's app-profiles.md
         _FIRMWARE   = 0x11, // only INFO (subtype 1): firmware.c
         _IDENT      = 0x12, // the pedals' version and a version per host feature: ident.c, the mk22's ident.md
+        _PEDAL_LAYERS = 0x13, // the layer block from the host, both ways: layer_block.c, layers-on-pedals.md
         _LAYER_STATE = 0x14, // from the mk22, relayed by the host: its layer state, which the pedals follow (follow_keyboard_layers)
         _CYCLE_PEDAL_LAYERS = 0xBA, // from the mk22's KC_PD_LAYER, relayed by the host; a type of its own, no type id
     } hid_types;

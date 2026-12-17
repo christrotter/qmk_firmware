@@ -1,6 +1,6 @@
 # Layers on the pedals: the keyboard's layers, edited from the host
 
-**Status:** phase 1 built 2026-12-17 (pedals 1.3.0, mk22 5.18.2, qmk-hid-host), flashed and checked on both feet 2026-12-17 (holding a ball lights `_MGMT`, letting go returns, an app profile's pedal slots still apply). Phase 2 built 2026-12-17 (pedals 1.4.0, mk22 5.19.0, qmk-hid-host); the mk22 flashed to 5.19.0 the same day (the link flash took three tries, mk22 #42), the pedals not yet, so not checked. Phases 3-6 are design. This is phase 2b of qmk-hid-host's `ui-change-proposal.md` (the board overhaul), and the pedals' part of the mk22's [`layers-on-keyboard.md`](../arcboard_mk22/layers-on-keyboard.md). It spans this firmware, the mk22's and `~/git/qmk-hid-host` (the host and the menu-bar app). Every question is answered (2026-12-17).
+**Status:** phase 1 built 2026-12-17 (pedals 1.3.0, mk22 5.18.2, qmk-hid-host), flashed and checked on both feet 2026-12-17 (holding a ball lights `_MGMT`, letting go returns, an app profile's pedal slots still apply). Phase 2 built 2026-12-17 (pedals 1.4.0, mk22 5.19.0, qmk-hid-host); the mk22 flashed to 5.19.0 the same day (the link flash took three tries, mk22 #42), the pedals not yet, so not checked. Phase 3 built 2026-12-17 (pedals 1.5.0), not yet flashed or tested. Phases 4-6 are design. This is phase 2b of qmk-hid-host's `ui-change-proposal.md` (the board overhaul), and the pedals' part of the mk22's [`layers-on-keyboard.md`](../arcboard_mk22/layers-on-keyboard.md). It spans this firmware, the mk22's and `~/git/qmk-hid-host` (the host and the menu-bar app). Every question is answered (2026-12-17).
 
 ## Why
 
@@ -100,7 +100,7 @@ Host to pedals `[source 2][0x13][sub][id 2][args]`; the reply echoes type, sub a
 | `0x01` info | none | format, status, the pedals' layout id, the block's crc, the keyboard layout id it was built for |
 | `0x02` keycode name | index | index, count, the custom keycode's value (2 bytes) and name: the pedals' six, for the host to number |
 | `0x03` write begin | the new block's length and crc | ok / busy / too big |
-| `0x04` write chunk | offset, up to 24 bytes | ok, or the offset it expected |
+| `0x04` write chunk | offset, up to 20 bytes (built: offset 2 bytes, count, data) | ok, or the offset it expected |
 | `0x05` write commit | none | ok / damaged (crc) / other firmware (the pedals' layout id) |
 | `0x06` reset | none | ok: the block deleted, the compiled layers live |
 
@@ -146,7 +146,13 @@ Either foot can be the master, so both feet keep the block. The master takes the
    - Layer keys: `MO()`, `TG()`, `TO()`, `OSL()` and `LT()`'s hold go to the keyboard while following; `TT()` and `LM()` still act on the pedals alone.
    - Known gap: a pedal's `MO()` held while the pedals or host go away leaves the keyboard's layer on until it's pressed again.
    - Latency, not yet measured: qmk-hid-host's relay sleeps 100 ms after each packet it forwards (`relay.rs`, from upstream), so the keyboard's reply to a pedal's layer key, arriving during that sleep, waits up to 100 ms. A pedal pressed within that time after the ball still reads the layer below.
-3. **The block and `_PEDAL_LAYERS`:** storage, the packets, the RPC, safe start; tested with a `claude-tools/` script before the host.
+3. **The block and `_PEDAL_LAYERS`:** storage, the packets, the RPC, safe start; tested with a `claude-tools/` script before the host. **Built 2026-12-17** (pedals 1.5.0, `layer_block.c`; the test is `claude-tools/pedal-layers.swift test`), not yet flashed. As built:
+   - **Lookups:** a layer without cells in the live block is transparent (the compiled layer isn't asked, so a layer the host emptied stays empty); `_QWERTY`'s transparent cells fall to the compiled `_QWERTY`. The indicators stay the compiled layer colours.
+   - **Info reply:** `[6]` format, `[7]` status, `[8-11]` the pedals' layout id, `[12-15]` the live block's crc (bytes 12-15 of the block; 0 with none), `[16-19]` the keyboard layout id it was built for, `[20]` the slave's copy (0 not heard, 1 the same, 2 different), `[21-24]` the slave's crc, `[25]` a committed block waiting to swap in. Status 8 (other keyboard) is the host's to decide, since the pedals don't know the keyboard's layout id.
+   - **Begin** takes the length and the crc-32 of the whole block; **commit** checks it, the magic, format and the pedals' layout id, writes the eeprom, and the block swaps in once no pedal is down. Results: 0 ok, 1 busy, 2 too big, 3 wrong offset (the reply's `[7-8]` is the offset expected), 4 not begun, 5 damaged, 6 other firmware, 7 incomplete.
+   - **Keycode names** (`0x02`): `[6]` index, `[7]` count, `[8-9]` the value, `[10-]` the name; the six from `keymap.h`'s `PEDAL_CUSTOM_KEYCODES`, which the layout id hashes.
+   - **The slave:** `RPC_ID_USER_LAYERS` (query with whether to use the block, chunks of 24, commit with the length and crc, clear), checked every 3 s; the slave writes its own eeprom. In safe start the master keeps its block, sends it, and tells the slave not to use it.
+   - **Safe start** reads the matrix as bootmagic's scan left it, at post init.
 4. **The host:** building and writing the block, the status, tests (the block's encoding, the lookup order).
 5. **The app:** editing in the pedal panel.
 6. **Docs:** the pedals' readme and `improvements.md`, `ident.md`, `layers-on-keyboard.md`, `configuring-the-keyboard.md`, both repos' CLAUDE.md.

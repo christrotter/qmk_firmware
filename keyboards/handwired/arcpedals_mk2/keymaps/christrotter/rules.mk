@@ -9,6 +9,12 @@ ifeq ($(strip $(RAW_ENABLE)), yes)
 	# _IDENT and _FIRMWARE INFO for qmk-hid-host (ident.c, firmware.c; the mk22's ident.md)
 	SRC += keymaps/christrotter/ident.c
 	SRC += keymaps/christrotter/firmware.c
+	# the layer block from the host, over the compiled layers (layer_block.c, layers-on-pedals.md)
+	PEDAL_LAYERS_ENABLE ?= yes
+	ifeq ($(strip $(PEDAL_LAYERS_ENABLE)), yes)
+		SRC += keymaps/christrotter/layer_block.c
+		OPT_DEFS += -DPEDAL_LAYERS_ENABLE
+	endif
 	# app profiles: the _APP layer, filled by qmk-hid-host (app_profile.c); needs raw hid for the pushes and the split
 	# rpc for the slave's leds
 	APP_PROFILE_ENABLE ?= yes

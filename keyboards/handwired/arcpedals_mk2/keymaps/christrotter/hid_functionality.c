@@ -11,6 +11,9 @@
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 #endif
+#if defined(PEDAL_LAYERS_ENABLE)
+#    include "layer_block.h"
+#endif
 
 #if defined(RAW_ENABLE)
 static void send_hid_message(uint8_t type, uint8_t type_id) {
@@ -123,6 +126,11 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
             break;
         case _FIRMWARE:
             firmware_receive(data);
+            break;
+        case _PEDAL_LAYERS:
+#    if defined(PEDAL_LAYERS_ENABLE)
+            layer_block_receive(data);
+#    endif
             break;
         case _LAYER_STATE:
             layer_state_receive(data);

@@ -21,5 +21,9 @@
     #define ROTATIONAL_TRANSFORM_ANGLE 90
 #endif
 
-// split rpcs: the app profile's colours from the master to the slave (app_profile.c)
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_APP_SYNC
+// split rpcs: the app profile's colours from the master to the slave (app_profile.c); the layer block (layer_block.c)
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_APP_SYNC, RPC_ID_USER_LAYERS
+
+// the layer block's eeprom: qmk's user datablock, with its own version word, so turning it on or resizing it clears
+// only the block (layers-on-pedals.md)
+#define EECONFIG_USER_DATA_SIZE 256

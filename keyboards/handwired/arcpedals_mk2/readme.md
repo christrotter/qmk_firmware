@@ -32,6 +32,7 @@ The pedals' layers are the mk22's (1.3.0, [`layers-on-pedals.md`](layers-on-peda
 
 - Each pedal's led and each indicator is the highest active layer's that isn't transparent (`rgb_ledmaps.c`); the indicators take the layer's colour, the mk22's `LAYER_<name>_COLOUR`, as its front fin.
 - **Following the keyboard** (1.4.0, with the mk22 5.19.0): the pedals' layers are the keyboard's, from its `_LAYER_STATE` (relayed by qmk-hid-host; not its automouse layer), and a layer key on a pedal (`MO()`, `TG()`, `TO()`, `OSL()`, `LT()`'s hold) changes the keyboard's layer instead: holding a ball pedal turns on the keyboard's `_MGMT`. With no state from the keyboard for 5 s (an older mk22, no host) the pedals keep their own layers, from `_QWERTY`, and their layer keys act on them alone.
+- **The layer block** (1.5.0): the host can send the pedals their cells of every layer (`_PEDAL_LAYERS`, `0x13`; qmk-hid-host phase 4), kept in eeprom and used over the compiled layers, so a pedal changes without a flash. **Safe start:** hold the right pedal of the foot with USB while plugging in, and the pedals run the compiled layers until the next power-up.
 - The old cycle (`KC_CYCLE_LAYERS`, the mk22's `KC_PD_LAYER`, packet `0xBA`) is retired and does nothing. The retired trackball's flicks still pick `_QWERTY`, `_MOUSE`, `_MGMT` in the code (issue 10).
 - Layer changes in code go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
 

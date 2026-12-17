@@ -24,11 +24,26 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.5.0 | 2026-12-17 | the layer block | minor | yes | yes | the pedals keep a layer block from the host (`_PEDAL_LAYERS`, `0x13`) in eeprom and use it over the compiled layers, so a pedal's keys and leds change without a flash; safe start: hold the usb foot's right pedal while plugging in |
 | 1.4.0 | 2026-12-17 | following the keyboard's layers | minor | no | no | with the mk22 5.19.0 the pedals follow the keyboard's layers (not its automouse), and a layer key on a pedal (the ball's `MO(_MGMT)`) changes the keyboard's layer; without it, as 1.3.0 |
 | 1.3.0 | 2026-12-17 | the keyboard's layers | minor | yes | no | the pedals' layers are the mk22's (`_QWERTY` ... `_MGMT`, its numbers), generated from its `layers.json`; the ball pedals hold `_MGMT` instead of cycling `_SCROLL` / `_MOUSE` / `_MGMT`; the indicators show the layer's colour |
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.5.0 (2026-12-17)
+
+Phase 3 of [`layers-on-pedals.md`](layers-on-pedals.md): the layer block.
+
+- **The block** (`layer_block.c`): the pedal cells of every keyboard layer, as the design lays it out, kept in QMK's user datablock (`EECONFIG_USER_DATA_SIZE` 256) and asked before the compiled layers: keycodes in `keymap_key_to_keycode` (`app_profile.c`), the pedals' leds in `stack_led` (`rgb_ledmaps.c`). The indicators stay the compiled layer colours. A layer without cells in the block is transparent; `_QWERTY`'s transparent cells fall to the compiled `_QWERTY`.
+- **`_PEDAL_LAYERS` (`0x13`)**, host to the master, only from the host's id and after `_IDENT`: `0x01` info, `0x02` a custom keycode's name, `0x03` begin, `0x04` a chunk (up to 20 bytes), `0x05` commit, `0x06` reset. Layouts in `layer_block.c` and `layers-on-pedals.md`.
+- **Swapping in** waits until no pedal is down.
+- **The other foot:** the master sends the block over a new RPC (`RPC_ID_USER_LAYERS`) when the crcs differ, checked every 3 s and after a change; the slave writes its own eeprom.
+- **Safe start:** hold the right pedal of the foot with USB while plugging in, and the block isn't used until the next power-up (info says status 6).
+- **`_IDENT`:** byte 14 goes to 2.
+- **Both halves:** yes, the new RPC. **Host:** qmk-hid-host's phase 4 writes the block; until then the compiled layers run as in 1.4.0 (`claude-tools/pedal-layers.swift` writes a test block).
+- **EEPROM:** no `EE_CLR` needed. Turning on the user datablock clears only it (its own version word); handedness and the RGB mode are kept.
+- **Check on the pedals:** see `claude-tools/pedal-layers.swift`'s test.
 
 ## 1.4.0 (2026-12-17)
 

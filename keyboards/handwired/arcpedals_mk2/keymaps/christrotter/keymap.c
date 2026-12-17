@@ -10,6 +10,9 @@
 #if defined(APP_PROFILE_ENABLE)
     #include "app_profile.h"
 #endif
+#if defined(PEDAL_LAYERS_ENABLE)
+    #include "layer_block.h"
+#endif
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
     #include "rgb_ledmaps.h"
@@ -35,6 +38,9 @@ void keyboard_post_init_user(void) {
 #if defined(APP_PROFILE_ENABLE)
     app_profile_post_init();
 #endif
+#if defined(PEDAL_LAYERS_ENABLE)
+    layer_block_post_init();
+#endif
 }
 
 // only calls each subsystem's task, for the same reason
@@ -44,6 +50,9 @@ void housekeeping_task_user(void) {
 #endif
 #if defined(RAW_ENABLE)
     follow_keyboard_layers_task();
+#endif
+#if defined(PEDAL_LAYERS_ENABLE)
+    layer_block_task();
 #endif
 }
 
@@ -64,16 +73,6 @@ tap_dance_action_t tap_dance_actions[] = {
 };
 #endif
 
-// KC_CYCLE_LAYERS and KC_PD_LAYER are retired with the pedals' own layers (1.3.0, layers-on-pedals.md): kept so the
-// keycodes after them keep their numbers, and do nothing
-enum keycodes {
-  KC_CYCLE_LAYERS = QK_USER,
-  KC_PD_LAYER,
-  KC_TEST,
-    KC_KB_DRAGSCROLL,
-    KC_KB_ONESHOT_GUI,
-    KC_KB_RECT,
-};
 __attribute__((weak)) bool process_record_keymap(uint16_t keycode, keyrecord_t *record) { return true; }
 __attribute__((weak)) void post_process_record_keymap(uint16_t keycode, keyrecord_t *record) {}
 void                       post_process_record_user(uint16_t keycode, keyrecord_t *record) { post_process_record_keymap(keycode, record); }

@@ -15,6 +15,9 @@
 #include "keymap_introspection.h"
 #include "keymap.h"
 #include "app_profile.h"
+#if defined(PEDAL_LAYERS_ENABLE)
+#    include "layer_block.h"
+#endif
 #include "raw_hid.h"
 #include "hid_functionality.h"
 #include "ident.h"
@@ -281,7 +284,8 @@ bool app_profile_key_colour(uint8_t led, uint8_t *h, uint8_t *s) {
     return !(*h == NO_COLOUR && *s == NO_COLOUR);
 }
 
-// _APP's keycodes come from the live profile; every other layer is looked up as qmk core does (keymap_common.c)
+// _APP's keycodes come from the live profile; every other layer from the layer block if there is one, then as qmk core
+// does (keymap_common.c)
 uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
     if (key.row >= MATRIX_ROWS || key.col >= MATRIX_COLS) {
         return KC_NO; // the pedals have no encoders or dip switches
@@ -289,5 +293,11 @@ uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
     if (layer == _APP) {
         return live.keys[key.row * MATRIX_COLS + key.col];
     }
+#if defined(PEDAL_LAYERS_ENABLE)
+    uint16_t keycode;
+    if (layer_block_keycode(layer, key.row, key.col, &keycode)) {
+        return keycode; // the host's layer block (layer_block.c)
+    }
+#endif
     return keycode_at_keymap_location(layer, key.row, key.col);
 }
