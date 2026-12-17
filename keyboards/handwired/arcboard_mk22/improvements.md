@@ -173,6 +173,7 @@ Detail and numbers in `performance.md`.
 - the focused app pushed on start and reconnect, not only on the next switch (qmk-hid-host issue 16, fixed in `499072c` with app profiles phase 2: `AppSenseProvider::start` pushes `frontmost_app()`; confirmed by the user 2026-12-13)
 - requests and replies in one place (qmk-hid-host `src/keyboard/requests.rs`, 2026-12-13, from the Argos review; `4e5f40d`..`874fe5f`): a requester registers a matcher for its reply, the read threads hand it straight over, and `request()` sends, waits and resends per a policy and says what failed; the layers, firmware, custom keycode, profile ack and file clients each moved onto it and were checked on the keyboard one at a time. Each keeps its own timings; one timeout policy is still open if wanted
 - `_IDENT` (`0x12`, keyboard 5.15.0, pedals 1.2.0, qmk-hid-host `src/ident.rs`, 2026-12-13, from the Argos review; working on the board the same day): one reply per device on connect with its version, master and left flags, and one byte per host feature giving that feature's version, so the host and app know at once what each device does; each request goes only to devices with its feature, and the pedals ack profile pushes. Design in [`ident.md`](ident.md)
+- the pedals' layer block: the host builds it from the pedal parts of `layers.json` and writes it over `_PEDAL_LAYERS`, so a pedal changes without a flash (2026-12-17; qmk-hid-host `src/pedal_layers.rs`, the pedals' `layers-on-pedals.md` phase 4)
 
 ### WLED (wled-pipeline)
 
