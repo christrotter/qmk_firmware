@@ -34,6 +34,11 @@
 // built from. used only while layers.json is still that file, so a layers.bin can't outlive the layers it was made from
 #define FORMAT_FROM_LAYERS 2
 #define FROM_LAYERS_HEADER_SIZE 20
+// format 3 (5.22.0, live-layer-edits.md phase 3): format 2's header, then the crc-32 of the factory layers.json the
+// compiled layers are built from, and only the cells that differ from it (format 2 has every cell, ~6.3 KB, which the
+// copy to the other half pays for). used only over the compiled layers of that factory file
+#define FORMAT_SPARSE 3
+#define SPARSE_HEADER_SIZE 24
 #define ENTRY_SIZE 6
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 // 5: 5.17.0. 6, 7 (5.20.0): a layer's colour (index 0, then h and s) and its label (index n: characters 2n and 2n + 1,
@@ -278,18 +283,19 @@ static layers_overlay_status_t load(lfs_t *fs) {
     if (lfs_file_opencfg(fs, &file, OVERLAY_PATH, LFS_O_RDONLY, &config) != LFS_ERR_OK) return LAYERS_OVERLAY_NONE;
 
     layers_overlay_status_t status = LAYERS_OVERLAY_DAMAGED;
-    uint8_t                 header[FROM_LAYERS_HEADER_SIZE];
+    uint8_t                 header[SPARSE_HEADER_SIZE];
     const lfs_soff_t        size = lfs_file_size(fs, &file);
     if (lfs_file_read(fs, &file, header, HEADER_SIZE) == HEADER_SIZE && memcmp(header, magic, sizeof(magic)) == 0 &&
-        (header[4] == FORMAT_VERSION || header[4] == FORMAT_FROM_LAYERS)) {
+        (header[4] == FORMAT_VERSION || header[4] == FORMAT_FROM_LAYERS || header[4] == FORMAT_SPARSE)) {
         const uint16_t count       = get16(&header[6]);
-        const bool     from_layers = header[4] == FORMAT_FROM_LAYERS;
-        const uint8_t  header_size = from_layers ? FROM_LAYERS_HEADER_SIZE : HEADER_SIZE;
+        const bool     sparse      = header[4] == FORMAT_SPARSE;
+        const bool     from_layers = header[4] == FORMAT_FROM_LAYERS || sparse;
+        const uint8_t  header_size = sparse ? SPARSE_HEADER_SIZE : from_layers ? FROM_LAYERS_HEADER_SIZE : HEADER_SIZE;
         uint32_t       layers_crc;
-        if (from_layers && lfs_file_read(fs, &file, &header[HEADER_SIZE], FROM_LAYERS_HEADER_SIZE - HEADER_SIZE) != FROM_LAYERS_HEADER_SIZE - HEADER_SIZE) {
+        if (header_size > HEADER_SIZE && lfs_file_read(fs, &file, &header[HEADER_SIZE], header_size - HEADER_SIZE) != header_size - HEADER_SIZE) {
             status = LAYERS_OVERLAY_DAMAGED;
-        } else if (get32(&header[8]) != layout_id) {
-            status = LAYERS_OVERLAY_OTHER_FIRMWARE;
+        } else if (get32(&header[8]) != layout_id || (sparse && get32(&header[FROM_LAYERS_HEADER_SIZE]) != layers_seed_factory_crc())) {
+            status = LAYERS_OVERLAY_OTHER_FIRMWARE; // a format 3 file's cells are over another build's factory layers
         } else if (from_layers && (!storage_files_crc(fs, LAYERS_SEED_LAYERS_FILE, &layers_crc) || layers_crc != get32(&header[HEADER_SIZE]))) {
             status = LAYERS_OVERLAY_STALE;
         } else if (size == header_size + (lfs_soff_t)count * ENTRY_SIZE) {

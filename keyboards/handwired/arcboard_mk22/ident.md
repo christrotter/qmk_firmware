@@ -52,7 +52,7 @@ One table for every device. A feature's version means the same on each: a device
 | 0 | app profiles (`_PROFILE`, `0x0A`): reads the push, keeps the slots it has, **acks the commit** | 1 = the 3.0.0 push; 2 = encoder colours (5.9.0); 3 = key and thumb colours (5.10.0) | 3 | 3 (new: the ack) |
 | 1 | custom keycodes (`_PROFILE` subtype `0x06`): lists its own keycodes for profiles | 1 = 3.0.0 | 1 | 0 (pedal slots take QMK keycodes only) |
 | 2 | keyboard files (`_FILES`, `0x0C`) | 1 = 3.4.0 base; 2 = `SYNC_BEGIN` / `SYNC_END` (3.6.0) | 2 | 0 |
-| 3 | the layers overlay (`_LAYERS`, `0x10`) | 1 = 5.11.0; 2 = encoder leds, entry kind 5 (5.17.0); 3 = the factory layers on the flash, `layers.bin` format 2 (5.18.0); 4 = each layer's label and colour, entry kinds 6 and 7 (5.20.0); 5 = live edits, `_LAYERS` `0x03`-`0x05` (5.21.0, `live-layer-edits.md`) | 1 | 0 |
+| 3 | the layers overlay (`_LAYERS`, `0x10`) | 1 = 5.11.0; 2 = encoder leds, entry kind 5 (5.17.0); 3 = the factory layers on the flash, `layers.bin` format 2 (5.18.0); 4 = each layer's label and colour, entry kinds 6 and 7 (5.20.0); 5 = live edits, `_LAYERS` `0x03`-`0x05` (5.21.0, `live-layer-edits.md`); 6 = `layers.bin` format 3, the cells that differ from the factory file (5.22.0) | 1 | 0 |
 | 4 | firmware info (`_FIRMWARE` `INFO`, `0x11` subtype `0x01`): version, side, master; the image length and crc when the crc-ready flag says so | 1 = 5.12.0 (`FW_INFO_FORMAT` 1) | 1 | 1 (no image crc: crc-ready never set) |
 | 5 | settings (`_FIRMWARE` schema, read, write: `0x02`-`0x04`) | 1 = 5.12.0 | 1 | 0 |
 | 6 | reboot and bootloader from the host (`_FIRMWARE` `0x05`, `0x06`) | 1 = 5.12.0 | 1 | 0 |

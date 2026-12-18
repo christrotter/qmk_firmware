@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.22.0 | 2026-12-18 | a smaller layers.bin | minor | yes | yes | `layers.bin` format 3: only the cells that differ from the factory layers, with the factory file's crc, instead of every cell (~6.3 KB to a few hundred bytes), so the copy to the other half after a save is shorter; `_IDENT` layers byte 6 |
 | 5.21.0 | 2026-12-18 | live layer edits | minor | yes | yes (phase 2, not built) | the host can send a saved layer change straight to the keyboard as a live edit (`_LAYERS` `0x03`-`0x05`), shown at once on both halves while the files catch up; `_IDENT` layers byte 5 |
 | 5.20.1 | 2026-12-18 | no revert while layers.bin catches up | patch | no | no | after a layer save, a half keeps the layers it's showing until its `layers.json` and `layers.bin` match again, instead of going back to the compiled layers in between (for ~15-20 s on the other half, while the copy brings one file then the other) |
 | 5.20.0 | 2026-12-17 | base layer labels and colours | minor | no | yes | each layer's label on the screens and its colour (the layer fin, wled's layer segment, the pedals' indicators) are `layers.json`'s `label` and `colour`, and the menu-bar app can change them from a base layer's page without a flash, as an app profile's |
@@ -104,6 +105,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.22.0 (2026-12-18, a smaller layers.bin)
+
+minor: phase 3 of `live-layer-edits.md`. A format 2 `layers.bin` has every cell (1,053, ~6.3 KB), so it doesn't depend on the compiled layers; after each save the copy to the other half moves it all, and the scan rate dips while it does (qmk-hid-host issue 41). Format 3 is format 2's header, then the crc-32 of the factory `layers.json` the compiled layers are built from (bytes 20-23; the one in this image, `layers_seed_factory_crc`), then only the cells that differ from that file, as format 1 had over the compiled layers. A format 3 file whose factory crc isn't this image's is other firmware (3), and the host builds it again from `layers-factory.json`, which the keyboard writes from its image. Formats 1 and 2 still apply. `_IDENT` layers byte 6; the host sends format 3 only to a keyboard with it. Nothing saved changes, no `EE_CLR`. Each half reads its own copy, so flash both: an older half takes a format 3 file as damaged and shows the compiled layers. Estimated scans: ~0 at idle; after a save the copy is ~6 KB shorter (of ~20 KB), so the dip after a save is about a third shorter (latency only, estimated). Measured 2026-12-18 (the user, `SCANS` on the master through a save): no shorter. Before (5.21.0) a low of ~483, then ~2,700 while copying; after (5.22.0) the same low and ~2,700, back to 3,100-3,200 after ~40 s. The host's log shows format 3 at work (`layers.bin` of 2 cells, then 0, against 1,053), so `layers.bin` wasn't what the dip cost: `layers.json` (13.7 KB), pushed by the host and copied to the other half, is what's left (qmk-hid-host issue 41).
 
 ### 5.21.0 (2026-12-18, live layer edits)
 

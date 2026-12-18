@@ -69,6 +69,8 @@ Big-endian:
 
 **Format 2** (5.18.0, [`layers-on-keyboard.md`](layers-on-keyboard.md)): byte 4 is 2, and bytes 16-19 are the crc-32 of the `/host/layers.json` the file was built from; the entries start at 20. The keyboard uses it only while its `layers.json` still has that crc (as META reports it), and reports it as stale (7) otherwise, so a `layers.bin` can't outlive the layers it came from. The layout id still hashes format 1, so a format 2 file doesn't change it. Format 1 files apply as before.
 
+**Format 3** (5.22.0, [`live-layer-edits.md`](live-layer-edits.md) phase 3): byte 4 is 3, bytes 16-19 as format 2, bytes 20-23 the crc-32 of the factory `layers.json` the keyboard's compiled layers are built from (`layers-factory.json`, which the keyboard writes from its image; `layers_seed_factory_crc`), and the entries, from 24, are only the cells that differ from that file. A file whose factory crc isn't this image's is other firmware (3). Format 2 has every cell (~6.3 KB) so that it doesn't depend on the compiled layers; format 3 does, and is checked against them, so a save's file is a few hundred bytes and its copy to the other half that much shorter. The host sends it to a keyboard whose `_IDENT` layers byte is 6.
+
 Each entry is `[layer, kind, index, direction, a, b]`:
 
 | Kind | Index | a, b |

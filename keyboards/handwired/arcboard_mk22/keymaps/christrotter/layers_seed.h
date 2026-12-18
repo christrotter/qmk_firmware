@@ -18,3 +18,4 @@ void layers_seed_post_init(void);                      // main loop, once: notes
 void layers_seed_mounted(lfs_t *fs);                   // file thread, after each mount
 void layers_seed_changed(lfs_t *fs, const char *name); // file thread, after a host file was committed or deleted
 void layers_seed_reset(void);                          // main loop, master (LAYERS_RESET): back to the factory layers
+uint32_t layers_seed_factory_crc(void);                // file thread: the crc-32 of the factory file in this image

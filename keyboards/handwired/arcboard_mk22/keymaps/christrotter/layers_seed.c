@@ -36,6 +36,18 @@ static uint32_t crc32_of(const void *data, uint32_t len) {
     return lfs_crc(0xFFFFFFFF, data, len) ^ 0xFFFFFFFF; // zlib's, as the file protocol's
 }
 
+// the compiled layers are built from this file, so a layers.bin of the cells that differ from it (format 3) is used
+// only with this crc. worked out once, on the file thread
+uint32_t layers_seed_factory_crc(void) {
+    static uint32_t crc;
+    static bool     known;
+    if (!known) {
+        crc   = crc32_of(layers_factory_json, LAYERS_FACTORY_JSON_LEN);
+        known = true;
+    }
+    return crc;
+}
+
 static bool read_seed(lfs_t *fs, uint32_t *crc) {
     static uint8_t                buffer[STORAGE_FS_CACHE_SIZE];
     static struct lfs_file_config config = {.buffer = buffer};
@@ -62,7 +74,7 @@ static void put_if_differs(lfs_t *fs, const char *name, const char *data, uint32
 }
 
 static void seed(lfs_t *fs) {
-    const uint32_t factory = crc32_of(layers_factory_json, LAYERS_FACTORY_JSON_LEN);
+    const uint32_t factory = layers_seed_factory_crc();
     uint32_t       have, seeded;
     const bool     exists = storage_files_crc(fs, LAYERS_SEED_LAYERS_FILE, &have);
     const bool     known  = read_seed(fs, &seeded);
