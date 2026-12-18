@@ -84,6 +84,11 @@ _Static_assert(NUM_ENCODERS * ENCODER_LEDS <= 32, "encoder_led_set is one word p
 
 static overlay_t live;                      // main loop
 static layers_overlay_status_t live_status; // main loop
+// main loop: lookups read `live`. true once a file is applied; kept while the file goes stale (STALE): the copy to the
+// other half, and the host's own writes, bring layers.json and layers.bin one after the other, and between the two the
+// old file is closer to both than the compiled layers are (issue 42). anything else (no file, damaged, other firmware,
+// refused, safe start) drops back to the compiled layers
+static bool      live_in_use;
 static uint16_t  live_generation;           // main loop: counts the swaps, so the screens redraw a new label
 static bool      safe_start;                // master: the safe start key was held at power-up
 
@@ -343,18 +348,21 @@ void layers_overlay_task(void) {
     if (status == LAYERS_OVERLAY_APPLIED && safe_start) status = LAYERS_OVERLAY_SAFE_START;
     if (status == LAYERS_OVERLAY_APPLIED) {
         memcpy(&live, &pending, sizeof(live));
-    } else {
+        live_in_use = true;
+        live_generation++;
+    } else if (status != LAYERS_OVERLAY_STALE || !live_in_use) {
         memset(&live, 0, sizeof(live));
-    }
+        live_in_use = false;
+        live_generation++;
+    } // stale with a file in use: keep it until its matching layers.json or layers.bin arrives
     live_status   = status;
     pending_ready = false;
-    live_generation++;
     chMtxUnlock(&lock);
     if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
 }
 
 bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
     if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
         const uint16_t slot = key.row * MATRIX_COLS + key.col;
         if (!bit(live.key_set[layer], slot)) return false;
@@ -371,7 +379,7 @@ bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode) {
 }
 
 bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h, uint8_t *s) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
     if (dpad ? index >= DPAD_LEDS : index >= KEY_LEDS) return false;
     const uint16_t at = dpad ? KEY_LEDS + index : index;
     if (!bit(live.led_set[layer], at)) return false;
@@ -381,7 +389,7 @@ bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h,
 }
 
 bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
     if (encoder >= NUM_ENCODERS || which >= ENCODER_LEDS) return false;
     if (!(live.encoder_led_set[layer] & (1UL << (encoder * ENCODER_LEDS + which)))) return false;
     *h = live.encoder_leds[layer][encoder][which][0];
@@ -390,7 +398,7 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
 }
 
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
     if (!(live.layer_colour_set & (1U << layer))) return false;
     *h = live.layer_colour[layer][0];
     *s = live.layer_colour[layer][1];
@@ -398,7 +406,7 @@ bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s) {
 }
 
 const char *layers_overlay_layer_label(uint8_t layer) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || live_status != LAYERS_OVERLAY_APPLIED) return NULL;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return NULL;
     if (!(live.label_set & (1U << layer)) || live.label[layer][0] == '\0') return NULL;
     return live.label[layer];
 }

@@ -7,9 +7,9 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
     [_QWERTY] = {
         ENCODER_CCW_CW(KC_TAB_R,    KC_TAB_L),
         ENCODER_CCW_CW(KC_MPRV,     KC_MNXT),
-        ENCODER_CCW_CW(KC_VOLU,     KC_VOLD),
         ENCODER_CCW_CW(KC_TAB_R,    KC_TAB_L),
-        ENCODER_CCW_CW(KC_PGDN,     KC_PGUP),
+        ENCODER_CCW_CW(KC_TAB_R,    KC_TAB_L),
+        ENCODER_CCW_CW(KC_VOLD,     KC_VOLU),
         ENCODER_CCW_CW(ALT_TAB,     SFT_ALT_TAB),
     },
     [_MOUSE] = {
@@ -167,11 +167,11 @@ const char *const layer_labels[] = {
     [_MGMT]    = "MGMT",
 };
 const hsv_t layer_colours[] = {
-    [_QWERTY]  = {25, 25, 255},
+    [_QWERTY]  = {132, 102, 255},
     [_MOUSE]   = {21, 255, 255},
     [_SYMBOLS] = {234, 128, 255},
     [_NAV]     = {64, 255, 255},
-    [_RECT]    = {0, 255, 255},
+    [_RECT]    = {30, 218, 255},
     [_APP]     = {0, 0, 255},
     [_MGMT]    = {0, 255, 255},
 };
@@ -184,9 +184,9 @@ const encoder_ledmap encoder_ledmaps[] = {
     [_QWERTY] = {
         {CYAN,    RED,     GREEN},
         {___t___, ___t___, ___t___},
+        {CYAN,    GREEN,   GREEN},
         {___t___, ___t___, ___t___},
-        {___t___, ___t___, ___t___},
-        {___t___, ___t___, ___t___},
+        {GREEN,   RED,     PURPLE},
         {___t___, ___t___, ___t___},
     },
     [_MOUSE] = {
@@ -243,7 +243,7 @@ const encoder_ledmap encoder_ledmaps[] = {
 const ledmap ledmaps[] = {
     [_QWERTY] = LEDMAP(
         CYAN,    CYAN,    ___o___, ___o___, ___o___, ___o___,     ORANGE,  ___o___, ___o___, PINK,    CYAN,     CYAN,
-        GOLD,    ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  CYAN,
+        GOLD,    ___t___, ___t___, ___t___, ___t___, RED,         RED,     ___t___, ___t___, ___t___, ___t___,  CYAN,
         ___o___, ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, HRM_ALT, ___t___,  ___t___,
         ORANGE,  ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, HRM_CTL, ___t___, ___t___, ___t___,  HRM_GUI,
         RED,     TOG_NAV, RED,     RED,     SPRING,               SPACE,   ENTER,   TOG_SYM, TOG_NAV, TOG_RECT

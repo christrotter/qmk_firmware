@@ -20,7 +20,8 @@ typedef enum {
     LAYERS_OVERLAY_DAMAGED,        // unreadable, the wrong size or checksum, or a cell this firmware hasn't got
     LAYERS_OVERLAY_REFUSED,        // it would leave no key that is QK_BOOT or reaches _MGMT
     LAYERS_OVERLAY_SAFE_START,     // skipped: the safe start key was held at power-up
-    LAYERS_OVERLAY_STALE,          // format 2, built from a layers.json that isn't the keyboard's any more (5.18.0)
+    LAYERS_OVERLAY_STALE,          // format 2, built from a layers.json that isn't the keyboard's any more (5.18.0); the
+                                   // file in use, if any, stays in use (5.20.1)
 } layers_overlay_status_t;
 
 // both halves, from keyboard_post_init_user: notes a held safe start key (master)

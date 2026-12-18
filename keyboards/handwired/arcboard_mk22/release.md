@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.20.1 | 2026-12-18 | no revert while layers.bin catches up | patch | no | no | after a layer save, a half keeps the layers it's showing until its `layers.json` and `layers.bin` match again, instead of going back to the compiled layers in between (for ~15-20 s on the other half, while the copy brings one file then the other) |
 | 5.20.0 | 2026-12-17 | base layer labels and colours | minor | no | yes | each layer's label on the screens and its colour (the layer fin, wled's layer segment, the pedals' indicators) are `layers.json`'s `label` and `colour`, and the menu-bar app can change them from a base layer's page without a flash, as an app profile's |
 | 5.19.0 | 2026-12-17 | the layer state for the pedals | minor | no | yes | the keyboard sends its layer state (`_LAYER_STATE`, `0x14`, without the automouse layer) for the foot pedals to follow, and does the pedals' layer keys (`_LAYER` `0x10` / `0x11`) as its own |
 | 5.18.2 | 2026-12-17 | the pedals' cells in `layers.json` | patch | no | yes | `layers.json` carries the foot pedals' keys and leds per layer, for the pedals' build; the keyboard ignores them |
@@ -102,6 +103,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.20.1 (2026-12-18, no revert while layers.bin catches up)
+
+patch: a format 2 `layers.bin` is used only while `layers.json`'s crc matches the one in its header, and a change to either file reloads it. A save changes both, and they arrive one after the other: on the half with USB the host writes `layers.json` ~3 s before `layers.bin`, and the copy to the other half brings `layers.json` (~13.7 KB) ~15-20 s before `layers.bin`. In between the half found its file stale and went back to the compiled layers, so every earlier change went away for a while (seen 2026-12-18 on the left half, three saves in a row: an encoder ring set to cyan turned green, then the saved layers appeared; qmk-hid-host issue 42). Now `layers_overlay_task` keeps the file in use when the newly loaded one is stale (`live_in_use`), until the matching pair applies; no file, a damaged one, other firmware, a refused one or safe start still go back to the compiled layers, so `LAYERS_RESET` (which deletes `layers.bin`) works as before. `LAYERS_INFO` still reports `stale` meanwhile, so the host still resends a `layers.bin` it lost. Either copy order now ends the same way. Nothing saved changes, no `EE_CLR`. Each half reads its own copy, so flash both; the left half (the copy's end) is where it showed.
 
 ### 5.20.0 (2026-12-17, base layer labels and colours)
 
