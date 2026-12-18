@@ -16,6 +16,7 @@ typedef struct {
     uint32_t idle_us;      // the idle thread ran: the main loop was waiting
     uint32_t other_us;     // any other thread ran
     uint32_t longest_us;   // the longest main loop pass
+    uint32_t storage_run_us; // the file thread's longest run without a switch: how long it kept the main loop out at once
 } cpu_second_t;
 
 void cpu_stats_init(void);           // main loop, once: starts the cycle counter, notes the main loop's thread

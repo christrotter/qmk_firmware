@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.24.0 | 2026-12-18 | flash reads in the telemetry | minor | yes | yes | the scan telemetry adds that second's flash reads, the bytes they read and the file thread's longest run without a switch (bytes 25-30), to tell whether littlefs's reads are what holds the main loop out during a save (qmk-hid-host issue 41) |
 | 5.23.0 | 2026-12-18 | scan telemetry | minor | yes | yes | once a second, while the host's heartbeat is there, the master sends the host its scans and where the main loop's time went (`_TELEMETRY`, `0x15`): the file thread's, idle and other threads' time, the longest pass, flash pages and erases, host file packets and copy rpcs; `_IDENT` byte 16 |
 | 5.22.0 | 2026-12-18 | a smaller layers.bin | minor | yes | yes | `layers.bin` format 3: only the cells that differ from the factory layers, with the factory file's crc, instead of every cell (~6.3 KB to a few hundred bytes), so the copy to the other half after a save is shorter; `_IDENT` layers byte 6 |
 | 5.21.0 | 2026-12-18 | live layer edits | minor | yes | yes (phase 2, not built) | the host can send a saved layer change straight to the keyboard as a live edit (`_LAYERS` `0x03`-`0x05`), shown at once on both halves while the files catch up; `_IDENT` layers byte 5 |
@@ -106,6 +107,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.24.0 (2026-12-18, flash reads in the telemetry)
+
+minor: the scan telemetry (5.23.0) showed where a save's deep dips are (qmk-hid-host issue 41, `./pipeline.sh savetest`): while the keyboard stores `layers.json` (~4 s) and `layers.bin` (~3 s, a ~30-byte file), the file thread runs 500-590 ms a second and the master's scans fall to ~400-520, yet only 0-10 pages are programmed and nothing is erased. The guess, not measured: littlefs's reads (file records, the renames of the kept versions, the read-back, the allocator's scan) run without a break, since `bd_read` never sleeps (only `bd_prog` and `bd_erase` do) and the thread sits above the main loop. To measure it, the `_TELEMETRY` packet adds, in bytes that were 0 (same format, 1): that second's flash reads (`bd_read` calls, bytes 25-26) and the bytes they read in 16s (27-28), counted in `storage_stats`, and the file thread's longest run without a thread switch in 0.1 ms (29-30, `cpu_stats`: how long it kept the main loop out at once). Long runs and many reads in the dips would confirm the guess; short runs would mean the main loop is losing time some other way. Checked on the board 2026-12-18 (`./pipeline.sh savetest`): storing `layers.json` took ~165,800 reads, 3.2 MB, ~20,000 a second at ~19 bytes, with the file thread's longest run 0.1-0.2 ms, so not long runs: the reads themselves, each a spi transaction on the bus the main loop shares (qmk-hid-host issue 41). Estimated scans: ~0 (two adds per flash read, one compare per thread switch). Nothing saved changes, no `EE_CLR`. Only the master sends; flash both so the halves match.
 
 ### 5.23.0 (2026-12-18, scan telemetry)
 

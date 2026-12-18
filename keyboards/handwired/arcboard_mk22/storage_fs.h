@@ -64,5 +64,7 @@ typedef struct {
     uint16_t erases;       // sectors erased
     uint16_t host_packets; // _FILES packets from the host (master)
     uint16_t split_rpcs;   // file protocol rpcs to the other half (master: copying, storage_split.c)
+    uint16_t reads;        // flash reads (littlefs's, one per bd_read)
+    uint32_t read_bytes;   // bytes they read
 } storage_stats_t;
 extern volatile storage_stats_t storage_stats;

@@ -8,6 +8,9 @@
 //   [14-15] other threads ran, 0.1 ms                 [16-17] flash pages programmed
 //   [18-19] flash sectors erased                      [20-21] _FILES packets from the host
 //   [22-23] file rpcs to the other half               [24]    copying to the other half: storage_replica_t
+//   from 5.24.0 (0 before, same format):
+//   [25-26] flash reads (littlefs's bd_read calls)    [27-28] bytes they read, in 16s (littlefs's read size)
+//   [29-30] the file thread's longest run without a switch, 0.1 ms: how long it kept the main loop out at once
 // costs one raw hid send a second (~0 scans); nothing is sent without the host
 
 #include QMK_KEYBOARD_H
@@ -61,7 +64,10 @@ void telemetry_task(void) {
     put16(&out[20], (uint16_t)(now.host_packets - last.host_packets));
     put16(&out[22], (uint16_t)(now.split_rpcs - last.split_rpcs));
     out[24] = storage_replica_state();
+    put16(&out[25], (uint16_t)(now.reads - last.reads));
+    put16(&out[27], (now.read_bytes - last.read_bytes) / 16);
     last    = now;
 #endif
+    put16(&out[29], s->storage_run_us / 100);
     raw_hid_send(out, sizeof(out));
 }

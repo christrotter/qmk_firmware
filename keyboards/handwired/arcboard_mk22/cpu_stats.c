@@ -15,6 +15,7 @@ static thread_t *main_thread;
 static thread_t *watched;
 static uint32_t  since;            // when the running thread was switched in
 static uint32_t  cycles[BUCKETS];  // per bucket, run so far
+static uint32_t  storage_run;      // the file thread's longest run this second, in cycles
 static bool      started;
 
 static uint32_t     window_start, window_passes, longest, last_pass;
@@ -27,6 +28,7 @@ void cpu_stats_switch(void *ntp, void *otp) {
     thread_t      *out = otp;
     const uint8_t  b   = out == main_thread ? BUCKET_MAIN : out == watched ? BUCKET_STORAGE : out->hdr.pqueue.prio == IDLEPRIO ? BUCKET_IDLE : BUCKET_OTHER;
     cycles[b] += now - since;
+    if (b == BUCKET_STORAGE && now - since > storage_run) storage_run = now - since;
     since = now;
     (void)ntp;
 }
@@ -54,15 +56,18 @@ void cpu_stats_pass(void) {
     if (pass > longest) longest = pass;
     window_passes++;
     if (now - window_start < STM32_SYSCLK) return;
-    uint32_t snap[BUCKETS];
+    uint32_t snap[BUCKETS], run;
     chSysLock();
     memcpy(snap, cycles, sizeof(snap));
+    run         = storage_run;
+    storage_run = 0;
     chSysUnlock();
     second.passes     = window_passes > UINT16_MAX ? UINT16_MAX : window_passes;
     second.storage_us = (snap[BUCKET_STORAGE] - window_cycles[BUCKET_STORAGE]) / CYCLES_PER_US;
     second.idle_us    = (snap[BUCKET_IDLE] - window_cycles[BUCKET_IDLE]) / CYCLES_PER_US;
     second.other_us   = (snap[BUCKET_OTHER] - window_cycles[BUCKET_OTHER]) / CYCLES_PER_US;
     second.longest_us = longest / CYCLES_PER_US;
+    second.storage_run_us = run / CYCLES_PER_US;
     second.seq++;
     memcpy(window_cycles, snap, sizeof(snap));
     window_start  = now;

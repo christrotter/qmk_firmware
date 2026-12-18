@@ -210,6 +210,8 @@ static bool wait_ready(uint16_t timeout_ms) {
 
 static int bd_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, void *buffer, lfs_size_t size) {
     uint8_t *out = buffer;
+    storage_stats.reads++;
+    storage_stats.read_bytes += size;
     while (size) {
         // spi_receive takes a 16-bit length
         const uint16_t len = size > STORAGE_FLASH_SECTOR_SIZE ? STORAGE_FLASH_SECTOR_SIZE : size;
