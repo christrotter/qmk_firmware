@@ -97,7 +97,8 @@ Scan rate matters. Everything in the main loop, and every SPI write, blocks the 
 - Display: redraw only what changed, in small pieces per frame. Whole-screen draws are for one-off screens only.
 - RGB: `rgb_matrix_indicators_user` runs every RGB frame, so keep per-LED work cheap.
 - Give every performance improvement, proposed or applied, an estimated change in master scans/s (e.g. `+250 scans`), worked out from the latest measured rate in `performance.md`. If it only helps in some states or only shortens stalls, say so (e.g. `+25 scans while APPSENSE pulses`, `~0 scans, latency only`). Put it in the `Est. scans` column when adding the item there.
-- Say whether a performance claim is measured or estimated. Measured means the on-screen `SCANS` label, which only the user can read.
+- Say whether a performance claim is measured or estimated. Measured means the on-screen `SCANS` label, or since 5.23.0 the scan telemetry on the host (`./pipeline.sh scans` and `savetest` in qmk-hid-host).
+- The scan floor (the user, 2026-12-18): typing and mousing need at least 1,000 master scans/s; under that, they're affected. Background work (storing files, copying to the other half, syncing) must keep every second at 1,000 or more. Down to 800 is acceptable only in a burst of 1-2 s. Scans matter more than how fast background work finishes: slow it down or defer it rather than go under the floor. qmk-hid-host's `./pipeline.sh savetest` checks a save against it.
 
 ## Split
 
