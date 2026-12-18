@@ -30,6 +30,7 @@
         _IDENT      = 0x12, // both ways: type_id 1, the device's version and a version per host feature; ident.c, ident.md
         _PEDAL_LAYERS = 0x13, // reserved: the foot pedals' layer block, host and pedals only (the pedals' layers-on-pedals.md); the keyboard never sees it
         _LAYER_STATE = 0x14, // keyboard to host, relayed to the pedals: payload[0..3] the layer state big-endian, without the automouse layer; payload[4] the default layer. send_layer_state
+        _TELEMETRY  = 0x15, // keyboard to host, once a second while the host's heartbeat is there: scans and where the main loop's time went; telemetry.c
         _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
     } hid_types;
     

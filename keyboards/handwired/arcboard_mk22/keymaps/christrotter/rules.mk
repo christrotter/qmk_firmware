@@ -59,6 +59,8 @@ SRC += keymaps/christrotter/rom_link.c
 SRC += keymaps/christrotter/settings_schema.c
 # _IDENT: the version and each host feature's version, for qmk-hid-host on connect; see ident.c and ident.md
 SRC += keymaps/christrotter/ident.c
+# _TELEMETRY: the master's scans and where its time went, once a second to qmk-hid-host; see telemetry.c
+SRC += keymaps/christrotter/telemetry.c
 OPT_DEFS += $(shell python3 $(KEYMAP_PATH)/build_info.py --defs)
 
 # a host sync's progress on the fins and the slave's message area; see sync_ui.c (needs the keyboard's STORAGE_ENABLE)

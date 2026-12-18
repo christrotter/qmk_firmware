@@ -57,3 +57,12 @@ uint16_t           storage_fs_used_kb(void);
 uint16_t           storage_fs_write_ms(void);   // how long the last test-file write took
 int16_t            storage_fs_error(void);      // littlefs error code (negative), 0 if none
 storage_fs_step_t  storage_fs_fail_step(void);
+
+// counts since boot, for the scan telemetry (each wraps at 65536; the telemetry sends what they went up by a second)
+typedef struct {
+    uint16_t pages;        // flash pages programmed
+    uint16_t erases;       // sectors erased
+    uint16_t host_packets; // _FILES packets from the host (master)
+    uint16_t split_rpcs;   // file protocol rpcs to the other half (master: copying, storage_split.c)
+} storage_stats_t;
+extern volatile storage_stats_t storage_stats;

@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.23.0 | 2026-12-18 | scan telemetry | minor | yes | yes | once a second, while the host's heartbeat is there, the master sends the host its scans and where the main loop's time went (`_TELEMETRY`, `0x15`): the file thread's, idle and other threads' time, the longest pass, flash pages and erases, host file packets and copy rpcs; `_IDENT` byte 16 |
 | 5.22.0 | 2026-12-18 | a smaller layers.bin | minor | yes | yes | `layers.bin` format 3: only the cells that differ from the factory layers, with the factory file's crc, instead of every cell (~6.3 KB to a few hundred bytes), so the copy to the other half after a save is shorter; `_IDENT` layers byte 6 |
 | 5.21.0 | 2026-12-18 | live layer edits | minor | yes | yes (phase 2, not built) | the host can send a saved layer change straight to the keyboard as a live edit (`_LAYERS` `0x03`-`0x05`), shown at once on both halves while the files catch up; `_IDENT` layers byte 5 |
 | 5.20.1 | 2026-12-18 | no revert while layers.bin catches up | patch | no | no | after a layer save, a half keeps the layers it's showing until its `layers.json` and `layers.bin` match again, instead of going back to the compiled layers in between (for ~15-20 s on the other half, while the copy brings one file then the other) |
@@ -105,6 +106,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.23.0 (2026-12-18, scan telemetry)
+
+minor: the `SCANS` cell, read by eye, was the only measure of a scan dip (qmk-hid-host issue 41: ~483 after a save, then ~2,700 for ~40 s). Now the master sends the host one `_TELEMETRY` (`0x15`) packet a second while the host's heartbeat is there (`telemetry.c`; layout at its top): that second's main loop passes (its scans), its longest pass, and how long the file thread, the idle thread (the main loop waiting on something) and any other thread ran instead, with that second's flash pages programmed and sectors erased, `_FILES` packets from the host, file rpcs to the other half and the copy's state. The thread times come from a cycle counter read in chibios's thread switch hook (a keyboard `chconf.h` replacing the empty one; `cpu_stats.c`), and the second is closed by counting cycles in `housekeeping_task_kb`, so no timer is read. The storage counts are the keyboard's (`storage_stats`, `storage_fs.h`). `_IDENT` byte 16 (telemetry 1). The host writes them to a csv (qmk-hid-host). Estimated scans: ~0 (one raw hid send a second, a few cycles per thread switch and per pass). Nothing saved changes, no `EE_CLR`. Only the master sends; flash both so the halves match.
 
 ### 5.22.0 (2026-12-18, a smaller layers.bin)
 

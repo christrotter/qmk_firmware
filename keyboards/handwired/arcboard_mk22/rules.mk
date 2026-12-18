@@ -3,6 +3,7 @@ POINTING_DEVICE_DRIVER 	= pmw3360
 
 QUANTUM_PAINTER_DRIVERS += st7789_spi
 SRC += display_backlight.c
+SRC += cpu_stats.c # the scan telemetry's thread times (chconf.h's switch hook)
 RAW_ENABLE = yes
 KEYBOARD_SHARED_EP = yes
 

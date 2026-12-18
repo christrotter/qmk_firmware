@@ -26,7 +26,7 @@ Also worth knowing: every `timer_read32()` on ChibiOS does a 64-bit division (`_
 
 ## Measurements
 
-Fill in from the `SCANS` label.
+Fill in from the `SCANS` label, or, from 5.23.0, from the scan telemetry: the master sends the host its scans and where the main loop's time went once a second (`telemetry.c`, `cpu_stats.c`: the file thread's, idle and other threads' time from chibios's switch hook, the longest pass, flash pages and erases, host file packets and copy rpcs), and qmk-hid-host's `./pipeline.sh scans [M]` prints each dip in the last M minutes with the host's log lines around it. Measured that way, a claim can say so.
 
 | Build | Master scans/s | Slave scans/s | Notes |
 |---|---|---|---|

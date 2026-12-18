@@ -21,6 +21,9 @@
 #include "storage_files.h"
 #include "storage_replicate.h"
 #include "raw_hid.h"
+#include "cpu_stats.h"
+
+volatile storage_stats_t storage_stats;
 
 #define FS_READ_SIZE 16  // bytes; nor flash can read and program any size, so keep littlefs's smallest units small
 #define FS_PROG_SIZE 16
@@ -101,6 +104,7 @@ static void reply_header(uint8_t *out, const uint8_t *in, uint8_t status) {
 
 // main loop: a _FILES packet from the host. answered straight away if there's no thread to ask or it's still busy
 void storage_hid_receive(const uint8_t *data) {
+    storage_stats.host_packets++;
     if (have_last_reply && memcmp(data, last_head, sizeof(last_head)) == 0) {
         raw_hid_send(last_reply, PACKET_SIZE);
         return;
@@ -225,6 +229,7 @@ static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
         const uint16_t to_page  = STORAGE_FLASH_PAGE_SIZE - (addr % STORAGE_FLASH_PAGE_SIZE);
         const uint16_t len      = size < to_page ? size : to_page;
         RETRY(storage_flash_program(addr, in, len));
+        storage_stats.pages++;
         // the chip may stay busy past this program with a settings erase from the main loop, so allow for that
         if (!wait_ready(STORAGE_BUSY_TIMEOUT_MS)) return LFS_ERR_IO;
         if (STORAGE_FS_PAGE_GAP_MS) chThdSleepMilliseconds(STORAGE_FS_PAGE_GAP_MS);
@@ -237,6 +242,7 @@ static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
 
 static int bd_erase(const struct lfs_config *c, lfs_block_t block) {
     RETRY(storage_flash_erase_sector(block_addr(block, 0)));
+    storage_stats.erases++;
     return wait_ready(STORAGE_BUSY_TIMEOUT_MS) ? LFS_ERR_OK : LFS_ERR_IO;
 }
 
@@ -588,6 +594,6 @@ void storage_fs_start(void) {
     last_request = chVTGetSystemTimeX();
     chBSemObjectInit(&wake, true);
     // above the main loop (NORMALPRIO), so it runs when it wakes; see the top of this file
-    chThdCreateStatic(fs_thread_area, sizeof(fs_thread_area), NORMALPRIO + 1, fs_thread, NULL);
+    cpu_stats_watch(chThdCreateStatic(fs_thread_area, sizeof(fs_thread_area), NORMALPRIO + 1, fs_thread, NULL));
     thread_started = true;
 }

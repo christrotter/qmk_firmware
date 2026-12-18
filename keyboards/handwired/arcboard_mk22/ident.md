@@ -65,6 +65,7 @@ One table for every device. A feature's version means the same on each: a device
 | 13 | the flash run (`_FIRMWARE` `FW_FLASH_RUN`, `0x11` subtype `0x09`, host to keyboard): construction stripes on the panel while Build & Flash runs | 1 = 5.16.0 | 1 | 0 |
 | 14 | the pedals' layers (`../arcpedals_mk2/layers-on-pedals.md`): the host sends the keyboard's `_LAYER_STATE` and `_PEDAL_LAYERS` (`0x13`) only to a device with it, and builds the layer block only for 2 or more | 1 = follows `_LAYER_STATE`, sends its layer keys to the keyboard as `_LAYER` `0x10` / `0x11` (pedals 1.4.0); 2 = the layer block, `_PEDAL_LAYERS` (`0x13`, pedals 1.5.0) | 0 | 2 (1.5.0) |
 | 15 | the layer state (`_LAYER_STATE`, `0x14`, keyboard to host) and doing the pedals' layer keys (`_LAYER` `0x10` / `0x11`) | 1 = 5.19.0 | 1 (5.19.0) | 0 |
+| 16 | scan telemetry (`_TELEMETRY`, `0x15`, keyboard to host, once a second while the host's heartbeat is there; `telemetry.c`) | 1 = 5.23.0 | 1 (5.23.0) | 0 |
 
 The "first in" versions are the keyboard's, for the host's fallback and for the app to say which firmware a feature needs. A pedal feature that grows bumps its number by the same rules; the pedals may gain any of these (files, settings, the bootloader) on the same terms. A feature byte is 0 when the build leaves the feature out (`MEETING_ENABLE = no`, no display for the palette, and so on): it says what this build does, not what the keyboard could.
 

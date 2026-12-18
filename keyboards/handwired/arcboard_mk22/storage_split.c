@@ -46,6 +46,7 @@ void storage_split_task(void) {
     chSysLock();
     memcpy(request, outbox, PACKET);
     chSysUnlock();
+    storage_stats.split_rpcs++;
     if (!transaction_rpc_exec(RPC_ID_KB_STORAGE, PACKET, request, PACKET, reply)) return; // link down: the thread times out
     if (reply[3] != request[3] || reply[4] != request[4] || reply[5] == FILES_BUSY) return; // still working: ask again
     chSysLock();

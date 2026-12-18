@@ -4,6 +4,7 @@
 #include "arcboard_mk22.h"
 #include <string.h>
 #include "display_backlight.h"
+#include "cpu_stats.h"
 
 #ifdef STORAGE_ENABLE
 #include "storage.h"
@@ -286,6 +287,7 @@ void keyboard_pre_init_kb(void) {
 }
 
 void keyboard_post_init_kb(void) {
+    cpu_stats_init(); // before the file thread starts, so its time is counted from the first switch
 #ifdef HAPTIC_ENABLE
     // drv2605l_init() kicks off auto-calibration and switches modes without waiting for it. left to run, it fails
     // (DIAG_RESULT set) and that drv won't play; the slave only worked because split sync traffic happened to cut it short.
@@ -316,6 +318,7 @@ void keyboard_post_init_kb(void) {
 }
 
 void housekeeping_task_kb(void) {
+    cpu_stats_pass();
     #if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
     if (is_keyboard_master()) {
         kb_config.is_auto_mouse_active = is_auto_mouse_active();

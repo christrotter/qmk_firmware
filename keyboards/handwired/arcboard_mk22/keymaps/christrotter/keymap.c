@@ -27,6 +27,7 @@
 #endif
 
 #include "firmware.h"
+#include "telemetry.h"
 #include "rom_link.h"
 
 #if defined(POINTING_DEVICE_ENABLE)
@@ -74,6 +75,7 @@ void keyboard_post_init_user(void) {
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
 void housekeeping_task_user(void) {
     firmware_task();
+    telemetry_task();
 #if defined(RAW_ENABLE)
     layer_state_host_task();
 #endif
