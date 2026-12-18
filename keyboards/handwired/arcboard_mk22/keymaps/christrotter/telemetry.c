@@ -11,6 +11,8 @@
 //   from 5.24.0 (0 before, same format):
 //   [25-26] flash reads (littlefs's bd_read calls)    [27-28] bytes they read, in 16s (littlefs's read size)
 //   [29-30] the file thread's longest run without a switch, 0.1 ms: how long it kept the main loop out at once
+//   from 5.25.0: [25-28] count the chip's spi reads, after the line cache (storage_fs.c), and
+//   [31] the share of littlefs's reads the line cache answered, percent (255: none that second)
 // costs one raw hid send a second (~0 scans); nothing is sent without the host
 
 #include QMK_KEYBOARD_H
@@ -66,6 +68,8 @@ void telemetry_task(void) {
     out[24] = storage_replica_state();
     put16(&out[25], (uint16_t)(now.reads - last.reads));
     put16(&out[27], (now.read_bytes - last.read_bytes) / 16);
+    const uint16_t calls = now.read_calls - last.read_calls;
+    out[31]              = calls ? (uint8_t)((uint32_t)(uint16_t)(now.cache_hits - last.cache_hits) * 100 / calls) : 255;
     last    = now;
 #endif
     put16(&out[29], s->storage_run_us / 100);

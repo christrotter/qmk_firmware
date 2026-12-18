@@ -208,14 +208,85 @@ static bool wait_ready(uint16_t timeout_ms) {
         wait_ready(STORAGE_ERASE_BLOCK_TIMEOUT_MS);                   \
     }
 
+// a few recent 256-byte lines of the chip, under littlefs's own one-page read cache. littlefs reads its file records in
+// small pieces (FS_READ_SIZE), and looking a file up alternates between two places in a block (the record walk and the
+// name it compares), which keep evicting each other from its single cache: storing one 13.7 kb file took ~165,800 spi
+// reads of ~19 bytes (3.2 mb, scan telemetry 2026-12-18), each a transfer on the bus the main loop shares. a read
+// smaller than a line is answered from here, filling the line on a miss; a program or erase drops the lines it touches.
+// only littlefs writes its part of the chip (the settings are past it), and only from this thread
+#define LINE_SIZE 256
+#define LINES 8 // 2 kb
+_Static_assert(STORAGE_FLASH_SECTOR_SIZE % LINE_SIZE == 0, "a line must not cross a sector");
+typedef struct {
+    uint32_t addr; // the line's first byte on the chip
+    uint32_t used; // when it was last read, for least recently used
+    bool     valid;
+} line_t;
+static line_t  lines[LINES];
+static uint8_t line_data[LINES][LINE_SIZE];
+static uint32_t line_clock;
+
+static bool chip_read(uint32_t addr, uint8_t *out, uint16_t len) {
+    storage_stats.reads++;
+    storage_stats.read_bytes += len;
+    return storage_flash_read(addr, out, len);
+}
+
+static void lines_drop(uint32_t addr, uint32_t len) {
+    for (uint8_t i = 0; i < LINES; i++) {
+        if (lines[i].valid && lines[i].addr < addr + len && addr < lines[i].addr + LINE_SIZE) lines[i].valid = false;
+    }
+}
+
+// a read within one line, from the cache
+static int line_read(uint32_t addr, uint8_t *out, uint16_t len) {
+    const uint32_t start = addr - addr % LINE_SIZE;
+    line_t        *line  = NULL;
+    for (uint8_t i = 0; i < LINES && !line; i++) {
+        if (lines[i].valid && lines[i].addr == start) line = &lines[i];
+    }
+    if (line) {
+        storage_stats.cache_hits++;
+    } else {
+        line = &lines[0];
+        for (uint8_t i = 0; i < LINES; i++) {
+            if (!lines[i].valid) {
+                line = &lines[i];
+                break;
+            }
+            if (lines[i].used < line->used) line = &lines[i];
+        }
+        line->valid = false; // stays so if the read fails
+        RETRY(chip_read(start, line_data[line - lines], LINE_SIZE));
+        line->addr  = start;
+        line->valid = true;
+    }
+    line->used = ++line_clock;
+    memcpy(out, &line_data[line - lines][addr - start], len);
+    return LFS_ERR_OK;
+}
+
 static int bd_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, void *buffer, lfs_size_t size) {
     uint8_t *out = buffer;
-    storage_stats.reads++;
-    storage_stats.read_bytes += size;
+    storage_stats.read_calls++;
+    if (size < LINE_SIZE) {
+        // at most two lines; a line never crosses a block (LINE_SIZE divides the sector)
+        while (size) {
+            const uint32_t addr = block_addr(block, off);
+            const uint16_t room = LINE_SIZE - addr % LINE_SIZE;
+            const uint16_t len  = size < room ? size : room;
+            const int      err  = line_read(addr, out, len);
+            if (err) return err;
+            out += len;
+            off += len;
+            size -= len;
+        }
+        return LFS_ERR_OK;
+    }
     while (size) {
         // spi_receive takes a 16-bit length
         const uint16_t len = size > STORAGE_FLASH_SECTOR_SIZE ? STORAGE_FLASH_SECTOR_SIZE : size;
-        RETRY(storage_flash_read(block_addr(block, off), out, len));
+        RETRY(chip_read(block_addr(block, off), out, len));
         out += len;
         off += len;
         size -= len;
@@ -226,6 +297,7 @@ static int bd_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
 // one page at a time, with a rest after each: this is what spreads a write out so the main loop barely notices
 static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, const void *buffer, lfs_size_t size) {
     const uint8_t *in = buffer;
+    lines_drop(block_addr(block, off), size); // before, so a program that fails partway leaves no stale line
     while (size) {
         const uint32_t addr     = block_addr(block, off);
         const uint16_t to_page  = STORAGE_FLASH_PAGE_SIZE - (addr % STORAGE_FLASH_PAGE_SIZE);
@@ -243,6 +315,7 @@ static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
 }
 
 static int bd_erase(const struct lfs_config *c, lfs_block_t block) {
+    lines_drop(block_addr(block, 0), STORAGE_FLASH_SECTOR_SIZE);
     RETRY(storage_flash_erase_sector(block_addr(block, 0)));
     storage_stats.erases++;
     return wait_ready(STORAGE_BUSY_TIMEOUT_MS) ? LFS_ERR_OK : LFS_ERR_IO;
@@ -303,6 +376,7 @@ static int format_and_mount(void) {
 // an explicit FORMAT from the host wipes it
 static bool mount(void) {
     int err = LFS_ERR_OK;
+    memset(lines, 0, sizeof(lines));
     for (uint8_t tries = 0; tries < STORAGE_FS_MOUNT_TRIES; tries++) {
         err = lfs_mount(&fs, &fs_config);
         if (!err) break;
