@@ -191,12 +191,28 @@ static uint32_t block_addr(lfs_block_t block, lfs_off_t off) {
 }
 
 // sleeps until the chip has finished its program or erase. a status read that can't get the bus counts as busy
+// the file thread sits above the main loop, so whatever it does without waiting holds the main loop out. reads from the
+// line cache below don't wait on the bus, and a file lookup can be thousands of them: 11-12 ms without a switch, and a
+// 12-13 ms main loop pass, with 5.25.0 (scan telemetry). so after STORAGE_FS_RUN_US since it last slept, it rests
+static systime_t rested_at;
+
+static void rested(void) {
+    rested_at = chVTGetSystemTimeX();
+}
+
+static void rest_if_due(void) {
+    if (chTimeDiffX(rested_at, chVTGetSystemTimeX()) < TIME_US2I(STORAGE_FS_RUN_US)) return;
+    chThdSleepMicroseconds(STORAGE_FS_REST_US);
+    rested();
+}
+
 static bool wait_ready(uint16_t timeout_ms) {
     for (uint16_t waited = 0;; waited += STORAGE_POLL_MS) {
         bool busy;
         if (storage_flash_read_busy(&busy) && !busy) return true;
         if (waited >= timeout_ms) return false;
         chThdSleepMilliseconds(STORAGE_POLL_MS);
+        rested();
     }
 }
 
@@ -269,6 +285,7 @@ static int line_read(uint32_t addr, uint8_t *out, uint16_t len) {
 static int bd_read(const struct lfs_config *c, lfs_block_t block, lfs_off_t off, void *buffer, lfs_size_t size) {
     uint8_t *out = buffer;
     storage_stats.read_calls++;
+    rest_if_due();
     if (size < LINE_SIZE) {
         // at most two lines; a line never crosses a block (LINE_SIZE divides the sector)
         while (size) {
@@ -306,7 +323,10 @@ static int bd_prog(const struct lfs_config *c, lfs_block_t block, lfs_off_t off,
         storage_stats.pages++;
         // the chip may stay busy past this program with a settings erase from the main loop, so allow for that
         if (!wait_ready(STORAGE_BUSY_TIMEOUT_MS)) return LFS_ERR_IO;
-        if (STORAGE_FS_PAGE_GAP_MS) chThdSleepMilliseconds(STORAGE_FS_PAGE_GAP_MS);
+        if (STORAGE_FS_PAGE_GAP_MS) {
+            chThdSleepMilliseconds(STORAGE_FS_PAGE_GAP_MS);
+            rested();
+        }
         in += len;
         off += len;
         size -= len;
@@ -657,6 +677,7 @@ static THD_FUNCTION(fs_thread, arg) {
 
     while (true) {
         chBSemWaitTimeout(&wake, TIME_MS2I(STORAGE_FS_IDLE_MS));
+        rested();
         answer_pending();
         if (mounted) storage_files_idle(&fs);
         replicate_when_due();

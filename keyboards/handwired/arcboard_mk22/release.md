@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.26.0 | 2026-12-18 | the file thread rests | minor | yes | no | the file thread rests 0.25 ms after each 1 ms of work, so reads from 5.25.0's cache no longer hold the main loop out for 11-12 ms (qmk-hid-host issue 41) |
 | 5.25.0 | 2026-12-18 | a read cache under littlefs | minor | yes | no | littlefs's small reads are answered from 8 recent 256-byte lines of the chip (2 KB) instead of a spi transfer each, to shrink a save's scan dip (qmk-hid-host issue 41); the telemetry's byte 31 is the share it answered |
 | 5.24.0 | 2026-12-18 | flash reads in the telemetry | minor | yes | yes | the scan telemetry adds that second's flash reads, the bytes they read and the file thread's longest run without a switch (bytes 25-30), to tell whether littlefs's reads are what holds the main loop out during a save (qmk-hid-host issue 41) |
 | 5.23.0 | 2026-12-18 | scan telemetry | minor | yes | yes | once a second, while the host's heartbeat is there, the master sends the host its scans and where the main loop's time went (`_TELEMETRY`, `0x15`): the file thread's, idle and other threads' time, the longest pass, flash pages and erases, host file packets and copy rpcs; `_IDENT` byte 16 |
@@ -108,6 +109,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.26.0 (2026-12-18, the file thread rests)
+
+minor: with 5.25.0's read cache most of littlefs's reads no longer wait on the bus, so the file thread, which sits above the main loop, ran up to 11-12 ms without a switch while a file was stored, and the main loop's longest pass reached 12-13 ms then (2.2 normally; scan telemetry, `./pipeline.sh savetest`, qmk-hid-host issue 41). Now `bd_read` checks how long since the thread last slept (on the chip, between pages, or waiting for work), and after `STORAGE_FS_RUN_US` (1 ms) it rests `STORAGE_FS_REST_US` (0.25 ms), long enough for one main loop pass. Nothing stored changes, no `EE_CLR`. Each half's file thread does it; flash both. Estimated scans: the longest pass back to ~2-3 ms during a save, the dip's low about the same, storing a file up to a quarter longer (estimated, not measured). Measured 2026-12-18 (`savetest`, both halves on 5.26.0): the file thread's longest run 1.0 ms (was 11-12), the main loop's longest pass 2.8-5 ms while it works; the save's low 1,468 and 1,728 (was 1,297 and 1,568); `layers.bin` landed 5.3-6.1 s after a save, about as before. The 9-10 ms passes left come when the layers are applied (the live edit, then `layers.bin`), on the main loop, not from storage.
 
 ### 5.25.0 (2026-12-18, a read cache under littlefs)
 

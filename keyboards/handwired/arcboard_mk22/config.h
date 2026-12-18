@@ -91,6 +91,8 @@
 #    define STORAGE_FS_LOOKAHEAD_SIZE 32     // bytes of free-block bitmap; 32 tracks 256 blocks per scan
 #    define STORAGE_FS_STACK_SIZE 4096       // bytes, the file thread's stack (main ram); littlefs recurses a little
 #    define STORAGE_FS_PAGE_GAP_MS 2         // ms the file thread rests after each page it writes; spreads writes out
+#    define STORAGE_FS_RUN_US 1000           // us the file thread works before it rests, when nothing else has made it wait
+#    define STORAGE_FS_REST_US 250           // us it rests then: one main loop pass (~0.3 ms) gets in
 #    define STORAGE_FS_RETRIES 10            // tries at a flash command before littlefs sees an io error
 #    define STORAGE_FS_IDLE_MS 50            // ms between the idle thread's checks for work
 #    define STORAGE_FS_TEST_SIZE 8192        // bytes in /sys/test, written and checked after each mount
