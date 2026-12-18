@@ -12,6 +12,7 @@ How to keep it up to date:
 - One line per entry, with the date (or commit) and repo when it isn't this one. The detail lives in `readme.md`, the keymap docs, `performance.md` or the other repo; link to it rather than repeating it.
 - This file is about features. Bugs go in `issues.md`, rejected fixes in `wont-do.md`, scan-rate items in `performance.md`. An idea that's also tracked there gets a pointer here, not a copy.
 - When an idea is done, move it to the feature set. When it's dropped, move it to **Tried and removed** (if it was tried) or delete it with a note in `wont-do.md` (if it was ruled out without trying).
+- An idea the user wants done next gets **Do next** in its Idea cell, with who and when ("**Do next** (the user, 2026-12-18)"); qmk-hid-host's `ok-whats-next` skill lists these right after open bugs. Remove the flag when the idea moves to the feature set.
 - Sub-groups are free to change as the list grows.
 
 Dates are from git history; entries before 2026-12-01 were reconstructed from commit messages and code on 2026-12-06.
