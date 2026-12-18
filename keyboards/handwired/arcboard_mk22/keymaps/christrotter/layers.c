@@ -243,7 +243,7 @@ const encoder_ledmap encoder_ledmaps[] = {
 const ledmap ledmaps[] = {
     [_QWERTY] = LEDMAP(
         CYAN,    CYAN,    ___o___, ___o___, ___o___, ___o___,     ORANGE,  ___o___, ___o___, PINK,    CYAN,     CYAN,
-        GOLD,    ___t___, ___t___, ___t___, ___t___, RED,         RED,     ___t___, ___t___, ___t___, ___t___,  CYAN,
+        GOLD,    ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  CYAN,
         ___o___, ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, HRM_ALT, ___t___,  ___t___,
         ORANGE,  ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, HRM_CTL, ___t___, ___t___, ___t___,  HRM_GUI,
         RED,     TOG_NAV, RED,     RED,     SPRING,               SPACE,   ENTER,   TOG_SYM, TOG_NAV, TOG_RECT

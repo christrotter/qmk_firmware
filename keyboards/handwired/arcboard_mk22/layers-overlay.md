@@ -102,8 +102,9 @@ Host to keyboard: `[source 2][0x10][sub][id 2][arg]`. The keyboard echoes the ty
 
 | Sub | Request | Reply |
 |---|---|---|
-| `0x01` info | none | `[6]` format, `[7]` status, `[8-11]` layout id, `[12]` layer count, `[13-14]` cells in use |
+| `0x01` info | none | `[6]` format, `[7]` status, `[8-11]` layout id, `[12]` layer count, `[13-14]` cells in use; from 5.21.0 `[15]` live edit batches held, `[16]` the newest's number, `[17-20]` the crc-32 of the `layers.json` the file in use was built from (0: none, or format 1) |
 | `0x02` name | `[6]` layer index | `[6]` index, `[7]` layer count, `[8]` 1 if the host fills it (`_APP`), `[10-31]` name, NUL-padded |
+| `0x03`-`0x05` | live edits (5.21.0): begin, cells, commit | see [`live-layer-edits.md`](live-layer-edits.md) |
 
 The status values (`layers_overlay_status_t`) are:
 

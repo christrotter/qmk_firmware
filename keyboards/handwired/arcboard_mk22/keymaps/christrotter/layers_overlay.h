@@ -26,7 +26,8 @@ typedef enum {
 
 // both halves, from keyboard_post_init_user: notes a held safe start key (master)
 void layers_overlay_post_init(void);
-// both halves, every housekeeping pass: swaps in a newly loaded overlay (the master once every key is up)
+// both halves, every housekeeping pass: swaps in a newly loaded overlay and writes the live edits over it (the master
+// once every key is up), and the master sends the live edits to the other half
 void layers_overlay_task(void);
 // master: a raw hid packet of type _LAYERS (hid_functionality.c)
 void layers_overlay_receive(const uint8_t *data);
@@ -43,5 +44,13 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)
 const char *layers_overlay_layer_label(uint8_t layer);
-// both halves: changes whenever the layer file in use does, so a screen showing its label can redraw
+// both halves: changes whenever the layer file in use does, or a live edit lands, so a screen showing its label can
+// redraw
 uint16_t layers_overlay_generation(void);
+
+// live edits (live-layer-edits.md, 5.21.0) go to the other half on firmware.c's RPC_ID_USER_FW_SYNC, as an rpc of this
+// size: qmk's 32 split transactions are all taken
+#define LAYERS_OVERLAY_RPC_SIZE 30
+// slave, on the serial thread mid-transaction (firmware.c's handler): takes the rpc if it's a live edit's (by its
+// size), queues it and answers; false if it isn't one
+bool layers_overlay_rpc(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data);

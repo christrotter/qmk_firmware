@@ -25,7 +25,8 @@
 
 // split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, app_profile.c's label, colour and dpad leds,
 // haptics.c's buzz on the slave's motor, and firmware.c's swap of each half's version and image crc (which also carries
-// rom_link.c's request to the other half: qmk's 32 transactions are all taken). a new one needs an
+// rom_link.c's request to the other half, and layers_overlay.c's live layer edits by their size: qmk's 32 transactions
+// are all taken). a new one needs an
 // entry in build_info.py's RPC_PAYLOADS, or the build stops
 #define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC, RPC_ID_USER_HAPTIC_PLAY, RPC_ID_USER_APP_ENC_SYNC, RPC_ID_USER_APP_KEY_SYNC, RPC_ID_USER_FW_SYNC
 

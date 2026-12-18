@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.21.0 | 2026-12-18 | live layer edits | minor | yes | yes (phase 2, not built) | the host can send a saved layer change straight to the keyboard as a live edit (`_LAYERS` `0x03`-`0x05`), shown at once on both halves while the files catch up; `_IDENT` layers byte 5 |
 | 5.20.1 | 2026-12-18 | no revert while layers.bin catches up | patch | no | no | after a layer save, a half keeps the layers it's showing until its `layers.json` and `layers.bin` match again, instead of going back to the compiled layers in between (for ~15-20 s on the other half, while the copy brings one file then the other) |
 | 5.20.0 | 2026-12-17 | base layer labels and colours | minor | no | yes | each layer's label on the screens and its colour (the layer fin, wled's layer segment, the pedals' indicators) are `layers.json`'s `label` and `colour`, and the menu-bar app can change them from a base layer's page without a flash, as an app profile's |
 | 5.19.0 | 2026-12-17 | the layer state for the pedals | minor | no | yes | the keyboard sends its layer state (`_LAYER_STATE`, `0x14`, without the automouse layer) for the foot pedals to follow, and does the pedals' layer keys (`_LAYER` `0x10` / `0x11`) as its own |
@@ -103,6 +104,12 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.21.0 (2026-12-18, live layer edits)
+
+minor: phase 1 of `live-layer-edits.md`. A base layer change saved in the menu-bar app reaches the half with USB in ~7 s and the other half in 40-54 s, through `layers.json` and `layers.bin`. Now the host can also send the changed cells as a live edit: `_LAYERS` `0x03` begin (batch number, the crc of the `layers.json` the cells are from and of the one they were compared with, the layout id, the cell count), `0x04` cells (4 per packet, `layers.bin`'s entry format, no reply), `0x05` commit (ok / full / bad / refused / other firmware). The master checks it as a file (each cell, the way out), writes it over the layers in use once every key is up, and sends its led cells to the other half; both halves keep each batch (up to 4, 64 cells in all, ~0.4 KB) and write it again over every new file until they've applied a `layers.bin` built from its `layers.json` or a later batch's. A `layers.bin` from the `layers.json` it was compared with is the older file still arriving and keeps it; any other drops them all (a reset, a merge, a save sent as files only), as does `LAYERS_RESET`. `LAYERS_INFO` adds bytes 15-16, batches held and the newest's number. `_IDENT` layers byte 5.
+
+The other half gets the led cells over `RPC_ID_USER_FW_SYNC`, as a 30-byte rpc told from the 26-byte identity swap by its size: qmk's 32 split transactions are all taken, so the design's own rpc couldn't be added. The master sends a batch on commit and every 2 s until the other half answers with a `layers.bin` that has it, so a restart there is repaired; the other half never takes a batch it already dropped as in its file. Nothing saved changes, no `EE_CLR`. Flash both halves: an older half ignores the rpc and never shows the live edits (the split fingerprint changes). The host doesn't send live edits yet (qmk-hid-host, phase 2); `claude-tools/layers-live.swift` sends one. Checked on the board 2026-12-18 (both halves, `layers-live.swift`: leds on each half and a key changed at once). Estimated scans: ~0 at idle (nothing is sent without a batch); a few HID packets and rpcs per save, then up to ~1 ms of rpcs every 2 s while the other half's files catch up.
 
 ### 5.20.1 (2026-12-18, no revert while layers.bin catches up)
 

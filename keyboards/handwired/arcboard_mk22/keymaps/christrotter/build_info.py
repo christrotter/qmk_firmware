@@ -59,7 +59,7 @@ RPC_PAYLOADS = {
     "RPC_ID_USER_HAPTIC_PLAY": [],
     "RPC_ID_USER_APP_ENC_SYNC": ["app_enc_sync_t"],
     "RPC_ID_USER_APP_KEY_SYNC": ["app_key_sync_t"],
-    "RPC_ID_USER_FW_SYNC": ["fw_sync_t"],
+    "RPC_ID_USER_FW_SYNC": ["fw_sync_t", "layers_live_rpc_t", "layers_live_reply_t"],
 }
 
 

@@ -20,6 +20,9 @@
 #include "hid_functionality.h"
 #include "settings_schema.h"
 #include "firmware.h"
+#if defined(LAYERS_OVERLAY_ENABLE)
+#    include "layers_overlay.h"
+#endif
 #include "storage_files.h"
 #include "rom_link.h"
 
@@ -70,6 +73,9 @@ typedef struct __attribute__((packed)) {
     uint8_t  command[4]; // master to slave: a request for that half, from firmware_send_command; zero otherwise
 } fw_sync_t;
 _Static_assert(sizeof(fw_sync_t) <= RPC_M2S_BUFFER_SIZE && sizeof(fw_sync_t) <= RPC_S2M_BUFFER_SIZE, "fw_sync_t doesn't fit the split rpc buffers");
+#if defined(LAYERS_OVERLAY_ENABLE)
+_Static_assert(sizeof(fw_sync_t) != LAYERS_OVERLAY_RPC_SIZE, "fw_sync_t and a live layer edit's rpc are told apart by size");
+#endif
 
 static fw_sync_t self;
 static fw_sync_t other;
@@ -121,6 +127,10 @@ static int version_cmp(const uint8_t a[3], const uint8_t b[3]) {
 
 // slave, on the serial thread: keep the master's identity for firmware_task, answer with this half's
 static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+#if defined(LAYERS_OVERLAY_ENABLE)
+    // live layer edits share this rpc (qmk's 32 split transactions are all taken), told apart by their size
+    if (layers_overlay_rpc(in_len, in_data, out_len, out_data)) return;
+#endif
     if (in_len == sizeof(fw_sync_t)) {
         memcpy(&incoming, in_data, sizeof(incoming));
         incoming_ready = true;

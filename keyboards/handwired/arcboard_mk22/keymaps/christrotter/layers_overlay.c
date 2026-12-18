@@ -16,6 +16,7 @@
 #include "arcboard_mk22.h"
 #include "keymap.h"
 #include "raw_hid.h"
+#include "transactions.h"
 #include "keymap_introspection.h"
 #include "hid_functionality.h"
 #include "rgb_ledmaps.h"
@@ -41,7 +42,9 @@ enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER
 #define LABEL_LEN 8 // the screens' layer cell, as an app profile's label
 
 // requests (data[3]) of the host's _LAYERS packets
-enum { LAYERS_INFO = 0x01, LAYERS_NAME = 0x02 };
+enum { LAYERS_INFO = 0x01, LAYERS_NAME = 0x02, LAYERS_LIVE_BEGIN = 0x03, LAYERS_LIVE_ENTRIES = 0x04, LAYERS_LIVE_COMMIT = 0x05 };
+// a live edit's replies (out[6]): live-layer-edits.md
+enum { LIVE_OK = 0, LIVE_FULL = 1, LIVE_BAD = 2, LIVE_REFUSED = 3, LIVE_OTHER_FIRMWARE = 4 };
 #define NAME_OFFSET 10
 
 #ifndef LAYERS_OVERLAY_MAX_LAYERS
@@ -77,6 +80,7 @@ typedef struct {
     uint8_t  layer_colour_set; // a bit per layer
     uint8_t  label_set;
     uint16_t entries;
+    uint32_t from_crc; // format 2: the crc of the layers.json the file was built from (0 for format 1)
 } overlay_t;
 _Static_assert(LAYERS_OVERLAY_MAX_LAYERS <= 8, "layer_colour_set and label_set are a byte each");
 _Static_assert(NUM_ENCODERS * NUM_DIRECTIONS <= 32, "encoder_set is one word per layer");
@@ -89,7 +93,7 @@ static layers_overlay_status_t live_status; // main loop
 // old file is closer to both than the compiled layers are (issue 42). anything else (no file, damaged, other firmware,
 // refused, safe start) drops back to the compiled layers
 static bool      live_in_use;
-static uint16_t  live_generation;           // main loop: counts the swaps, so the screens redraw a new label
+static uint16_t  live_generation;           // main loop: counts the swaps and live edits, so the screens redraw a new label
 static bool      safe_start;                // master: the safe start key was held at power-up
 
 static overlay_t                        pending; // file thread, under `lock`
@@ -191,8 +195,9 @@ static uint32_t get32(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
 }
 
-// one entry into `pending`; false if this firmware has no such cell
-static bool take_entry(const uint8_t *e) {
+// one entry into o (`pending`, or `live` for a live edit), or only checked when o is NULL; false if this firmware has no
+// such cell
+static bool take_entry(overlay_t *o, const uint8_t *e) {
     const uint8_t layer = e[0], kind = e[1], index = e[2], sub = e[3];
     const uint16_t value = get16(&e[4]);
     if (layer >= layer_count()) return false;
@@ -202,8 +207,9 @@ static bool take_entry(const uint8_t *e) {
             if (index >= LAYOUT_KEYS) return false;
             for (uint16_t slot = 0; slot < SLOTS; slot++) {
                 if (layout_arg[slot / MATRIX_COLS][slot % MATRIX_COLS] == index + 1) {
-                    pending.keys[layer][slot] = value;
-                    set_bit(pending.key_set[layer], slot);
+                    if (!o) return true;
+                    o->keys[layer][slot] = value;
+                    set_bit(o->key_set[layer], slot);
                     return true;
                 }
             }
@@ -213,44 +219,50 @@ static bool take_entry(const uint8_t *e) {
             if (index >= KEY_LEDS) return false;
             for (uint8_t chain = 0; chain < KEY_LEDS; chain++) {
                 if (ledmap_arg[chain] == index) {
-                    pending.leds[layer][chain][0] = e[4];
-                    pending.leds[layer][chain][1] = e[5];
-                    set_bit(pending.led_set[layer], chain);
+                    if (!o) return true;
+                    o->leds[layer][chain][0] = e[4];
+                    o->leds[layer][chain][1] = e[5];
+                    set_bit(o->led_set[layer], chain);
                     return true;
                 }
             }
             return false;
         case KIND_DPAD:
             if (index >= DPAD_LEDS) return false;
-            pending.leds[layer][KEY_LEDS + index][0] = e[4];
-            pending.leds[layer][KEY_LEDS + index][1] = e[5];
-            set_bit(pending.led_set[layer], KEY_LEDS + index);
+            if (!o) return true;
+            o->leds[layer][KEY_LEDS + index][0] = e[4];
+            o->leds[layer][KEY_LEDS + index][1] = e[5];
+            set_bit(o->led_set[layer], KEY_LEDS + index);
             return true;
         case KIND_ENCODER:
             if (index >= NUM_ENCODERS || sub >= NUM_DIRECTIONS) return false;
-            pending.encoders[layer][index][sub] = value;
-            pending.encoder_set[layer] |= 1UL << (index * NUM_DIRECTIONS + sub);
+            if (!o) return true;
+            o->encoders[layer][index][sub] = value;
+            o->encoder_set[layer] |= 1UL << (index * NUM_DIRECTIONS + sub);
             return true;
         case KIND_ENCODER_LED:
             if (index >= NUM_ENCODERS || sub >= ENCODER_LEDS) return false;
-            pending.encoder_leds[layer][index][sub][0] = e[4];
-            pending.encoder_leds[layer][index][sub][1] = e[5];
-            pending.encoder_led_set[layer] |= 1UL << (index * ENCODER_LEDS + sub);
+            if (!o) return true;
+            o->encoder_leds[layer][index][sub][0] = e[4];
+            o->encoder_leds[layer][index][sub][1] = e[5];
+            o->encoder_led_set[layer] |= 1UL << (index * ENCODER_LEDS + sub);
             return true;
         case KIND_LAYER_COLOUR:
             if (index != 0 || sub != 0) return false;
-            pending.layer_colour[layer][0] = e[4];
-            pending.layer_colour[layer][1] = e[5];
-            pending.layer_colour_set |= 1U << layer;
+            if (!o) return true;
+            o->layer_colour[layer][0] = e[4];
+            o->layer_colour[layer][1] = e[5];
+            o->layer_colour_set |= 1U << layer;
             return true;
         case KIND_LAYER_LABEL:
             if (index >= LABEL_LEN / 2 || sub != 0) return false;
             for (uint8_t i = 0; i < 2; i++) {
                 const uint8_t c = e[4 + i];
                 if (c != 0 && (c < 32 || c > 126)) return false; // the screens' font has printable ascii only
-                pending.label[layer][index * 2 + i] = (char)c;
             }
-            pending.label_set |= 1U << layer;
+            if (!o) return true;
+            for (uint8_t i = 0; i < 2; i++) o->label[layer][index * 2 + i] = (char)e[4 + i];
+            o->label_set |= 1U << layer;
             return true;
         default:
             return false;
@@ -291,11 +303,12 @@ static layers_overlay_status_t load(lfs_t *fs) {
                     break;
                 }
                 crc = lfs_crc(crc, chunk, got);
-                for (uint16_t i = 0; good && i < n; i++) good = take_entry(&chunk[i * ENTRY_SIZE]);
+                for (uint16_t i = 0; good && i < n; i++) good = take_entry(&pending, &chunk[i * ENTRY_SIZE]);
                 done += n;
             }
             if (good && (crc ^ 0xFFFFFFFF) == get32(&header[12])) {
-                pending.entries = count;
+                pending.entries  = count;
+                pending.from_crc = from_layers ? get32(&header[HEADER_SIZE]) : 0;
                 // a file that would lock the keyboard out is refused, unless the compiled layers have no way out either
                 status = has_way_out(&pending) || !has_way_out(NULL) ? LAYERS_OVERLAY_APPLIED : LAYERS_OVERLAY_REFUSED;
             }
@@ -321,6 +334,411 @@ void storage_file_changed_user(lfs_t *fs, const char *name) {
     chMtxUnlock(&lock);
 }
 
+static bool any_key_down(void) {
+    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+        if (matrix_get_row(row)) return true;
+    }
+    return false;
+}
+
+// ---- live edits (live-layer-edits.md, 5.21.0)
+//
+// one save's changed cells, sent by the host as a batch the moment the menu-bar app saves, and written over `live` at
+// once, while layers.json and layers.bin are written and copied to the other half in the background (seconds on this
+// half, most of a minute on the other). every half keeps its batches, oldest first, and writes them over `live` again
+// whenever a new file is swapped in, so what a half shows only moves forward. a half drops a batch once it has applied
+// a layers.bin built from that batch's layers.json (its target) or a later batch's; one built from the layers.json the
+// batch was made against (its base) is the older file still arriving, and keeps it; any other (a reset, a merge, a save
+// the host sent as files only) drops them all, and the file wins.
+//
+// keys are the master's alone; the master sends a batch's led cells to the other half over RPC_ID_USER_FW_SYNC (qmk's
+// 32 split transactions are all taken; firmware.c tells the two apart by length), on commit and every
+// LAYERS_LIVE_SYNC_MS after, and keeps the batch until the other half answers with a layers.bin that has it, so a
+// restart there is repaired
+
+#ifndef LAYERS_LIVE_MAX_BATCHES
+#    define LAYERS_LIVE_MAX_BATCHES 4 // saves held at once, per half
+#endif
+#ifndef LAYERS_LIVE_MAX_ENTRIES
+#    define LAYERS_LIVE_MAX_ENTRIES 64 // cells held at once, per half; a bigger save goes by the files alone
+#endif
+#ifndef LAYERS_LIVE_SYNC_MS
+#    define LAYERS_LIVE_SYNC_MS 2000 // master: resends the batches the other half hasn't got in a file this often
+#endif
+#define LIVE_RPC_ENTRIES 3 // cells per rpc
+#define LIVE_RPC_QUEUE 8   // slave: rpcs waiting for the main loop
+_Static_assert(LAYERS_LIVE_MAX_ENTRIES <= 64, "staging_got is one 64-bit word");
+
+typedef struct {
+    uint32_t target;     // crc-32 of the layers.json these cells are from
+    uint32_t base;       // crc-32 of the layers.json the host compared it with
+    uint8_t  number;     // the host's, 1-255; with target, which batch this is
+    uint8_t  first;      // its cells in live_entries
+    uint8_t  count;
+    bool     in_live;    // written over `live`
+    bool     done_here;  // this half applied a layers.bin with these cells
+    bool     done_there; // master: so has the other half (or it has none of them)
+    bool     sent;       // master: sent to the other half at least once
+} live_batch_t;
+
+static uint8_t      live_entries[LAYERS_LIVE_MAX_ENTRIES][ENTRY_SIZE]; // as layers.bin's; each batch's together
+static live_batch_t batches[LAYERS_LIVE_MAX_BATCHES];                  // oldest first
+static uint8_t      batch_count;
+static live_batch_t staging; // the batch coming in (the host's on the master, the master's on the slave), after the rest
+static bool         staging_open;
+static bool         staging_held;   // master: a resend of a batch already held; commit only acks it
+static uint64_t     staging_got;    // a bit per cell received
+static uint32_t     passed[LAYERS_LIVE_MAX_BATCHES]; // slave: targets lately dropped as in a file, so a resend crossing
+static uint8_t      passed_next;                     // the drop isn't taken again
+
+// rpc, master to slave: a batch's led cells, LIVE_RPC_ENTRIES at a time. the slave answers with its own layers.bin's
+typedef struct PACKED {
+    uint8_t  tag; // LIVE_RPC_TAG
+    uint8_t  number;
+    uint8_t  count; // the batch's led cells
+    uint8_t  first; // this rpc's first
+    uint32_t target;
+    uint32_t base;
+    uint8_t  entries[LIVE_RPC_ENTRIES][ENTRY_SIZE];
+} layers_live_rpc_t;
+typedef struct PACKED {
+    uint8_t  has_file; // a format 2 layers.bin is in use
+    uint32_t crc;      // the layers.json it was built from
+    uint8_t  batches;
+} layers_live_reply_t;
+#define LIVE_RPC_TAG 'L'
+_Static_assert(sizeof(layers_live_rpc_t) == LAYERS_OVERLAY_RPC_SIZE, "layers_live_rpc_t isn't LAYERS_OVERLAY_RPC_SIZE");
+_Static_assert(sizeof(layers_live_rpc_t) <= RPC_M2S_BUFFER_SIZE && sizeof(layers_live_reply_t) <= RPC_S2M_BUFFER_SIZE, "a live edit rpc doesn't fit the split rpc buffers");
+
+// slave: the handler (serial thread) leaves rpcs here for the main loop
+static layers_live_rpc_t     rpc_queue[LIVE_RPC_QUEUE];
+static volatile uint8_t      rpc_head, rpc_tail; // the handler moves head, the main loop tail
+static volatile layers_live_reply_t rpc_reply;   // the main loop keeps it current, the handler copies it
+
+static bool live_has_cells(void) {
+    return live_in_use || batch_count > 0;
+}
+
+static bool is_led_cell(const uint8_t *e) {
+    return e[1] != KIND_KEY && e[1] != KIND_ENCODER;
+}
+
+static uint8_t used_entries(void) {
+    return batch_count ? batches[batch_count - 1].first + batches[batch_count - 1].count : 0;
+}
+
+// the n oldest batches out of the table. `live` keeps their cells: a file has them, or the swap that dropped them writes
+// `live` again
+static void drop_batches(uint8_t n) {
+    if (n == 0) return;
+    const uint8_t gone = batches[n - 1].first + batches[n - 1].count;
+    const uint8_t end  = used_entries() + (staging_open ? staging.count : 0); // staging's cells follow the table's
+    memmove(live_entries[0], live_entries[gone], (end - gone) * ENTRY_SIZE);
+    memmove(&batches[0], &batches[n], (batch_count - n) * sizeof(batches[0]));
+    batch_count -= n;
+    for (uint8_t i = 0; i < batch_count; i++) batches[i].first -= gone;
+    if (staging_open) staging.first -= gone;
+}
+
+static bool was_passed(uint32_t target) {
+    for (uint8_t i = 0; i < LAYERS_LIVE_MAX_BATCHES; i++) {
+        if (passed[i] == target && target != 0) return true;
+    }
+    return false;
+}
+
+// drops the oldest batches both halves have in a file (the slave: this one)
+static void drop_done(void) {
+    uint8_t n = 0;
+    while (n < batch_count && batches[n].done_here && (batches[n].done_there || !is_keyboard_master())) n++;
+    if (!is_keyboard_master()) {
+        for (uint8_t i = 0; i < n; i++) {
+            passed[passed_next] = batches[i].target;
+            passed_next         = (passed_next + 1) % LAYERS_LIVE_MAX_BATCHES;
+        }
+    }
+    drop_batches(n);
+}
+
+// this half just swapped in a layers.bin built from the layers.json with this crc (0: format 1)
+static void live_file_applied(uint32_t crc) {
+    int8_t newest = -1;
+    bool   older  = false;
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (batches[i].target == crc) newest = i;
+        if (batches[i].base == crc) older = true;
+    }
+    if (newest >= 0) {
+        for (int8_t i = 0; i <= newest; i++) batches[i].done_here = true;
+        drop_done();
+    } else if (!older) {
+        drop_batches(batch_count);
+    }
+}
+
+// master: the other half's answer, the layers.bin it has in use
+static void live_other_has(const layers_live_reply_t *reply) {
+    if (!reply->has_file) return;
+    int8_t newest = -1;
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (batches[i].target == reply->crc) newest = i;
+    }
+    for (int8_t i = 0; i <= newest; i++) batches[i].done_there = true;
+    drop_done();
+}
+
+static bool live_waiting(void) {
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (!batches[i].in_live) return true;
+    }
+    return false;
+}
+
+// writes the batches not yet over `live` over it, oldest first
+static void live_apply(void) {
+    for (uint8_t b = 0; b < batch_count; b++) {
+        if (batches[b].in_live) continue;
+        for (uint8_t i = 0; i < batches[b].count; i++) take_entry(&live, live_entries[batches[b].first + i]);
+        batches[b].in_live = true;
+    }
+    live_generation++;
+    if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
+}
+
+// some key, on some layer, is QK_BOOT or a way to _MGMT, with the cells from..to of live_entries over `live` over the
+// compiled layers
+static bool live_has_way_out(uint8_t from, uint8_t to) {
+    for (uint8_t l = 0; l < layer_count(); l++) {
+        if (l == _APP) continue;
+        for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
+            for (uint8_t col = 0; col < MATRIX_COLS; col++) {
+                const uint16_t slot  = row * MATRIX_COLS + col;
+                const uint8_t  arg   = layout_arg[row][col];
+                bool           found = false;
+                uint16_t       kc    = 0;
+                for (uint8_t i = to; arg && i-- > from;) {
+                    const uint8_t *e = live_entries[i];
+                    if (e[0] == l && e[1] == KIND_KEY && e[2] == arg - 1) {
+                        kc    = get16(&e[4]);
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found) kc = bit(live.key_set[l], slot) ? live.keys[l][slot] : keycode_at_keymap_location(l, row, col); // `live` is all clear without a file
+                if (reaches_mgmt(kc)) return true;
+            }
+        }
+    }
+    return false;
+}
+
+// opens staging for a batch of count cells, making room by dropping batches this half already has in a file (on the
+// master, the other half's repair goes with them); false if there's no room
+static bool live_open(uint8_t number, uint32_t target, uint32_t base, uint8_t count) {
+    staging_open = false;
+    while (batch_count > 0 && (batch_count == LAYERS_LIVE_MAX_BATCHES || used_entries() + count > LAYERS_LIVE_MAX_ENTRIES) && batches[0].done_here) {
+        drop_batches(1);
+    }
+    if (batch_count == LAYERS_LIVE_MAX_BATCHES || used_entries() + count > LAYERS_LIVE_MAX_ENTRIES) return false;
+    staging      = (live_batch_t){.number = number, .target = target, .base = base, .first = used_entries(), .count = count};
+    staging_got  = 0;
+    staging_held = false;
+    staging_open = true;
+    return true;
+}
+
+static void live_put(uint8_t index, const uint8_t *e) {
+    if (index >= staging.count) return;
+    memcpy(live_entries[staging.first + index], e, ENTRY_SIZE);
+    staging_got |= 1ULL << index;
+}
+
+static bool live_complete(void) {
+    return staging_got == (staging.count == 64 ? ~0ULL : (1ULL << staging.count) - 1);
+}
+
+// staging into the table, to be written over `live` on the main loop
+static void live_commit(void) {
+    staging.done_here = live_in_use && live.from_crc == staging.target; // the file in use already has it
+    if (is_keyboard_master()) {
+        staging.done_there = true; // unless it has a cell for the other half
+        for (uint8_t i = 0; i < staging.count; i++) {
+            if (is_led_cell(live_entries[staging.first + i])) staging.done_there = false;
+        }
+    }
+    batches[batch_count++] = staging;
+    staging_open           = false;
+}
+
+static int8_t held_batch(uint8_t number, uint32_t target) {
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (batches[i].number == number && batches[i].target == target) return i;
+    }
+    return -1;
+}
+
+// master: the host's live edit requests; the reply's result
+static uint8_t live_begin(const uint8_t *data) {
+    const uint8_t  number = data[6];
+    const uint32_t target = get32(&data[7]), base = get32(&data[11]), layout = get32(&data[15]);
+    const uint8_t  count  = data[19];
+    staging_open          = false;
+    if (layout != layout_id) return LIVE_OTHER_FIRMWARE;
+    if (number == 0 || count == 0) return LIVE_BAD;
+    if (safe_start) return LIVE_REFUSED;
+    if (held_batch(number, target) >= 0) {
+        // the host didn't hear the ack and sent it again: take the cells, and only ack the commit
+        staging      = (live_batch_t){.number = number, .target = target, .first = used_entries(), .count = 0};
+        staging_held = true;
+        staging_open = true;
+        return LIVE_OK;
+    }
+    if (count > LAYERS_LIVE_MAX_ENTRIES) return LIVE_FULL;
+    return live_open(number, target, base, count) ? LIVE_OK : LIVE_FULL;
+}
+
+static void live_entries_in(const uint8_t *data) {
+    if (!staging_open || staging_held || data[6] != staging.number) return;
+    const uint8_t first = data[7];
+    for (uint8_t i = 0; i < 4; i++) live_put(first + i, &data[8 + i * ENTRY_SIZE]);
+}
+
+static uint8_t live_commit_in(const uint8_t *data) {
+    if (!staging_open || data[6] != staging.number) return LIVE_BAD;
+    if (staging_held) {
+        staging_open = false;
+        return LIVE_OK;
+    }
+    if (!live_complete()) return LIVE_BAD; // staging stays open for the rest
+    bool keys = false;
+    for (uint8_t i = 0; i < staging.count; i++) {
+        const uint8_t *e = live_entries[staging.first + i];
+        if (!take_entry(NULL, e)) {
+            staging_open = false;
+            return LIVE_BAD;
+        }
+        keys |= e[1] == KIND_KEY;
+    }
+    // the batches not yet written over `live` (keys held), then this one
+    uint8_t from = staging.first;
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (!batches[i].in_live) {
+            from = batches[i].first;
+            break;
+        }
+    }
+    // as a file: refused if it would lock the keyboard out, unless the compiled layers have no way out either
+    if (keys && !live_has_way_out(from, staging.first + staging.count) && has_way_out(NULL)) {
+        staging_open = false;
+        return LIVE_REFUSED;
+    }
+    live_commit();
+    return LIVE_OK;
+}
+
+// master: sends a batch's led cells to the other half; false if the link failed
+static bool live_send(live_batch_t *b) {
+    layers_live_rpc_t rpc = {.tag = LIVE_RPC_TAG, .number = b->number, .target = b->target, .base = b->base};
+    for (uint8_t i = 0; i < b->count; i++) {
+        if (is_led_cell(live_entries[b->first + i])) rpc.count++;
+    }
+    uint8_t led = 0;
+    for (uint8_t i = 0; i < b->count; i++) {
+        const uint8_t *e = live_entries[b->first + i];
+        if (!is_led_cell(e)) continue;
+        memcpy(rpc.entries[led % LIVE_RPC_ENTRIES], e, ENTRY_SIZE);
+        led++;
+        if (led % LIVE_RPC_ENTRIES == 0 || led == rpc.count) {
+            rpc.first = (led - 1) / LIVE_RPC_ENTRIES * LIVE_RPC_ENTRIES;
+            layers_live_reply_t reply;
+            if (!transaction_rpc_exec(RPC_ID_USER_FW_SYNC, sizeof(rpc), &rpc, sizeof(reply), &reply)) return false;
+            live_other_has(&reply); // may drop batches, b among them, and move the rest
+            const int8_t at = held_batch(rpc.number, rpc.target);
+            if (at < 0) return true;
+            b = &batches[at];
+            memset(rpc.entries, 0, sizeof(rpc.entries));
+        }
+    }
+    b->sent = true;
+    return true;
+}
+
+// master: a new batch at once, then every LAYERS_LIVE_SYNC_MS while the other half hasn't got one in a file
+static void live_sync_task(void) {
+    static uint32_t last;
+    if (batch_count == 0) return; // no timer read on an idle pass
+    bool due = timer_elapsed32(last) >= LAYERS_LIVE_SYNC_MS;
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (!batches[i].done_there && !batches[i].sent) due = true;
+    }
+    if (!due) return;
+    last = timer_read32();
+    for (uint8_t i = 0; i < batch_count; i++) {
+        if (batches[i].done_there) continue;
+        const uint8_t  number = batches[i].number;
+        const uint32_t target = batches[i].target;
+        if (!live_send(&batches[i])) return;
+        // a reply can drop batches: carry on after this one, wherever it is now (the rest go next pass if it's gone)
+        const int8_t at = held_batch(number, target);
+        if (at < 0) return;
+        i = at;
+    }
+}
+
+// slave, on the serial thread mid-transaction (firmware.c's handler): queues the rpc and answers
+bool layers_overlay_rpc(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
+    if (in_len != sizeof(layers_live_rpc_t) || ((const layers_live_rpc_t *)in_data)->tag != LIVE_RPC_TAG) return false;
+    const uint8_t next = (rpc_head + 1) % LIVE_RPC_QUEUE;
+    if (next != rpc_tail) { // full: the master's resend brings it again
+        memcpy(&rpc_queue[rpc_head], in_data, sizeof(layers_live_rpc_t));
+        rpc_head = next;
+    }
+    if (out_len == sizeof(layers_live_reply_t)) memcpy(out_data, (const void *)&rpc_reply, sizeof(layers_live_reply_t));
+    return true;
+}
+
+// slave: one of the master's rpcs into staging, and staging into the table once it has every cell
+static void live_rpc_one(const layers_live_rpc_t *rpc) {
+    if (held_batch(rpc->number, rpc->target) >= 0 || was_passed(rpc->target)) return;
+    if (live_in_use && live.from_crc == rpc->target) return; // the file in use already has it
+    if (!staging_open || staging.number != rpc->number || staging.target != rpc->target) {
+        if (rpc->count == 0 || rpc->count > LAYERS_LIVE_MAX_ENTRIES) return;
+        // no room: the oldest go (this half shows the newest; its files bring the rest)
+        while (batch_count > 0 && (batch_count == LAYERS_LIVE_MAX_BATCHES || used_entries() + rpc->count > LAYERS_LIVE_MAX_ENTRIES)) {
+            drop_batches(1);
+        }
+        live_open(rpc->number, rpc->target, rpc->base, rpc->count);
+    }
+    for (uint8_t i = 0; i < LIVE_RPC_ENTRIES; i++) live_put(rpc->first + i, rpc->entries[i]);
+    if (!live_complete()) return;
+    for (uint8_t i = 0; i < staging.count; i++) {
+        if (!take_entry(NULL, live_entries[staging.first + i])) {
+            staging_open = false;
+            return;
+        }
+    }
+    live_commit();
+}
+
+// slave: the master's batches into the table
+static void live_rpc_take(void) {
+    while (rpc_tail != rpc_head) {
+        live_rpc_one(&rpc_queue[rpc_tail]);
+        rpc_tail = (rpc_tail + 1) % LIVE_RPC_QUEUE;
+    }
+}
+
+static void live_task(void) {
+    if (!is_keyboard_master()) {
+        live_rpc_take();
+        rpc_reply.has_file = live_in_use && live.from_crc != 0;
+        rpc_reply.crc      = live.from_crc;
+        rpc_reply.batches  = batch_count;
+    }
+    if (live_waiting() && !(is_keyboard_master() && any_key_down())) live_apply();
+    if (is_keyboard_master()) live_sync_task();
+}
+
 // ---- main loop
 
 void layers_overlay_post_init(void) {
@@ -333,36 +751,42 @@ void layers_overlay_post_init(void) {
     }
 }
 
-static bool any_key_down(void) {
-    for (uint8_t row = 0; row < MATRIX_ROWS; row++) {
-        if (matrix_get_row(row)) return true;
-    }
-    return false;
-}
-
-void layers_overlay_task(void) {
+static void swap_task(void) {
     if (!pending_ready) return;
     if (is_keyboard_master() && any_key_down()) return; // the old one stays in use meanwhile
     if (!chMtxTryLock(&lock)) return; // the file thread is loading a newer one
     layers_overlay_status_t status = pending_status;
     if (status == LAYERS_OVERLAY_APPLIED && safe_start) status = LAYERS_OVERLAY_SAFE_START;
+    bool swapped = true;
     if (status == LAYERS_OVERLAY_APPLIED) {
         memcpy(&live, &pending, sizeof(live));
         live_in_use = true;
-        live_generation++;
+        live_file_applied(live.from_crc);
     } else if (status != LAYERS_OVERLAY_STALE || !live_in_use) {
         memset(&live, 0, sizeof(live));
         live_in_use = false;
-        live_generation++;
-    } // stale with a file in use: keep it until its matching layers.json or layers.bin arrives
+        if (status == LAYERS_OVERLAY_NONE) drop_batches(batch_count); // LAYERS_RESET, or no layers.bin yet
+    } else {
+        swapped = false; // stale with a file in use: keep it until its matching layers.json or layers.bin arrives
+    }
     live_status   = status;
     pending_ready = false;
     chMtxUnlock(&lock);
-    if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
+    if (swapped) {
+        // the live edits still held go back over the new `live`; live_task writes them this pass
+        for (uint8_t i = 0; i < batch_count; i++) batches[i].in_live = false;
+        live_generation++;
+        if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
+    }
+}
+
+void layers_overlay_task(void) {
+    swap_task();
+    live_task();
 }
 
 bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return false;
     if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
         const uint16_t slot = key.row * MATRIX_COLS + key.col;
         if (!bit(live.key_set[layer], slot)) return false;
@@ -379,7 +803,7 @@ bool layers_overlay_keycode(uint8_t layer, keypos_t key, uint16_t *keycode) {
 }
 
 bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h, uint8_t *s) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return false;
     if (dpad ? index >= DPAD_LEDS : index >= KEY_LEDS) return false;
     const uint16_t at = dpad ? KEY_LEDS + index : index;
     if (!bit(live.led_set[layer], at)) return false;
@@ -389,7 +813,7 @@ bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h,
 }
 
 bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return false;
     if (encoder >= NUM_ENCODERS || which >= ENCODER_LEDS) return false;
     if (!(live.encoder_led_set[layer] & (1UL << (encoder * ENCODER_LEDS + which)))) return false;
     *h = live.encoder_leds[layer][encoder][which][0];
@@ -398,7 +822,7 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
 }
 
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return false;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return false;
     if (!(live.layer_colour_set & (1U << layer))) return false;
     *h = live.layer_colour[layer][0];
     *s = live.layer_colour[layer][1];
@@ -406,7 +830,7 @@ bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s) {
 }
 
 const char *layers_overlay_layer_label(uint8_t layer) {
-    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_in_use) return NULL;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return NULL;
     if (!(live.label_set & (1U << layer)) || live.label[layer][0] == '\0') return NULL;
     return live.label[layer];
 }
@@ -436,6 +860,26 @@ void layers_overlay_receive(const uint8_t *data) {
             out[12] = keymap_layer_count();
             out[13] = live.entries >> 8;
             out[14] = live.entries;
+            out[15] = batch_count; // live edits held (5.21.0)
+            out[16] = batch_count ? batches[batch_count - 1].number : 0;
+            {
+                const uint32_t crc = live_in_use ? live.from_crc : 0; // the layers.json the file in use was built from
+                out[17]            = crc >> 24;
+                out[18]            = crc >> 16;
+                out[19]            = crc >> 8;
+                out[20]            = crc;
+            }
+            break;
+        case LAYERS_LIVE_BEGIN:
+            out[6] = live_begin(data);
+            out[7] = data[6];
+            break;
+        case LAYERS_LIVE_ENTRIES:
+            live_entries_in(data);
+            return; // no reply
+        case LAYERS_LIVE_COMMIT:
+            out[6] = live_commit_in(data);
+            out[7] = data[6];
             break;
         case LAYERS_NAME: {
             const uint8_t index = data[6];
