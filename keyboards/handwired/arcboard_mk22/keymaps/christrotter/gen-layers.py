@@ -24,7 +24,10 @@ layers.json:
               change both without a flash (layers_overlay.c, 5.20.0)
     keys: LAYOUT's order, rows of 12, 12, 12, 12, 10, 6, 10, each a C keycode expression ("KC_A", "MO(_NAV)", ...)
     leds: LEDMAP's order, rows of 12, 12, 12, 12, 10 (the key rows), each a colour name from rgb_ledmaps.h /
-          keymap.h ("CYAN", "___t___" transparent, "___o___" off, "___b___" the base effect)
+          keymap.h ("CYAN", "___t___" transparent, "___o___" off, "___b___" the base effect), or [hue, sat], 0-255
+          each, for a colour with no name (qmk-hid-host's Custom…; written as LED_HS(h, s)). [255, 255] and
+          [254, 255] are ___t___ and ___o___, so they're refused: write the name. The same goes for dpad,
+          encoderLeds and pedalLeds
     dpad: DPADMAP's order, counter-clockwise from 12 o'clock, left half then right
     encoders: ENCODER_CCW_CW's order: left top lower, left top upper, left ring, right top lower, right top upper,
               right ring
@@ -61,6 +64,10 @@ ENCODERS = 6
 ENCODER_LEDS = 3 # its own, ccw, cw: encoder_leds.h's ENCODER_LED_*
 PEDAL_ROWS = [4, 4] # a foot each, left then right: left, toe, ball, right
 PEDAL_PARTS = ["pedalKeys", "pedalLeds"]
+# the parts whose cells are colours: a name, or [hue, sat] for one without
+LED_PARTS = ["leds", "dpad", "encoderLeds", "pedalLeds"]
+# what ___t___ and ___o___ are (rgb_ledmaps.h): a led [h, s] can't be either, or it would mean them
+RESERVED_LEDS = {(255, 255): "___t___", (254, 255): "___o___"}
 # the pedals' generated layers, from this file's pedal parts (arcpedals_mk2's layers-on-pedals.md)
 PEDALS_DIR = KEYBOARD_DIR.parent / "arcpedals_mk2" / "keymaps" / "christrotter"
 PEDALS_TARGET = PEDALS_DIR / "layers.c"
@@ -77,13 +84,22 @@ class BadSource(Exception):
     pass
 
 
+def is_hue_sat(cell):
+    return isinstance(cell, list) and len(cell) == 2 and all(type(v) is int and 0 <= v <= 255 for v in cell)
+
+
 def check_rows(layer, field, rows, lengths):
     if not isinstance(rows, list) or [len(r) if isinstance(r, list) else -1 for r in rows] != lengths:
         raise BadSource(f"{layer}: {field} must be rows of {lengths}")
     for row in rows:
         for cell in row:
+            if field in LED_PARTS and is_hue_sat(cell):
+                if tuple(cell) in RESERVED_LEDS:
+                    raise BadSource(f"{layer}: {field} has {cell}, which is {RESERVED_LEDS[tuple(cell)]}: write the name")
+                continue
             if not isinstance(cell, str) or not cell.strip():
-                raise BadSource(f"{layer}: {field} has an empty or non-text cell")
+                raise BadSource(f"{layer}: {field} has an empty or non-text cell"
+                                + (", or a colour that isn't [hue, sat]" if field in LED_PARTS else ""))
 
 
 def check_label_and_colour(name, layer):
@@ -157,6 +173,18 @@ def filled(layer):
     }
 
 
+def led_c(cell):
+    """A led cell as C: its name, or LED_HS(h, s) (rgb_ledmaps.h) for [h, s], whose parentheses keep its comma inside
+    LEDMAP() and DPADMAP()'s arguments."""
+    return f"LED_HS({cell[0]}, {cell[1]})" if isinstance(cell, list) else cell
+
+
+def as_c(layer):
+    """A filled layer with its led parts' cells as C."""
+    return {**layer, **{part: [[led_c(c) for c in row] for row in layer[part]]
+                        for part in LED_PARTS if part in layer}}
+
+
 def column(j, n):
     """A cell's column: each half starts at its own column (0 left, 6 right), so short rows line up with long ones."""
     return j if j < n // 2 else 6 + j - n // 2
@@ -199,7 +227,7 @@ HOST_NOTES = {
 
 def generate(data, defines):
     layers = data["layers"]
-    full = [filled(l) for l in layers]
+    full = [as_c(filled(l)) for l in layers]
     host = {l["name"] for l in layers if l.get("host")}
     name_width = max(len(l["name"]) for l in layers) + 2
     out = [
@@ -527,6 +555,8 @@ def colour_defines():
 
 
 def pedal_led(defines, layer, name):
+    if isinstance(name, list):
+        return f"{{{name[0]}, {name[1]}, 1}}"
     if name in PEDAL_LED_HOW:
         return f"{{0, 0, {PEDAL_LED_HOW[name]}}}"
     values = expand(defines, name)

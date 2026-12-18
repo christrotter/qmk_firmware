@@ -41,6 +41,9 @@
 // base effect: like ___t___ the led shows the rgb matrix effect, but it stops the layer walk, so an ___o___ below
 // doesn't turn it off. hue 0 sat 0 is skipped when drawing
 #define ___b___ {0, 0}
+// a colour with no name, as layers.json's [hue, sat] (gen-layers.py, from qmk-hid-host's Custom…): a function-like
+// macro, so its comma stays inside LEDMAP() and DPADMAP()'s arguments
+#define LED_HS(h, s) {h, s, 255}
 
 typedef uint8_t ledmap[RGB_MATRIX_LED_COUNT][3];
 extern const ledmap ledmaps[];
