@@ -2,7 +2,7 @@
 
 A keyboard's defaults become a **template**: a versioned board definition kept in the repo, holding the whole config (every layer, the custom keycodes and every colour). A **board**, the config a keyboard actually runs, is created from a template and remembers which template and version it came from. When the template gets a new version, the board can take it in with **Pull Latest Template**. "Factory" is renamed "template" everywhere, and Use Factory becomes **Use Default**. The user's design (2026-12-19, `improvements.md`'s Ideas); to be built in a later session.
 
-**Status:** designed 2026-12-19. Phases 0 and 1 built 2026-12-19 (qmk-hid-host and this repo; not yet on the keyboard: the next build and flash gives it the template's factory file). The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
+**Status:** designed 2026-12-19. Phases 0, 1 and 2 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2; built, not yet flashed or checked on the board). The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
 
 ## Why
 
@@ -115,6 +115,13 @@ A cell the board still has at the old default takes the new default; a cell the 
 - Phase 1: `board-templates/arcboard-mk22/template.json` (1.0.0: the keymap's `layers.json` as committed at `91acbc0601`, without `homeBase`) and `CHANGELOG.md`. `gen-layers.py` reads the template (checked: `format` 1, `id` its folder's name, `name`, `device`, a semver `version`, then the layers and keycodes as before), and compiles in, as `layers-factory.json`, the template as a board holds it (`--factory`: `version` 1, `template`, the layers and keycodes, canonically formatted); `build.sh` archives that as `<build>.layers.json`; `build-checks.py`'s lockout check reads the template. `--format` formats the template, `--format-board [path]` a board. The generated code is the same apart from its comments.
 - A board records `"template": {"id", "version"}` after `version` (gen-layers.py, qmk-hid-host's `layer_file.rs` and `LayerFile.swift` all write it so, checked byte for byte on the board and the factory file). The keymap's `layers.json` has it by hand. qmk-hid-host's `factory_merge` takes a new factory file's `template` over the board's, since the layers it merges in are that version's.
 - The app compares with the repo's template when no keyboard has given its `layers-factory.json` (`FirmwareRepo.templateFile`); qmk-hid-host's tests that check the firmware against its factory layers read the template.
+
+## Built (phase 2, 2026-12-19, firmware 5.27.2)
+
+- `template.json`'s `colours`: `names` (in the editor's order, each another colour's name, `[h, s]` or `[h, s, v]`) are `keymap.h`'s old colour `#define`s, generated into `template_colours.h`, which `keymap.h` includes; `encoders`, by slot (`L_TOP_LOWER` ... `R_RING`), each `{"still", "up", "down"}` a colour name or `[h, s]` (white is `[0, 0]`), are `config.h`'s old `LEFT_ENC1_COLOUR` ... `RIGHT_RING_DOWN_COLOUR` (removed), generated into `layers.c`'s `encoder_default_colours`, which `encoder_leds.c` reads. `gen-layers.py` checks both. The numbers came out the same as `config.h`'s, and `layer-names.json`'s colours are unchanged.
+- `layer-names.json` gains `encoders`, `[{"slot", "still", "up", "down"}]` as `[h, s, v]`, in the encoders' order, so a Mac without the repo knows the defaults: the app's board falls back to it (`LedColours.encoderDefault`); at home base `LedColours(repo:)` reads the repo's generated `layer-names.json`. The renders came out pixel for pixel the same.
+- The keyboard's own colour names (`arcboard_mk22.h`'s `RED` ... `BLACK`) and QMK's stay in their headers: they're the keyboard's palette, not the template's.
+- The template stays 1.0.0: no keyboard had run it, and the values didn't change.
 
 ## Open questions (all decided 2026-12-19: the recommendations)
 
