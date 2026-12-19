@@ -4,7 +4,7 @@ The keyboard's defaults (board-templates.md): every layer, the custom keycodes a
 records the version it came from (its `layers.json`'s `template`). Newest first, one section per version.
 
 Versions: major when the layers or the layout change (a layer added, removed or reordered, the device's LAYOUT), minor
-when keys, leds or keycodes change, patch for colours and labels only.
+when keys or keycodes change, patch for leds, colours and labels only.
 
 ## 1.0.0 (2026-12-19)
 

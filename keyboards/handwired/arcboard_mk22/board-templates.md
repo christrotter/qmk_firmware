@@ -2,7 +2,7 @@
 
 A keyboard's defaults become a **template**: a versioned board definition kept in the repo, holding the whole config (every layer, the custom keycodes and every colour). A **board**, the config a keyboard actually runs, is created from a template and remembers which template and version it came from. When the template gets a new version, the board can take it in with **Pull Latest Template**. "Factory" is renamed "template" everywhere, and Use Factory becomes **Use Default**. The user's design (2026-12-19, `improvements.md`'s Ideas); to be built in a later session.
 
-**Status:** designed 2026-12-19. Phases 0, 1 and 2 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2; built, not yet flashed or checked on the board). The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
+**Status:** designed 2026-12-19. Phases 0 to 3 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2; built, not yet flashed or checked on the board; phase 3 not yet tried in the app by the user). Phase 4 to do. The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
 
 ## Why
 
@@ -122,6 +122,13 @@ A cell the board still has at the old default takes the new default; a cell the 
 - `layer-names.json` gains `encoders`, `[{"slot", "still", "up", "down"}]` as `[h, s, v]`, in the encoders' order, so a Mac without the repo knows the defaults: the app's board falls back to it (`LedColours.encoderDefault`); at home base `LedColours(repo:)` reads the repo's generated `layer-names.json`. The renders came out pixel for pixel the same.
 - The keyboard's own colour names (`arcboard_mk22.h`'s `RED` ... `BLACK`) and QMK's stay in their headers: they're the keyboard's palette, not the template's.
 - The template stays 1.0.0: no keyboard had run it, and the values didn't change.
+
+## Built (phase 3, 2026-12-19, qmk-hid-host only)
+
+- Settings' Keyboard row lists the repo's templates, "arcboard mk22 (template 1.0.0)". While one is picked, an orange band under the window's top says "Editing the template arcboard mk22 1.0.0. The keyboard isn't changed.", the Keyboard tab lists only the base layers (no app profiles: they're the board's), and it and the Keycodes tab show and save `template.json`. The home base questions and the keyboard's status wait; the bar says how many changes there are since the template's last commit.
+- The change dots, Use Default and Reset Layer compare with the template as last committed (`git show HEAD:`), so its unreleased edits show; after a commit they're gone.
+- The app writes the template as `gen-layers.py --format` does, its `colours` kept as the file has them (the app doesn't edit colours yet).
+- **Release** in the bar: Patch / Minor / Major (suggested from the change: major for layers added, removed or reordered, minor for keys or keycodes, patch for leds, colours and labels), a changelog line, and Release x.y.z, which writes the version into `template.json` and a section at the top of `CHANGELOG.md`. The commit is the person's; Release waits for it before the next one.
 
 ## Open questions (all decided 2026-12-19: the recommendations)
 
