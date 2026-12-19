@@ -2,7 +2,7 @@
 
 A keyboard's defaults become a **template**: a versioned board definition kept in the repo, holding the whole config (every layer, the custom keycodes and every colour). A **board**, the config a keyboard actually runs, is created from a template and remembers which template and version it came from. When the template gets a new version, the board can take it in with **Pull Latest Template**. "Factory" is renamed "template" everywhere, and Use Factory becomes **Use Default**. The user's design (2026-12-19, `improvements.md`'s Ideas); to be built in a later session.
 
-**Status:** designed 2026-12-19. Phases 0 to 3 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2), flashed and checked by the user 2026-12-19 (the board looks the same; Release looks good). Phase 4 redesigned with the user 2026-12-19 (Upgrade in the devices list) and built the same day (qmk-hid-host only), not yet checked by the user. The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
+**Status:** designed 2026-12-19. Phases 0 to 3 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2), flashed and checked by the user 2026-12-19 (the board looks the same; Release looks good). Phase 4 redesigned with the user 2026-12-19 (Upgrade in the devices list) and built the same day (qmk-hid-host only); the user upgraded the board from 1.0.0 to 1.1.0 with it 2026-12-19. The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
 
 ## Why
 
@@ -140,7 +140,8 @@ The board's template and version are shown where its device is: Settings' Host d
 - **A flash changes only the firmware:** the host's `factory_merge` runs only when the new `layers-factory.json` has no `template` or its layer list differs from the board's (`layer_file::factory_merges`, tested); otherwise it logs `layers: a new factory file (template x); the board keeps its own version: Upgrade in Settings takes it`.
 - The change dots, Use Default and Reset Layer, and the Keycodes tab's dots, compare with the template at the board's version (`BoardTemplates.boardDefaults`), falling back to the keyboard's `layers-factory.json`, then the repo's template.
 - Add Device asks for the new row's template and version (newest by default, or None for pedals and devices without one), kept in its config entry as `"template": {"id", "version"}`.
-- Not yet: the taken cells marked on the board after an upgrade; seeding a new device's board from the version it asked for (the host doesn't read the entry's `template` yet).
+- The keys an upgrade brought in are marked on the Keyboard tab's board with an orange diamond (a hollow square in the 8-bit looks; the change dot is the other corner), each while it keeps the value it came in with: `board-marks.json` next to the config (`{reason, at, cells}`), which Apply writes and its undo puts back. The tab's band says "2 keys came in with the upgrade to arcboard mk22 1.1.0" with Clear Marks. Bring Them In can mark its keys the same way.
+- Not yet: seeding a new device's board from the version it asked for (the host doesn't read the entry's `template` yet).
 
 ## Open questions (all decided 2026-12-19: the recommendations)
 
