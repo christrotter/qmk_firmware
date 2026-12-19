@@ -2,7 +2,7 @@
 
 A keyboard's defaults become a **template**: a versioned board definition kept in the repo, holding the whole config (every layer, the custom keycodes and every colour). A **board**, the config a keyboard actually runs, is created from a template and remembers which template and version it came from. When the template gets a new version, the board can take it in with **Pull Latest Template**. "Factory" is renamed "template" everywhere, and Use Factory becomes **Use Default**. The user's design (2026-12-19, `improvements.md`'s Ideas); to be built in a later session.
 
-**Status:** designed 2026-12-19, nothing built. The user's decisions are marked **(decided)**. What's still open is under "Open questions", each with a recommendation.
+**Status:** designed 2026-12-19. Phases 0 and 1 built 2026-12-19 (qmk-hid-host and this repo; not yet on the keyboard: the next build and flash gives it the template's factory file). The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
 
 ## Why
 
@@ -109,7 +109,14 @@ A cell the board still has at the old default takes the new default; a cell the 
 3. **Editing a template (app):** the Settings entry, the no-functionality mode and its band, Save to `template.json`, Release with version and changelog.
 4. **Pull Latest Template and New Board from Template (host, app):** the notice, the three-way merge (`factory_merge` generalised), the marks, and seeding a board from a template.
 
-## Open questions
+## Built (phases 0 and 1, 2026-12-19)
+
+- Phase 0: the menu-bar app says "template" where it said "factory" (the bar, the board's tooltips, the Keycodes tab, Build & Flash's preflight), and Use Factory is **Use Default** (the key editor, the Keycodes tab's popover, its undo name). The code keeps its `factory` names, and the files theirs (`layers-factory.json`, question 6).
+- Phase 1: `board-templates/arcboard-mk22/template.json` (1.0.0: the keymap's `layers.json` as committed at `91acbc0601`, without `homeBase`) and `CHANGELOG.md`. `gen-layers.py` reads the template (checked: `format` 1, `id` its folder's name, `name`, `device`, a semver `version`, then the layers and keycodes as before), and compiles in, as `layers-factory.json`, the template as a board holds it (`--factory`: `version` 1, `template`, the layers and keycodes, canonically formatted); `build.sh` archives that as `<build>.layers.json`; `build-checks.py`'s lockout check reads the template. `--format` formats the template, `--format-board [path]` a board. The generated code is the same apart from its comments.
+- A board records `"template": {"id", "version"}` after `version` (gen-layers.py, qmk-hid-host's `layer_file.rs` and `LayerFile.swift` all write it so, checked byte for byte on the board and the factory file). The keymap's `layers.json` has it by hand. qmk-hid-host's `factory_merge` takes a new factory file's `template` over the board's, since the layers it merges in are that version's.
+- The app compares with the repo's template when no keyboard has given its `layers-factory.json` (`FirmwareRepo.templateFile`); qmk-hid-host's tests that check the firmware against its factory layers read the template.
+
+## Open questions (all decided 2026-12-19: the recommendations)
 
 1. **One file or two per template?** Recommendation: two, `template.json` and `CHANGELOG.md`. The changelog is for people and diffs well as Markdown; the template is for tools.
 2. **A full copy or only differences for a board?** Recommendation: a full copy, as `layers.json` is today. The keyboard needs every cell, the per-cell merge and sync already work on full files, and the template version tells what it came from. Differences would make every reader need the template.

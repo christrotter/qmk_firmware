@@ -167,16 +167,18 @@ def reaches_mgmt(cell):
 def check_pre(args):
     checks = Checks()
 
-    # the factory layers alone must have a way out, as layers_overlay.c's has_way_out checks with the overlay over them
+    # the factory layers (the board template, board-templates.md) alone must have a way out, as layers_overlay.c's
+    # has_way_out checks with the overlay over them
+    template = KEYBOARD / "board-templates" / "arcboard-mk22" / "template.json"
     try:
-        layers = json.loads((KEYMAP / "layers.json").read_text())["layers"]
+        layers = json.loads(template.read_text())["layers"]
         way_out = [layer["name"] for layer in layers if not layer.get("host") for row in layer["keys"] for cell in row if reaches_mgmt(cell)]
         if way_out:
             checks.passed("layers", f"QK_BOOT or a way to _MGMT on {', '.join(sorted(set(way_out)))}")
         else:
             checks.fail("layers", "no key on any layer is QK_BOOT or reaches _MGMT: this firmware would lock you out")
     except (OSError, ValueError, KeyError, TypeError) as e:
-        checks.fail("layers", f"layers.json: {e}")
+        checks.fail("layers", f"template.json: {e}")
 
     version = (KEYBOARD / "VERSION").read_text().strip()
     if version_tuple(version) is None:

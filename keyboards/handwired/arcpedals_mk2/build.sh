@@ -121,10 +121,11 @@ archive_pair() {
 }
 
 do_build() {
-    # the layers come from the mk22's layers.json, through its gen-layers.py, which writes keymaps/christrotter/layers.c
-    # and layers.h here as well as the mk22's own (layers-on-pedals.md)
+    # the layers come from the mk22's board template (board-templates/arcboard-mk22/template.json), through its
+    # gen-layers.py, which writes keymaps/christrotter/layers.c and layers.h here as well as the mk22's own
+    # (layers-on-pedals.md)
     if ! python3 "$KB_DIR/../arcboard_mk22/keymaps/christrotter/gen-layers.py"; then
-        echo "ERROR: the mk22's layers.json is bad; firmware not built"
+        echo "ERROR: the mk22's board template is bad; firmware not built"
         exit 1
     fi
     echo "INFO: Linting code..."

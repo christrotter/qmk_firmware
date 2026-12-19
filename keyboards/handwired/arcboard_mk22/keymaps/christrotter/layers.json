@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "template": {"id": "arcboard-mk22", "version": "1.0.0"},
   "homeBase": {"name": "Chrisro2", "id": "c4521220a2153f8c"},
   "layers": [
     {

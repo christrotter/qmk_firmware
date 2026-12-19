@@ -1,18 +1,32 @@
 #!/usr/bin/env python3
 """Generates layers.c (the keymap, the key, dpad and encoder led maps, the encoder map, the layer names, labels and
-colours) from layers.json.
+colours) from the board template (board-templates.md).
 
-layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), then run this, or let build.sh run it.
-layers.c is generated and committed; don't edit it. keymap.c #includes it.
+The template, board-templates/arcboard-mk22/template.json, is the source: the keyboard's defaults, versioned, with
+board-templates/arcboard-mk22/CHANGELOG.md. Edit it (by hand, for now), give it a new version and a changelog line, then
+run this, or let build.sh run it. layers.c is generated and committed; don't edit it. keymap.c #includes it.
+keymaps/christrotter/layers.json is a board, not a source: at home base it's the Mac's working copy, which qmk-hid-host
+syncs with the keyboard. The image carries the template as a board's layers.json would hold it (--factory), which the
+keyboard writes to its flash as layers-factory.json and seeds a board from (layers_seed.c).
 
-    gen-layers.py            write layers.c from layers.json
-    gen-layers.py --check    exit 1 if layers.c, factory_keycodes.h, layer-names.json or layer_files.inc isn't what the
-                             sources make
-    gen-layers.py --format   rewrite layers.json in the canonical layout (one row per line), after an edit
+    gen-layers.py                  write layers.c from the template
+    gen-layers.py --check          exit 1 if layers.c, factory_keycodes.h, layer-names.json or layer_files.inc isn't
+                                   what the sources make
+    gen-layers.py --format         rewrite the template in the canonical layout (one row per line), after an edit
+    gen-layers.py --format-board [path]
+                                   rewrite a board (keymaps/christrotter/layers.json without a path) the same way
+    gen-layers.py --factory        print the template as a board's layers.json holds it: layers-factory.json
 
-layers.json:
-    {"version": 1, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ], "keycodes"?: {name: {entry}}}    the layers in
-    the order the arrays list them; homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used
+template.json:
+    {"format": 1, "id": "arcboard-mk22", "name": "arcboard mk22", "version": "1.0.0", "device": "arcboard_mk22",
+     "layers": [ {layer}, ... ], "keycodes"?: {name: {entry}}}    id names the template (its folder), version is its
+    semver (major: the layers or the layout change; minor: keys, keycodes; patch: colours and labels only), device the
+    qmk-hid-host device definition it's drawn with; layers and keycodes as a board's below
+
+a board, layers.json:
+    {"version": 1, "template"?: {"id", "version"}, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ],
+     "keycodes"?: {name: {entry}}}    the layers in the order the arrays list them; template names the template and
+    version the board came from; homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used
     here; keycodes (optional) are the custom keycodes the menu-bar app's Keycodes tab makes (custom-keycodes.md): the
     single ones (combo, modTap, layerTap, layer, oneShot, alias) become factory_keycodes.h's #defines, the behaviours
     (text, macro, tapHold) the factory_keycodes table at the end of layers.c, which the keyboard runs, numbered from
@@ -44,7 +58,7 @@ layers.json:
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer config.h's colour; ___b___ stops there at config.h's colour
-Exit codes: 0 done (or up to date), 1 out of date (--check), 2 bad layers.json.
+Exit codes: 0 done (or up to date), 1 out of date (--check), 2 bad template or board.
 """
 
 import json
@@ -53,7 +67,15 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "layers.json"
+KEYBOARD_DIR = HERE.parent.parent
+TEMPLATE_ID = "arcboard-mk22"
+# the template the image is built from (board-templates.md), and its changelog
+SOURCE = KEYBOARD_DIR / "board-templates" / TEMPLATE_ID / "template.json"
+CHANGELOG = SOURCE.parent / "CHANGELOG.md"
+# this keymap's board: at home base, a Mac's working copy (--format-board's default)
+BOARD = HERE / "layers.json"
+TEMPLATE_FIELDS = ["format", "id", "name", "version", "device"]
+SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 TARGET = HERE / "layers.c"
 # the names layers.json uses, for a Mac without this repo (layers-on-keyboard.md): generated and committed, like layers.c
 NAMES_TARGET = HERE / "layer-names.json"
@@ -61,7 +83,6 @@ NAMES_TARGET = HERE / "layer-names.json"
 KEYCODES_TARGET = HERE / "factory_keycodes.h"
 # both files as C data, compiled into the image so the keyboard can write them to its flash (layers_seed.c)
 FILES_TARGET = HERE / "layer_files.inc"
-KEYBOARD_DIR = HERE.parent.parent
 QMK_DIR = HERE.parents[4]
 
 KEY_ROWS = [12, 12, 12, 12, 10, 6, 10]
@@ -138,13 +159,49 @@ def layer_colour(defines, layer):
     return [int(values[0]), int(values[1])]
 
 
-def load(path=SOURCE):
+def load_template(path=SOURCE):
+    """The template, checked: its own fields, then its layers and keycodes as a board's."""
     try:
         data = json.loads(path.read_text())
     except (OSError, ValueError) as e:
         raise BadSource(f"can't read {path.name}: {e}")
-    if data.get("version") != 1 or not isinstance(data.get("layers"), list) or not data["layers"]:
+    if data.get("format") != 1:
+        raise BadSource('expected {"format": 1, ...}')
+    if data.get("id") != path.parent.name:
+        raise BadSource(f"id {data.get('id')!r} isn't its folder's name, {path.parent.name!r}")
+    for field in ("name", "device"):
+        if not isinstance(data.get(field), str) or not data[field]:
+            raise BadSource(f"no {field}")
+    if not isinstance(data.get("version"), str) or not SEMVER.fullmatch(data["version"]):
+        raise BadSource(f"version {data.get('version')!r} isn't major.minor.patch")
+    check_layers(data)
+    return data
+
+
+def as_board(template):
+    """The template as a board's layers.json holds it: what the image carries as layers-factory.json, and seeds a board
+    from. template names where it came from."""
+    board = {"version": 1, "template": {"id": template["id"], "version": template["version"]}, "layers": template["layers"]}
+    if "keycodes" in template:
+        board["keycodes"] = template["keycodes"]
+    return board
+
+
+def load(path):
+    """A board (layers.json), checked."""
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise BadSource(f"can't read {path.name}: {e}")
+    if data.get("version") != 1:
         raise BadSource('expected {"version": 1, "layers": [...]}')
+    check_layers(data)
+    return data
+
+
+def check_layers(data):
+    if not isinstance(data.get("layers"), list) or not data["layers"]:
+        raise BadSource('expected "layers": [...]')
     names = set()
     for layer in data["layers"]:
         name = layer.get("name")
@@ -164,7 +221,6 @@ def load(path=SOURCE):
             if part in layer:
                 check_rows(name, part, layer[part], PEDAL_ROWS)
     check_keycodes(data.get("keycodes", {}))
-    return data
 
 
 KEYCODE_KINDS = {"combo", "modTap", "layerTap", "layer", "oneShot", "alias", "text", "macro", "tapHold", "action", "qmk"}
@@ -371,8 +427,8 @@ def check_names(data):
 def keycodes_header(data):
     """factory_keycodes.h: each single keycode as a #define of its QMK expression, and each behaviour as its number."""
     keycodes = data.get("keycodes", {})
-    out = ["// generated by gen-layers.py from layers.json's keycodes (custom-keycodes.md): edit that, or make them in",
-           "// qmk-hid-host's Keycodes tab, then run gen-layers.py (build.sh does). don't edit this",
+    out = ["// generated by gen-layers.py from the board template's keycodes (custom-keycodes.md, board-templates.md):",
+           "// edit board-templates/arcboard-mk22/template.json, then run gen-layers.py (build.sh does). don't edit this",
            "// #included by keymap.h, after the keymap's own keycodes (CUSTOM_KEYCODE_LIST)",
            "#pragma once",
            "",
@@ -397,7 +453,7 @@ def keycode_section(data):
     numbered = behaviours(data)
     overrides = [(n, keycodes[n]) for n in sorted(keycodes)
                  if keycodes[n]["kind"] in ("modTap", "layerTap") and "holdMode" in keycodes[n]]
-    out = ["// the factory behaviours (layers.json's text, macro and tapHold keycodes) and the mod-taps and layer-taps with",
+    out = ["// the factory behaviours (the template's text, macro and tapHold keycodes) and the mod-taps and layer-taps with",
            "// a hold mode of their own, in layers.bin's keycode section format (layers-overlay.md, format 4): custom_keycodes.c",
            "// reads it, and a layers.bin's section over it",
            "#define KEYCODE_HI(kc) (uint8_t)((uint16_t)(kc) >> 8)",
@@ -503,7 +559,8 @@ def generate(data, defines):
     host = {l["name"] for l in layers if l.get("host")}
     name_width = max(len(l["name"]) for l in layers) + 2
     out = [
-        "// generated by gen-layers.py from layers.json: edit that, then run gen-layers.py (build.sh does). don't edit this",
+        "// generated by gen-layers.py from board-templates/arcboard-mk22/template.json: edit that, then run gen-layers.py",
+        "// (build.sh does). don't edit this",
         "// #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and keymap.h",
         "",
         "#if defined(ENCODER_MAP_ENABLE)",
@@ -597,14 +654,30 @@ def generate(data, defines):
     return "\n".join(line.rstrip() for line in out)
 
 
-def canonical_json(data):
-    """layers.json as written: one row per line, so a change to a key is a one-line diff."""
+def canonical_template(data):
+    """The template as written: its own fields one a line, then the layers and keycodes as a board's."""
+    head = [f'  "{field}": {json.dumps(data[field])},' for field in TEMPLATE_FIELDS]
+    return canonical_json(data, head)
+
+
+def canonical_json(data, head=None):
+    """layers.json as written: one row per line, so a change to a key is a one-line diff. head: the lines before the
+    layers instead of a board's (canonical_template)."""
     def row(cells):
         return "[" + ", ".join(json.dumps(c) for c in cells) + "]"
 
-    lines = ["{", '  "version": 1,']
+    lines = ["{"]
+    if head is not None:
+        lines += head
+    else:
+        lines.append('  "version": 1,')
+    # the template and version the board came from (board-templates.md): id, then version. qmk-hid-host writes it the
+    # same way
+    if head is None and isinstance(data.get("template"), dict):
+        tpl = {k: data["template"][k] for k in ("id", "version") if k in data["template"]}
+        lines.append(f'  "template": {json.dumps(tpl)},')
     # the Mac that keeps this repo's file (layers-on-keyboard.md, "Home base"); qmk-hid-host writes it the same way
-    if isinstance(data.get("homeBase"), dict):
+    if head is None and isinstance(data.get("homeBase"), dict):
         home = {k: data["homeBase"][k] for k in ("name", "id") if k in data["homeBase"]}
         lines.append(f'  "homeBase": {json.dumps(home)},')
     lines.append('  "layers": [')
@@ -798,8 +871,9 @@ def c_bytes(name, data):
 
 
 def layer_files(layers_bytes, names_bytes):
-    lines = ["// generated by gen-layers.py from layers.json and layer-names.json: don't edit. #included by layers_seed.c,",
-             "// which writes them to the keyboard's flash as layers-factory.json and layer-names.json (layers-on-keyboard.md)",
+    lines = ["// generated by gen-layers.py from the board template (as a board holds it: --factory) and layer-names.json:",
+             "// don't edit. #included by layers_seed.c, which writes them to the keyboard's flash as layers-factory.json",
+             "// and layer-names.json (layers-on-keyboard.md, board-templates.md)",
              ""]
     lines += c_bytes("layers_factory_json", layers_bytes) + [""] + c_bytes("layer_names_json", names_bytes)
     return "\n".join(lines) + "\n"
@@ -859,9 +933,9 @@ def generate_pedals(data):
     by_name = {l["name"]: l for l in data["layers"]}
     missing = [n for n in order if n not in by_name] + [n for n in by_name if n not in order]
     if missing:
-        raise BadSource(f"layers.json and {KEYBOARD_HEADER.name}'s enum differ: {', '.join(missing)}")
+        raise BadSource(f"the template and {KEYBOARD_HEADER.name}'s enum differ: {', '.join(missing)}")
     defines = colour_defines()
-    head = ["// generated by the mk22's gen-layers.py from its layers.json (keyboards/handwired/arcboard_mk22/keymaps/christrotter):",
+    head = ["// generated by the mk22's gen-layers.py from its board template (keyboards/handwired/arcboard_mk22/board-templates):",
             "// edit that, then run gen-layers.py (both build.sh's do). don't edit this. layers-on-pedals.md"]
     header = head + [
         "",
@@ -911,21 +985,36 @@ def generate_pedals(data):
 
 
 def main(argv):
+    if "--format-board" in argv:
+        rest = argv[argv.index("--format-board") + 1:]
+        path = Path(rest[0]) if rest else BOARD
+        try:
+            path.write_text(canonical_json(load(path)))
+        except BadSource as e:
+            print(f"ERROR: {path.name}: {e}", file=sys.stderr)
+            return 2
+        print(f"INFO: formatted {path}")
+        return 0
     try:
-        data = load()
+        template = load_template()
     except BadSource as e:
-        print(f"ERROR: layers.json: {e}", file=sys.stderr)
+        print(f"ERROR: {SOURCE.parent.name}/{SOURCE.name}: {e}", file=sys.stderr)
         return 2
     if "--format" in argv:
-        SOURCE.write_text(canonical_json(data))
-        print(f"INFO: formatted {SOURCE.name}")
+        SOURCE.write_text(canonical_template(template))
+        print(f"INFO: formatted {SOURCE.parent.name}/{SOURCE.name}")
+        return 0
+    data = as_board(template)
+    factory = canonical_json(data)
+    if "--factory" in argv:
+        sys.stdout.write(factory)
         return 0
     try:
         check_names(data)
         header = keycodes_header(data)
         names = names_json(layer_names(data, {KEYMAP_HEADERS[1]: header}))
         outputs = [(TARGET, generate(data, colour_defines())), (KEYCODES_TARGET, header), (NAMES_TARGET, names),
-                   (FILES_TARGET, layer_files(SOURCE.read_bytes(), names.encode()))]
+                   (FILES_TARGET, layer_files(factory.encode(), names.encode()))]
         if PEDALS_DIR.is_dir():
             pedals, pedals_header = generate_pedals(data)
             outputs += [(PEDALS_TARGET, pedals), (PEDALS_HEADER, pedals_header)]

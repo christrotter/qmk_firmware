@@ -106,9 +106,10 @@ archive_uf2() {
 do_build() {
     # a uf2 built outside this script (e.g. plain qmk compile) gets archived before it's overwritten
     archive_uf2 found
-    # the layers come from layers.json (keymaps/christrotter/gen-layers.py); layers.c is generated from it
+    # the layers come from the board template, board-templates/arcboard-mk22/template.json (board-templates.md;
+    # keymaps/christrotter/gen-layers.py); layers.c is generated from it
     if ! python3 "$KB_DIR/keymaps/$KEYMAP/gen-layers.py"; then
-        echo "ERROR: layers.json is bad; firmware not built"
+        echo "ERROR: the board template is bad; firmware not built"
         exit 1
     fi
     local pre post lint
@@ -147,9 +148,10 @@ do_build() {
     name=$(current_name)
     cp "$post" "$HISTORY_DIR/${name%.uf2}.json"
     cp "$ELF" "$HISTORY_DIR/${name%.uf2}.elf"
-    # the layers it was built from and their names, for a host that needs the factory layers of the build on the
-    # keyboard rather than the repo's (layers-on-keyboard.md)
-    cp "$KB_DIR/keymaps/$KEYMAP/layers.json" "$HISTORY_DIR/${name%.uf2}.layers.json"
+    # the layers it was built from (the template as a board holds it, the image's layers-factory.json) and their
+    # names, for a host that needs the factory layers of the build on the keyboard rather than the repo's
+    # (layers-on-keyboard.md, board-templates.md)
+    python3 "$KB_DIR/keymaps/$KEYMAP/gen-layers.py" --factory > "$HISTORY_DIR/${name%.uf2}.layers.json"
     cp "$KB_DIR/keymaps/$KEYMAP/layer-names.json" "$HISTORY_DIR/${name%.uf2}.layer-names.json"
     rm -f "$pre" "$post"
     echo "INFO: Built $name (checks: ./build.sh checks)"

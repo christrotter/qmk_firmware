@@ -1,0 +1,332 @@
+{
+  "format": 1,
+  "id": "arcboard-mk22",
+  "name": "arcboard mk22",
+  "version": "1.0.0",
+  "device": "arcboard_mk22",
+  "layers": [
+    {
+      "name": "_QWERTY",
+      "label": "QWERTY",
+      "colour": "AZURE",
+      "keys": [
+        ["KC_TILD", "LGUI(KC_1)", "_______", "_______", "_______", "_______", "KC_MACSHOT", "MTG_MIC", "MTG_CAM", "MAGIPLAY", "LGUI(KC_9)", "KC_EQUAL"],
+        ["KC_TAB", "KC_Q", "KC_W", "KC_E", "KC_R", "KC_T", "KC_Y", "KC_U", "KC_I", "KC_O", "KC_P", "KC_MINUS"],
+        ["_______", "KC_A", "KC_S", "KC_D", "KC_F", "KC_G", "KC_H", "KC_J", "KC_K", "HOME_L", "KC_QUOT", "KC_SCLN"],
+        ["DRG_TOG", "KC_Z", "KC_X", "KC_C", "KC_V", "KC_B", "HOLD_N", "HOME_M", "KC_COMM", "KC_DOT", "KC_SLASH", "OSM(MOD_LGUI)"],
+        ["KC_BSPC", "MO(_NAV)", "KC_DEL", "KC_ESC", "INPUT_CHG", "KC_SPACE", "KC_ENTER", "MO(_SYMBOLS)", "MO(_NAV)", "OSL(_RECT)"],
+        ["KC_L", "AM_Toggle", "SUP_ALT_TAB", "KC_CHROMEWIN", "AM_Toggle", "SUP_ALT_TAB"],
+        ["WHISP_REC", "KC_ESC", "OSM(MOD_LSFT)", "KC_FINDER", "_______", "KC_UP", "KC_RIGHT", "KC_DOWN", "KC_LEFT", "_______"]
+      ],
+      "leds": [
+        ["CYAN", "CYAN", "___o___", "___o___", "___o___", "___o___", "ORANGE", "___o___", "___o___", "PINK", "CYAN", "CYAN"],
+        ["GOLD", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "CYAN"],
+        ["___o___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "HRM_ALT", "___t___", "___t___"],
+        ["ORANGE", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "HRM_CTL", "___t___", "___t___", "___t___", "HRM_GUI"],
+        ["RED", "TOG_NAV", "RED", "RED", "SPRING", "SPACE", "ENTER", "TOG_SYM", "TOG_NAV", "TOG_RECT"]
+      ],
+      "dpad": [
+        ["___t___", "SPRING", "GREEN", "RED"],
+        ["GREEN", "GREEN", "GREEN", "GREEN"]
+      ],
+      "encoders": [
+        ["KC_TAB_R", "KC_TAB_L"],
+        ["KC_MPRV", "KC_MNXT"],
+        ["KC_TAB_R", "KC_TAB_L"],
+        ["KC_TAB_R", "KC_TAB_L"],
+        ["KC_VOLD", "KC_VOLU"],
+        ["ALT_TAB", "SFT_ALT_TAB"]
+      ],
+      "encoderLeds": [
+        ["CYAN", "RED", "GREEN"],
+        ["___t___", "___t___", "___t___"],
+        ["CYAN", "GREEN", "GREEN"],
+        ["___t___", "___t___", "___t___"],
+        ["GREEN", "RED", "PURPLE"],
+        ["___t___", "___t___", "___t___"]
+      ],
+      "pedalKeys": [
+        ["MS_BTN1", "MS_WHLD", "MO(_MGMT)", "MS_WHLR"],
+        ["MS_WHLL", "MS_WHLU", "MO(_MGMT)", "MS_BTN3"]
+      ],
+      "pedalLeds": [
+        ["ORANGE", "RED", "CYAN", "PINK"],
+        ["PINK", "GREEN", [5, 5], "SPRING"]
+      ]
+    },
+    {
+      "name": "_MOUSE",
+      "label": "MOUSE",
+      "colour": "ORANGE",
+      "keys": [
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "KC_CHRMBACK", "KC_CHRMFWD", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "MS_BTN1", "MS_BTN3", "MS_BTN2", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"]
+      ],
+      "leds": [
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "RED", "GREEN", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "PINK", "PURPLE", "BLUE", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"]
+      ],
+      "dpad": [
+        ["___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___"]
+      ],
+      "encoders": [
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"]
+      ]
+    },
+    {
+      "name": "_SYMBOLS",
+      "label": "SYMBOLS",
+      "colour": "PINK",
+      "keys": [
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "KC_EXLM", "KC_AT", "KC_LPRN", "KC_RPRN", "KC_AMPR", "KC_PPLS", "KC_1", "KC_2", "KC_3", "KC_PMNS", "KC_EQUAL"],
+        ["_______", "KC_HASH", "KC_DLR", "KC_LCBR", "KC_RCBR", "KC_GRV", "KC_PAST", "KC_4", "KC_5", "KC_6", "KC_0", "KC_COMM"],
+        ["_______", "KC_PERC", "KC_CIRC", "KC_LBRC", "KC_RBRC", "KC_PIPE", "KC_DOT", "KC_7", "KC_8", "KC_9", "KC_BSLS", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"]
+      ],
+      "leds": [
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "GOLD", "GREEN", "PURPLE", "PURPLE", "GREEN", "GREEN", "CYAN", "CYAN", "CYAN", "___t___", "___t___"],
+        ["___t___", "CYAN", "YELLOW", "MAGENT", "MAGENT", "BLUE", "GREEN", "CYAN", "CYAN", "CYAN", "CYAN", "___t___"],
+        ["___t___", "GOLD", "GREEN", "PINK", "PINK", "CYAN", "RED", "CYAN", "CYAN", "CYAN", "GOLD", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"]
+      ],
+      "dpad": [
+        ["___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___"]
+      ],
+      "encoders": [
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"]
+      ]
+    },
+    {
+      "name": "_NAV",
+      "label": "NAV",
+      "colour": "CHARTREUSE",
+      "keys": [
+        ["TG(_MGMT)", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "KC_SFTARROW_U", "_______", "_______", "TG(_MGMT)"],
+        ["_______", "_______", "_______", "_______", "_______", "KC_YAY", "KC_HOME", "KC_ITRMSPCE_L", "KC_UP", "KC_ITRMSPCE_R", "KC_END", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "KC_ALTARROW_L", "KC_LEFT", "KC_DOWN", "KC_RIGHT", "KC_ALTARROW_R", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "KC_SFTGUIARROW_L", "KC_SFTALTARROW_L", "KC_SFTARROW_D", "KC_SFTALTARROW_R", "KC_SFTGUIARROW_R", "_______"],
+        ["_______", "_______", "_______", "_______", "KC_MACLOCK", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"]
+      ],
+      "leds": [
+        ["RED", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___b___", "___t___", "___t___", "RED"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "PURPLE", "GREEN", "CYAN", "GREEN", "CYAN", "RED", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "YELLOW", "GREEN", "GREEN", "GREEN", "YELLOW", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "PURPLE", "ORANGE", "ORANGE", "ORANGE", "PURPLE", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "YELLOW", "___t___", "___t___", "___t___", "___t___", "___t___"]
+      ],
+      "dpad": [
+        ["___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___"]
+      ],
+      "encoders": [
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"]
+      ],
+      "encoderLeds": [
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___"]
+      ],
+      "pedalLeds": [
+        ["___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___"]
+      ]
+    },
+    {
+      "name": "_RECT",
+      "label": "RECT",
+      "colour": "GOLDENROD",
+      "keys": [
+        ["_______", "_______", "_______", "_______", "_______", "_______", "REC_6TH_TL", "REC_6TH_TM", "REC_6TH_TR", "_______", "REC_MINIMIZE", "REC_MAXIMIZE"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "REC_6TH_BL", "REC_6TH_BM", "REC_6TH_TR", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "REC_33_LEFT", "REC_66_LEFT", "REC_33_MID", "REC_66_RIGHT", "REC_33_RIGHT", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "REC_50_LEFT", "REC_50_RIGHT", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"]
+      ],
+      "leds": [
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "GREEN", "ORANGE", "RED", "___t___", "RED", "BLUE"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "GREEN", "ORANGE", "RED", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "RED", "YELLOW", "GREEN", "YELLOW", "RED", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "CYAN", "PINK", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"]
+      ],
+      "dpad": [
+        ["___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___"]
+      ],
+      "encoders": [
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"]
+      ]
+    },
+    {
+      "name": "_APP",
+      "host": true,
+      "label": "APP",
+      "colour": "WHITE"
+    },
+    {
+      "name": "_MGMT",
+      "label": "MGMT",
+      "colour": "RED",
+      "keys": [
+        ["EE_CLR", "QK_BOOT", "LAYERS_RESET", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "QK_BOOT", "EE_CLR"],
+        ["_______", "_______", "_______", "_______", "UI_PALETTE", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "UI_SLEEP", "_______", "UI_MODE", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "UI_CONFIG", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "UI_CFG_UP", "UI_CFG_RIGHT", "UI_CFG_DOWN", "UI_CFG_LEFT", "_______"]
+      ],
+      "leds": [
+        ["RED", "ORANGE", "RED", "SPRING", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "ORANGE", "RED"],
+        ["___t___", "___t___", "___t___", "___t___", "MAGENT", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "BLUE", "___t___", "CYAN", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "PURPLE", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___", "___t___"]
+      ],
+      "dpad": [
+        ["___t___", "___t___", "___t___", "___t___"],
+        ["___t___", "___t___", "___t___", "___t___"]
+      ],
+      "encoders": [
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"],
+        ["_______", "_______"]
+      ],
+      "pedalKeys": [
+        ["KC_KB_DRAGSCROLL", "EE_CLR", "_______", "KC_KB_ONESHOT_GUI"],
+        ["KC_KB_RECT", "QK_BOOT", "_______", "KC_NO"]
+      ],
+      "pedalLeds": [
+        ["{5, 5, 255}", "RED", "RED", "{5, 5, 255}"],
+        ["{5, 5, 255}", "RED", "RED", "{5, 5, 255}"]
+      ]
+    }
+  ],
+  "keycodes": {
+    "DRG_TOG": {"detail": "drag-scroll on or off", "keycode": "DRAGSCROLL_MODE_TOGGLE", "kind": "alias", "led": "ORANGE"},
+    "GDOCZMIN": {"detail": "google docs: zoom in", "key": "KC_PPLS", "kind": "combo", "mods": ["cmd", "option"]},
+    "GDOCZMOU": {"detail": "google docs: zoom out", "key": "KC_PMNS", "kind": "combo", "mods": ["cmd", "option"]},
+    "HOLD_N": {"detail": "tap n, hold for cmd + shift + n", "hold": "LGUI(LSFT(KC_N))", "kind": "tapHold", "tap": "KC_N"},
+    "HOME_D": {"kind": "modTap", "led": "PURPLE", "mods": ["cmd"], "tap": "KC_D"},
+    "HOME_E": {"kind": "modTap", "led": "BLUE", "mods": ["ctrl"], "tap": "KC_E"},
+    "HOME_F": {"kind": "modTap", "led": "GREEN", "mods": ["shift"], "tap": "KC_F"},
+    "HOME_J": {"kind": "modTap", "led": "GREEN", "mods": ["rshift"], "tap": "KC_J"},
+    "HOME_K": {"kind": "modTap", "led": "PURPLE", "mods": ["rcmd"], "tap": "KC_K"},
+    "HOME_L": {"kind": "modTap", "led": "YELLOW", "mods": ["option"], "tap": "KC_L"},
+    "HOME_M": {"kind": "modTap", "led": "BLUE", "mods": ["rctrl"], "tap": "KC_M"},
+    "HOME_S": {"kind": "modTap", "led": "YELLOW", "mods": ["option"], "tap": "KC_S"},
+    "INPUT_CHG": {"detail": "the next input source", "key": "KC_V", "kind": "combo", "mods": ["ctrl", "option", "shift"]},
+    "KC_ALTARROW_L": {"key": "KC_LEFT", "kind": "combo", "mods": ["option"]},
+    "KC_ALTARROW_R": {"key": "KC_RIGHT", "kind": "combo", "mods": ["option"]},
+    "KC_BSPC": {"kind": "qmk", "led": "RED"},
+    "KC_CAD": {"detail": "control option delete", "key": "KC_DEL", "kind": "combo", "mods": ["option", "ctrl"]},
+    "KC_CHRMBACK": {"detail": "back", "key": "KC_LBRC", "kind": "combo", "mods": ["cmd"]},
+    "KC_CHRMFWD": {"detail": "forward", "key": "KC_RBRC", "kind": "combo", "mods": ["cmd"]},
+    "KC_CHROMEWIN": {"detail": "the app's next window", "key": "KC_TILD", "kind": "combo", "mods": ["cmd"]},
+    "KC_DEL": {"kind": "qmk", "led": "RED"},
+    "KC_END": {"kind": "qmk", "led": "RED"},
+    "KC_ENTER": {"kind": "qmk", "led": "CYAN"},
+    "KC_ESC": {"kind": "qmk", "led": "RED"},
+    "KC_FINDER": {"detail": "spotlight", "kind": "macro", "steps": [{"tap": "LGUI(KC_SPC)"}]},
+    "KC_HOME": {"kind": "qmk", "led": "GREEN"},
+    "KC_ITRMPANE_L": {"detail": "iterm switch panes left", "key": "KC_LEFT", "kind": "combo", "mods": ["cmd", "shift"]},
+    "KC_ITRMPANE_R": {"detail": "iterm switch panes right", "key": "KC_RIGHT", "kind": "combo", "mods": ["cmd", "shift"]},
+    "KC_ITRMSPCE_L": {"detail": "iterm switch spaces left", "key": "KC_LEFT", "kind": "combo", "mods": ["cmd"]},
+    "KC_ITRMSPCE_R": {"detail": "iterm switch spaces right", "key": "KC_RIGHT", "kind": "combo", "mods": ["cmd"]},
+    "KC_LAYRST": {"detail": "back to the bottom layer", "kind": "layer", "layer": "_QWERTY", "op": "TO"},
+    "KC_LGUI": {"kind": "qmk", "led": "PURPLE"},
+    "KC_LSFT": {"kind": "qmk", "led": "GREEN"},
+    "KC_MACLOCK": {"detail": "lock the screen", "key": "KC_Q", "kind": "combo", "mods": ["cmd", "ctrl"]},
+    "KC_MACSHOT": {"detail": "screenshot of an area", "key": "KC_4", "kind": "combo", "mods": ["cmd", "shift"]},
+    "KC_PGDN": {"kind": "qmk", "led": "RED"},
+    "KC_PGUP": {"kind": "qmk", "led": "GREEN"},
+    "KC_SFTALTARROW_L": {"key": "KC_LEFT", "kind": "combo", "mods": ["option", "shift"]},
+    "KC_SFTALTARROW_R": {"key": "KC_RIGHT", "kind": "combo", "mods": ["option", "shift"]},
+    "KC_SFTARROW_D": {"key": "KC_DOWN", "kind": "combo", "mods": ["shift"]},
+    "KC_SFTARROW_U": {"key": "KC_UP", "kind": "combo", "mods": ["shift"]},
+    "KC_SFTGUIARROW_L": {"key": "KC_LEFT", "kind": "combo", "mods": ["cmd", "shift"]},
+    "KC_SFTGUIARROW_R": {"key": "KC_RIGHT", "kind": "combo", "mods": ["cmd", "shift"]},
+    "KC_SPACE": {"kind": "qmk", "led": "GREEN"},
+    "KC_SPCLEFT": {"detail": "the space to the left", "key": "KC_LEFT", "kind": "combo", "mods": ["ctrl"]},
+    "KC_SPCRGHT": {"detail": "the space to the right", "key": "KC_RIGHT", "kind": "combo", "mods": ["ctrl"]},
+    "KC_TAB_L": {"detail": "the tab to the left", "key": "KC_LEFT", "kind": "combo", "mods": ["cmd", "option"]},
+    "KC_TAB_R": {"detail": "the tab to the right", "key": "KC_RIGHT", "kind": "combo", "mods": ["cmd", "option"]},
+    "KC_YAY": {"detail": "types \\o/", "kind": "text", "led": "GOLD", "text": "\\o/"},
+    "MAGIPLAY": {"detail": "tap play / pause, hold next track", "hold": "KC_MNXT", "kind": "tapHold", "led": "PINK", "tap": "KC_MPLY"},
+    "MEET_HAND": {"detail": "meet: raise hand", "key": "KC_H", "kind": "combo", "mods": ["cmd", "ctrl"]},
+    "MEET_MUTE": {"detail": "meet: mute", "key": "KC_D", "kind": "combo", "mods": ["cmd"]},
+    "MEET_VID": {"detail": "meet: camera", "key": "KC_E", "kind": "combo", "mods": ["cmd"]},
+    "REC_33_LEFT": {"detail": "rectangle: 33 left", "key": "KC_D", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_33_MID": {"detail": "rectangle: 33 mid", "key": "KC_F", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_33_RIGHT": {"detail": "rectangle: 33 right", "key": "KC_G", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_50_LEFT": {"detail": "rectangle: 50 left", "key": "KC_LEFT", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_50_RIGHT": {"detail": "rectangle: 50 right", "key": "KC_RIGHT", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_66_LEFT": {"detail": "rectangle: 66 left", "key": "KC_E", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_66_RIGHT": {"detail": "rectangle: 66 right", "key": "KC_T", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_6TH_BL": {"detail": "rectangle: 6th bl", "key": "KC_4", "kind": "combo", "mods": ["cmd", "option", "shift"]},
+    "REC_6TH_BM": {"detail": "rectangle: 6th bm", "key": "KC_5", "kind": "combo", "mods": ["cmd", "option", "shift"]},
+    "REC_6TH_BR": {"detail": "rectangle: 6th br", "key": "KC_6", "kind": "combo", "mods": ["cmd", "option", "shift"]},
+    "REC_6TH_TL": {"detail": "rectangle: 6th tl", "key": "KC_1", "kind": "combo", "mods": ["cmd", "option", "shift"]},
+    "REC_6TH_TM": {"detail": "rectangle: 6th tm", "key": "KC_2", "kind": "combo", "mods": ["cmd", "option", "shift"]},
+    "REC_6TH_TR": {"detail": "rectangle: 6th tr", "key": "KC_3", "kind": "combo", "mods": ["cmd", "option", "shift"]},
+    "REC_BOT_LEFT": {"detail": "rectangle: bot left", "key": "KC_W", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_BOT_RIGHT": {"detail": "rectangle: bot right", "key": "KC_W", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_MAXIMIZE": {"detail": "rectangle: maximize", "key": "KC_ENTER", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_MINIMIZE": {"detail": "rectangle: minimize", "key": "KC_M", "kind": "combo", "mods": ["cmd"]},
+    "REC_TOP_LEFT": {"detail": "rectangle: top left", "key": "KC_W", "kind": "combo", "mods": ["ctrl", "option"]},
+    "REC_TOP_RIGHT": {"detail": "rectangle: top right", "key": "KC_W", "kind": "combo", "mods": ["ctrl", "option"]},
+    "SHEET_LEFT": {"detail": "the sheet to the left", "key": "KC_UP", "kind": "combo", "mods": ["option"]},
+    "SHEET_RIGHT": {"detail": "the sheet to the right", "key": "KC_DOWN", "kind": "combo", "mods": ["option"]},
+    "Tee": {"key": "KC_T", "kind": "combo", "led": "RED", "mods": ["shift"]},
+    "WHISP_REC": {"detail": "superwhisper: record", "key": "KC_R", "kind": "combo", "mods": ["shift", "cmd", "option"]},
+    "XXX": {"detail": "nothing", "keycode": "KC_NO", "kind": "alias"},
+    "ZOOM_IN": {"detail": "zoom in", "key": "KC_PLUS", "kind": "combo", "mods": ["cmd"]},
+    "ZOOM_MUTE": {"detail": "zoom: mute", "key": "KC_COMM", "kind": "combo", "mods": ["shift", "cmd"]},
+    "ZOOM_OUT": {"detail": "zoom out", "key": "KC_MINUS", "kind": "combo", "mods": ["cmd"]},
+    "ZOOM_VID": {"detail": "zoom: camera", "key": "KC_DOT", "kind": "combo", "mods": ["shift", "cmd"]}
+  }
+}
