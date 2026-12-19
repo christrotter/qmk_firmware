@@ -6,14 +6,17 @@ layers.json is the source: edit it (by hand, or with qmk-hid-host's editor), the
 layers.c is generated and committed; don't edit it. keymap.c #includes it.
 
     gen-layers.py            write layers.c from layers.json
-    gen-layers.py --check    exit 1 if layers.c, layer-names.json or layer_files.inc isn't what the sources make
+    gen-layers.py --check    exit 1 if layers.c, factory_keycodes.h, layer-names.json or layer_files.inc isn't what the
+                             sources make
     gen-layers.py --format   rewrite layers.json in the canonical layout (one row per line), after an edit
 
 layers.json:
     {"version": 1, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ], "keycodes"?: {name: {entry}}}    the layers in
     the order the arrays list them; homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used
-    here; keycodes (optional) are the custom keycodes the menu-bar app's Keycodes tab makes (custom-keycodes.md), checked
-    for their names and kinds only, and not used here yet
+    here; keycodes (optional) are the custom keycodes the menu-bar app's Keycodes tab makes (custom-keycodes.md): the
+    single ones (combo, modTap, layerTap, layer, oneShot, alias) become factory_keycodes.h's #defines, the behaviours
+    (text, macro, tapHold) the factory_keycodes table at the end of layers.c, which the keyboard runs, numbered from
+    CUSTOM_BASE in name order (factory_keycodes.h); action and qmk entries only carry a led and a description
     a layer: {"name": "_QWERTY", "label"?: "QWERTY", "colour"?: "RED" or [h, s], "keys": [7 rows], "leds": [5 rows],
               "dpad": [[4 left], [4 right]], "encoders": [[ccw, cw] x 6], "encoderLeds": [[own, ccw, cw] x 6]}
     or a host layer: {"name": "_APP", "host": true, "label"?, "colour"?}, all transparent here: qmk-hid-host fills it at
@@ -54,6 +57,8 @@ SOURCE = HERE / "layers.json"
 TARGET = HERE / "layers.c"
 # the names layers.json uses, for a Mac without this repo (layers-on-keyboard.md): generated and committed, like layers.c
 NAMES_TARGET = HERE / "layer-names.json"
+# the factory keycodes' names: single keycodes as #defines, behaviours as their numbers (custom-keycodes.md)
+KEYCODES_TARGET = HERE / "factory_keycodes.h"
 # both files as C data, compiled into the image so the keyboard can write them to its flash (layers_seed.c)
 FILES_TARGET = HERE / "layer_files.inc"
 KEYBOARD_DIR = HERE.parent.parent
@@ -163,11 +168,33 @@ def load(path=SOURCE):
 
 
 KEYCODE_KINDS = {"combo", "modTap", "layerTap", "layer", "oneShot", "alias", "text", "macro", "tapHold", "action", "qmk"}
+# single keycodes are a QMK keycode expression under a name (factory_keycodes.h's #defines); behaviours are run by the
+# keyboard (custom_keycodes.c), numbered from CUSTOM_BASE in name order
+SINGLE_KINDS = ("combo", "modTap", "layerTap", "layer", "oneShot", "alias")
+BEHAVIOUR_KINDS = ("text", "macro", "tapHold")
+# a modifier's name in layers.json, its wrapper function and its MOD_ name (qmk-hid-host's custom_keycodes.rs, the same)
+MODS = [("cmd", "LGUI", "MOD_LGUI"), ("shift", "LSFT", "MOD_LSFT"), ("ctrl", "LCTL", "MOD_LCTL"),
+        ("option", "LALT", "MOD_LALT"), ("rcmd", "RGUI", "MOD_RGUI"), ("rshift", "RSFT", "MOD_RSFT"),
+        ("rctrl", "RCTL", "MOD_RCTL"), ("roption", "RALT", "MOD_RALT")]
+LAYER_OPS = ["MO", "TG", "TO", "TT", "DF", "OSL"]
+TAP_HOLD_ACTIONS = ["tap", "hold", "doubleTap", "tapThenHold"]
+# a holdMode as the keycode section's byte (0: the keyboard's setting)
+HOLD_MODES = {"vial": 1, "permissive": 2}
+# the keycode section's limits (layers-overlay.md, format 4); the keymap config.h's CUSTOM_KEYCODES_* say the same
+MAX_BEHAVIOURS = 64
+MAX_POOL = 4096
+MAX_OVERRIDES = 16
+MAX_WAIT_MS = 10000
+MAX_TERM_MS = 5000
+SECTION_FORMAT = 1
+ENTRY_TAP_HOLD, ENTRY_MACRO = 1, 2
+STEP_TEXT, STEP_TAP, STEP_DOWN, STEP_UP, STEP_WAIT = 1, 2, 3, 4, 5
 
 
 def check_keycodes(keycodes):
-    """The custom keycodes' shape (custom-keycodes.md): names and kinds. What each one means is qmk-hid-host's to read
-    (custom_keycodes.rs); until phase 2 the build still takes them from keymap.h's #defines."""
+    """The custom keycodes' shape (custom-keycodes.md): names, kinds and each kind's fields. Single keycodes become
+    factory_keycodes.h's #defines, behaviours layers.c's factory_keycodes; the compiler says whether a keycode in them
+    is one."""
     if not isinstance(keycodes, dict):
         raise BadSource("keycodes: expected {name: {kind, ...}}")
     for name, entry in keycodes.items():
@@ -175,6 +202,233 @@ def check_keycodes(keycodes):
             raise BadSource(f"keycodes: {name!r} isn't a keycode name")
         if not isinstance(entry, dict) or entry.get("kind") not in KEYCODE_KINDS:
             raise BadSource(f"keycodes.{name}: no kind, or not one of {', '.join(sorted(KEYCODE_KINDS))}")
+        if entry["kind"] in SINGLE_KINDS:
+            keycode_expression(name, entry)
+        elif entry["kind"] in BEHAVIOUR_KINDS:
+            behaviour_bytes(name, entry, keycodes)
+        hold_mode = entry.get("holdMode")
+        if hold_mode is not None and (hold_mode not in HOLD_MODES or entry["kind"] not in ("modTap", "layerTap", "tapHold")):
+            raise BadSource(f"keycodes.{name}: holdMode is {' or '.join(HOLD_MODES)}, on a modTap, layerTap or tapHold")
+    count = sum(1 for e in keycodes.values() if e["kind"] in BEHAVIOUR_KINDS)
+    if count > MAX_BEHAVIOURS:
+        raise BadSource(f"keycodes: {count} behaviours (text, macro, tapHold), over {MAX_BEHAVIOURS}")
+    overrides = sum(1 for e in keycodes.values() if e["kind"] in ("modTap", "layerTap") and "holdMode" in e)
+    if overrides > MAX_OVERRIDES:
+        raise BadSource(f"keycodes: {overrides} mod-taps and layer-taps with a holdMode, over {MAX_OVERRIDES}")
+    pool = sum(len(behaviour_bytes(n, e, keycodes)[1] or []) for n, e in keycodes.items() if e["kind"] in BEHAVIOUR_KINDS)
+    if pool > MAX_POOL:
+        raise BadSource(f"keycodes: the texts and macros take {pool} bytes, over {MAX_POOL}")
+
+
+def field(name, entry, key):
+    value = entry.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise BadSource(f"keycodes.{name}: no {key}")
+    return value.strip()
+
+
+def mod_list(name, entry):
+    mods = entry.get("mods")
+    if not isinstance(mods, list) or not mods:
+        raise BadSource(f"keycodes.{name}: no mods")
+    out = []
+    for m in mods:
+        found = [x for x in MODS if x[0] == m]
+        if not found:
+            raise BadSource(f"keycodes.{name}: unknown modifier {m!r}")
+        out.append(found[0])
+    return out
+
+
+def mod_mask(name, entry):
+    mods = mod_list(name, entry)
+    if any(m[0].startswith("r") for m in mods) and any(not m[0].startswith("r") for m in mods):
+        raise BadSource(f"keycodes.{name}: left and right modifiers can't be mixed here")
+    return " | ".join(m[2] for m in mods)
+
+
+def keycode_expression(name, entry):
+    """A single keycode's QMK expression, as qmk-hid-host's custom_keycodes.rs `expression` writes it."""
+    kind = entry["kind"]
+    if kind == "combo":
+        out = field(name, entry, "key")
+        for m in reversed(mod_list(name, entry)):
+            out = f"{m[1]}({out})"
+        return out
+    if kind == "modTap":
+        return f"MT({mod_mask(name, entry)}, {field(name, entry, 'tap')})"
+    if kind == "layerTap":
+        return f"LT({field(name, entry, 'layer')}, {field(name, entry, 'tap')})"
+    if kind == "layer":
+        op = field(name, entry, "op")
+        if op not in LAYER_OPS:
+            raise BadSource(f"keycodes.{name}: unknown layer key {op}")
+        return f"{op}({field(name, entry, 'layer')})"
+    if kind == "oneShot":
+        return f"OSL({field(name, entry, 'layer')})" if "layer" in entry else f"OSM({mod_mask(name, entry)})"
+    return field(name, entry, "keycode")  # alias
+
+
+def keycode_bytes(expr):
+    """A keycode as the section's two bytes, big-endian, left for the compiler to number."""
+    return [f"KEYCODE_HI({expr})", f"KEYCODE_LO({expr})"]
+
+
+def action_keycode(name, entry, key, keycodes):
+    """A tap / hold action, or a macro step's keycode: a keycode expression, or another keycode's name, which can't be a
+    tap / hold (the keyboard doesn't nest them); None for nothing."""
+    value = entry.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise BadSource(f"keycodes.{name}: {key} must be a keycode or null")
+    other = keycodes.get(value.strip())
+    if isinstance(other, dict) and other.get("kind") == "tapHold":
+        raise BadSource(f"keycodes.{name}: {key} is {value}, a tap / hold: they don't nest")
+    return value.strip()
+
+
+def text_bytes(name, text):
+    if not isinstance(text, str) or not text:
+        raise BadSource(f"keycodes.{name}: no text")
+    if any(not (32 <= ord(c) < 127 or c in "\n\t") for c in text):
+        raise BadSource(f"keycodes.{name}: text is printable ASCII, tabs and newlines (what QMK's send_string types)")
+    return [str(ord(c)) for c in text] + ["0"]
+
+
+def macro_steps(name, entry):
+    if entry["kind"] == "text":
+        return [{"text": entry.get("text")}]
+    steps = entry.get("steps")
+    if not isinstance(steps, list) or not steps:
+        raise BadSource(f"keycodes.{name}: no steps")
+    return steps
+
+
+def behaviour_bytes(name, entry, keycodes):
+    """A behaviour as the keycode section has it: (a tap / hold's 10 bytes after its index, kind, hold mode and pad, or
+    None; a text's or macro's steps for the pool, or None), each a list of C byte expressions."""
+    if entry["kind"] == "tapHold":
+        out = []
+        for key in TAP_HOLD_ACTIONS:
+            out += keycode_bytes(action_keycode(name, entry, key, keycodes) or "KC_NO")
+        if not entry.get("tap") and not entry.get("hold"):
+            raise BadSource(f"keycodes.{name}: a tap / hold needs a tap or a hold")
+        term = entry.get("term", 0)
+        if type(term) is not int or not 0 <= term <= MAX_TERM_MS:
+            raise BadSource(f"keycodes.{name}: term is milliseconds, 0-{MAX_TERM_MS} (0: the keyboard's)")
+        return out + [str(term >> 8), str(term & 0xFF)], None
+    pool = []
+    for step in macro_steps(name, entry):
+        if not isinstance(step, dict) or len(step) != 1:
+            raise BadSource(f"keycodes.{name}: a step is one of text, tap, down, up, wait")
+        (key, value), = step.items()
+        if key == "text":
+            pool += [str(STEP_TEXT)] + text_bytes(name, value)
+        elif key in ("tap", "down", "up"):
+            tag = {"tap": STEP_TAP, "down": STEP_DOWN, "up": STEP_UP}[key]
+            keycode = action_keycode(name, step, key, keycodes)
+            if keycode is None:
+                raise BadSource(f"keycodes.{name}: a {key} step needs a keycode")
+            pool += [str(tag)] + keycode_bytes(keycode)
+        elif key == "wait":
+            if type(value) is not int or not 0 <= value <= MAX_WAIT_MS:
+                raise BadSource(f"keycodes.{name}: a wait is milliseconds, 0-{MAX_WAIT_MS}")
+            pool += [str(STEP_WAIT), str(value >> 8), str(value & 0xFF)]
+        else:
+            raise BadSource(f"keycodes.{name}: a step is one of text, tap, down, up, wait, not {key}")
+    return None, pool
+
+
+def behaviours(data):
+    """The behaviours, numbered from CUSTOM_BASE in name order, as qmk-hid-host numbers them."""
+    keycodes = data.get("keycodes", {})
+    return [(n, keycodes[n]) for n in sorted(keycodes) if keycodes[n]["kind"] in BEHAVIOUR_KINDS]
+
+
+def check_names(data):
+    """A keycode's name can't be a QMK keycode, a keycode function or a layer: its #define would change what they mean.
+    A qmk entry is the other way round, and an action has to be one of the keymap's or the keyboard's own."""
+    qmk_keycodes, qmk_functions = qmk_keycode_names()
+    layers = {l["name"] for l in data["layers"]}
+    own = set()
+    for path in ACTION_HEADERS:
+        text = read_header(path) or ""
+        own |= set(re.findall(r"X\(([A-Za-z][A-Za-z0-9_]*)\)", text))
+        own |= set(re.findall(r"^\s+([A-Z][A-Z0-9_]+)\s*=\s*0x[0-9A-Fa-f]+,", text, re.M))
+    for name, entry in data.get("keycodes", {}).items():
+        kind = entry["kind"]
+        if kind == "qmk":
+            if name not in qmk_keycodes:
+                raise BadSource(f"keycodes.{name}: a qmk entry has to be one of QMK's keycodes")
+        elif kind == "action":
+            if name not in own:
+                raise BadSource(f"keycodes.{name}: an action has to be one of keymap.h's or the keyboard's own")
+        elif name in qmk_keycodes or name in qmk_functions or name in layers:
+            raise BadSource(f"keycodes.{name} is already QMK's or a layer's name")
+
+
+def keycodes_header(data):
+    """factory_keycodes.h: each single keycode as a #define of its QMK expression, and each behaviour as its number."""
+    keycodes = data.get("keycodes", {})
+    out = ["// generated by gen-layers.py from layers.json's keycodes (custom-keycodes.md): edit that, or make them in",
+           "// qmk-hid-host's Keycodes tab, then run gen-layers.py (build.sh does). don't edit this",
+           "// #included by keymap.h, after the keymap's own keycodes (CUSTOM_KEYCODE_LIST)",
+           "#pragma once",
+           "",
+           "// single keycodes: a QMK keycode under a name of its own"]
+    for name in sorted(keycodes):
+        if keycodes[name]["kind"] in SINGLE_KINDS:
+            out.append(f"#define {name} {keycode_expression(name, keycodes[name])}")
+    out += ["",
+            "// behaviours (text, macro, tap / hold), numbered from CUSTOM_BASE in name order as qmk-hid-host numbers them;",
+            "// the keyboard runs them (custom_keycodes.c) from layers.c's factory_keycodes, or a layers.bin's over it"]
+    numbered = behaviours(data)
+    for i, (name, entry) in enumerate(numbered):
+        out.append(f"#define {name} (CUSTOM_BASE + {i}) // {entry['kind']}")
+    out += ["", f"#define FACTORY_BEHAVIOURS {len(numbered)}", ""]
+    return "\n".join(out)
+
+
+def keycode_section(data):
+    """layers.c's factory_keycodes: the factory behaviours and hold mode overrides as layers.bin's keycode section has
+    them (layers-overlay.md, format 4), every behaviour given, the keycodes left for the compiler to number."""
+    keycodes = data.get("keycodes", {})
+    numbered = behaviours(data)
+    overrides = [(n, keycodes[n]) for n in sorted(keycodes)
+                 if keycodes[n]["kind"] in ("modTap", "layerTap") and "holdMode" in keycodes[n]]
+    out = ["// the factory behaviours (layers.json's text, macro and tapHold keycodes) and the mod-taps and layer-taps with",
+           "// a hold mode of their own, in layers.bin's keycode section format (layers-overlay.md, format 4): custom_keycodes.c",
+           "// reads it, and a layers.bin's section over it",
+           "#define KEYCODE_HI(kc) (uint8_t)((uint16_t)(kc) >> 8)",
+           "#define KEYCODE_LO(kc) (uint8_t)((uint16_t)(kc) & 0xFF)",
+           "const uint8_t factory_keycodes[] = {",
+           f"    {SECTION_FORMAT}, {len(numbered)}, {len(numbered)}, {len(overrides)}, // format, behaviours, given here, hold mode overrides"]
+    pool, macros = [], []
+    for i, (name, entry) in enumerate(numbered):
+        mode = HOLD_MODES.get(entry.get("holdMode"), 0)
+        fixed, steps = behaviour_bytes(name, entry, keycodes)
+        if fixed is not None:
+            out.append(f"    // {name}: tap / hold")
+            out.append(f"    {i}, {ENTRY_TAP_HOLD}, {mode}, 0, " + ", ".join(fixed) + ",")
+        else:
+            at = len(pool)
+            pool += steps
+            macros.append((name, entry, steps))
+            out.append(f"    // {name}: {entry['kind']}, {len(steps)} bytes at {at}")
+            out.append(f"    {i}, {ENTRY_MACRO}, 0, 0, {at >> 8}, {at & 0xFF}, {len(steps) >> 8}, {len(steps) & 0xFF}, 0, 0, 0, 0, 0, 0,")
+    for name, entry in overrides:
+        out.append(f"    // {name}: {entry['holdMode']}")
+        out.append(f"    " + ", ".join(keycode_bytes(name)) + f", {HOLD_MODES[entry['holdMode']]}, 0,")
+    out.append(f"    {len(pool) >> 8}, {len(pool) & 0xFF}, // the macro pool's length")
+    for name, entry, steps in macros:
+        # json.dumps: a comment can't end in a backslash, which would carry it onto the next line
+        what = json.dumps(entry.get("text")) if entry["kind"] == "text" else json.dumps(entry.get("steps"))
+        out.append(f"    // {name}: {what}")
+        out.append("    " + ", ".join(steps) + ",")
+    out += ["};", "const uint16_t factory_keycodes_size = sizeof(factory_keycodes);",
+            "#undef KEYCODE_HI", "#undef KEYCODE_LO", ""]
+    return out
 
 
 def filled(layer):
@@ -339,6 +593,7 @@ def generate(data, defines):
         out += grid(layer["leds"], widths)
         out.append("    ),")
     out += ["};", ""]
+    out += keycode_section(data)
     return "\n".join(line.rstrip() for line in out)
 
 
@@ -392,7 +647,10 @@ COLOUR_HEADERS = ["quantum/color.h", "keyboards/handwired/arcboard_mk22/arcboard
                   "keyboards/handwired/arcboard_mk22/keymaps/christrotter/rgb_ledmaps.h",
                   "keyboards/handwired/arcboard_mk22/keymaps/christrotter/keymap.h"]
 KEYMAP_HEADERS = ["keyboards/handwired/arcboard_mk22/keymaps/christrotter/keymap.h",
+                  "keyboards/handwired/arcboard_mk22/keymaps/christrotter/factory_keycodes.h",
                   "keyboards/handwired/arcboard_mk22/arcboard_mk22.h"]
+# where the keyboard actions (CUSTOM_KEYCODE_LIST, the keyboard's enum) are
+ACTION_HEADERS = [KEYMAP_HEADERS[0], KEYMAP_HEADERS[2]]
 # where QMK's keycode names and keycode functions are, as qmk-hid-host's tools/gen-keycodes.py reads them
 QMK_KEYCODE_HEADERS = ["quantum/keycodes.h", "quantum/keymap_extras/keymap_us.h", "quantum/quantum_keycodes.h",
                        "quantum/modifiers.h"]
@@ -465,7 +723,7 @@ def qmk_keycode_names():
     return keycodes, functions
 
 
-def layer_names(data):
+def layer_names(data, generated):
     defines, colours = {}, []
     for path in COLOUR_HEADERS:
         text = read_header(path)
@@ -486,7 +744,7 @@ def layer_names(data):
             keycodes.append({"name": name, "detail": detail})
 
     for path in KEYMAP_HEADERS:
-        text = read_header(path) or ""
+        text = generated.get(path) if path in generated else read_header(path) or ""
         for m in re.finditer(r"X\(([A-Za-z][A-Za-z0-9_]*)\)", text):
             add(m.group(1), "the keymap's own keycode")
         for m in re.finditer(r"^\s+([A-Z][A-Z0-9_]+)\s*=\s*0x[0-9A-Fa-f]+,", text, re.M):
@@ -663,8 +921,10 @@ def main(argv):
         print(f"INFO: formatted {SOURCE.name}")
         return 0
     try:
-        names = names_json(layer_names(data))
-        outputs = [(TARGET, generate(data, colour_defines())), (NAMES_TARGET, names),
+        check_names(data)
+        header = keycodes_header(data)
+        names = names_json(layer_names(data, {KEYMAP_HEADERS[1]: header}))
+        outputs = [(TARGET, generate(data, colour_defines())), (KEYCODES_TARGET, header), (NAMES_TARGET, names),
                    (FILES_TARGET, layer_files(SOURCE.read_bytes(), names.encode()))]
         if PEDALS_DIR.is_dir():
             pedals, pedals_header = generate_pedals(data)

@@ -17,7 +17,7 @@
 #endif
 
 _Static_assert(RGB_LEDS_PER_HALF * 2 == RGB_MATRIX_LED_COUNT, "RGB_LEDS_PER_HALF does not match the rgb_matrix layout in keyboard.json");
-_Static_assert(ONESHOT_TIMEOUT > 0, "ONESHOT_TIMEOUT must be positive");
+_Static_assert(ONESHOT_TIMEOUT_MIN > 0, "ONESHOT_TIMEOUT_MIN must be positive"); // ONESHOT_TIMEOUT is a setting (custom_keycodes.c)
 
 bool is_transparent_color(uint8_t h, uint8_t s) {
     return (h == 255 && s == 255); // Our ___t___ value

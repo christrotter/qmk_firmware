@@ -10,7 +10,7 @@
         ["KC_TILD", "LGUI(KC_1)", "_______", "_______", "_______", "_______", "KC_MACSHOT", "MTG_MIC", "MTG_CAM", "MAGIPLAY", "LGUI(KC_9)", "KC_EQUAL"],
         ["KC_TAB", "KC_Q", "KC_W", "KC_E", "KC_R", "KC_T", "KC_Y", "KC_U", "KC_I", "KC_O", "KC_P", "KC_MINUS"],
         ["_______", "KC_A", "KC_S", "KC_D", "KC_F", "KC_G", "KC_H", "KC_J", "KC_K", "HOME_L", "KC_QUOT", "KC_SCLN"],
-        ["DRG_TOG", "KC_Z", "KC_X", "KC_C", "KC_V", "KC_B", "LT(0,KC_N)", "HOME_M", "KC_COMM", "KC_DOT", "KC_SLASH", "OSM(MOD_LGUI)"],
+        ["DRG_TOG", "KC_Z", "KC_X", "KC_C", "KC_V", "KC_B", "HOLD_N", "HOME_M", "KC_COMM", "KC_DOT", "KC_SLASH", "OSM(MOD_LGUI)"],
         ["KC_BSPC", "MO(_NAV)", "KC_DEL", "KC_ESC", "INPUT_CHG", "KC_SPACE", "KC_ENTER", "MO(_SYMBOLS)", "MO(_NAV)", "OSL(_RECT)"],
         ["KC_L", "AM_Toggle", "SUP_ALT_TAB", "KC_CHROMEWIN", "AM_Toggle", "SUP_ALT_TAB"],
         ["WHISP_REC", "KC_ESC", "OSM(MOD_LSFT)", "KC_FINDER", "_______", "KC_UP", "KC_RIGHT", "KC_DOWN", "KC_LEFT", "_______"]
@@ -123,7 +123,7 @@
       "colour": "CHARTREUSE",
       "keys": [
         ["TG(_MGMT)", "_______", "_______", "_______", "_______", "_______", "_______", "_______", "KC_SFTARROW_U", "_______", "_______", "TG(_MGMT)"],
-        ["_______", "_______", "_______", "_______", "_______", "LT(0,KC_YAY)", "KC_HOME", "KC_ITRMSPCE_L", "KC_UP", "KC_ITRMSPCE_R", "KC_END", "_______"],
+        ["_______", "_______", "_______", "_______", "_______", "KC_YAY", "KC_HOME", "KC_ITRMSPCE_L", "KC_UP", "KC_ITRMSPCE_R", "KC_END", "_______"],
         ["_______", "_______", "_______", "_______", "_______", "_______", "KC_ALTARROW_L", "KC_LEFT", "KC_DOWN", "KC_RIGHT", "KC_ALTARROW_R", "_______"],
         ["_______", "_______", "_______", "_______", "_______", "_______", "KC_SFTGUIARROW_L", "KC_SFTALTARROW_L", "KC_SFTARROW_D", "KC_SFTALTARROW_R", "KC_SFTGUIARROW_R", "_______"],
         ["_______", "_______", "_______", "_______", "KC_MACLOCK", "_______", "_______", "_______", "_______", "_______"],
@@ -247,6 +247,7 @@
     "DRG_TOG": {"detail": "drag-scroll on or off", "keycode": "DRAGSCROLL_MODE_TOGGLE", "kind": "alias", "led": "ORANGE"},
     "GDOCZMIN": {"detail": "google docs: zoom in", "key": "KC_PPLS", "kind": "combo", "mods": ["cmd", "option"]},
     "GDOCZMOU": {"detail": "google docs: zoom out", "key": "KC_PMNS", "kind": "combo", "mods": ["cmd", "option"]},
+    "HOLD_N": {"detail": "tap n, hold for cmd + shift + n", "hold": "LGUI(LSFT(KC_N))", "kind": "tapHold", "tap": "KC_N"},
     "HOME_D": {"kind": "modTap", "led": "PURPLE", "mods": ["cmd"], "tap": "KC_D"},
     "HOME_E": {"kind": "modTap", "led": "BLUE", "mods": ["ctrl"], "tap": "KC_E"},
     "HOME_F": {"kind": "modTap", "led": "GREEN", "mods": ["shift"], "tap": "KC_F"},
@@ -317,6 +318,7 @@
     "REC_TOP_RIGHT": {"detail": "rectangle: top right", "key": "KC_W", "kind": "combo", "mods": ["ctrl", "option"]},
     "SHEET_LEFT": {"detail": "the sheet to the left", "key": "KC_UP", "kind": "combo", "mods": ["option"]},
     "SHEET_RIGHT": {"detail": "the sheet to the right", "key": "KC_DOWN", "kind": "combo", "mods": ["option"]},
+    "Tee": {"key": "KC_T", "kind": "combo", "led": "RED", "mods": ["shift"]},
     "WHISP_REC": {"detail": "superwhisper: record", "key": "KC_R", "kind": "combo", "mods": ["shift", "cmd", "option"]},
     "XXX": {"detail": "nothing", "keycode": "KC_NO", "kind": "alias"},
     "ZOOM_IN": {"detail": "zoom in", "key": "KC_PLUS", "kind": "combo", "mods": ["cmd"]},

@@ -6,12 +6,38 @@
 // keyboard config
 // this is how long 'hold for effect' takes; 300 feels way too long, 200 causes too many accidental triggers
 #undef TAPPING_TERM
-#define TAPPING_TERM 225            // time (in ms) for a tap to become a hold
+#define TAPPING_TERM 225            // time (in ms) for a tap to become a hold; the default of the tapping_term setting
 #define TAP_CHECK TAPPING_TERM
 #undef TAPPING_TOGGLE
 #define TAPPING_TOGGLE 2
 #define ONESHOT_TAP_TOGGLE 2        /* Tapping this number of times holds the key until tapped once again. */
-#define ONESHOT_TIMEOUT 2000        /* Time (in ms) before the one shot key is released */
+
+// custom_keycodes.c (custom-keycodes.md): the tapping term, the one-shot timeout and the hold mode are settings in the
+// user datablock (user_eeprom_t), which the menu-bar app can write; these are their defaults and the range taken
+#define TAPPING_TERM_PER_KEY       // get_tapping_term: the setting (g_tapping_term, DYNAMIC_TAPPING_TERM_ENABLE), or a tap / hold's own term
+#define PERMISSIVE_HOLD_PER_KEY    // get_permissive_hold: the hold mode setting, or the mod-tap's own
+#define TAPPING_TERM_MIN 50        // ms
+#define TAPPING_TERM_MAX 1000      // ms
+#define ONESHOT_TIMEOUT_DEFAULT 2000 // ms before a one-shot key is released
+#define ONESHOT_TIMEOUT_MIN 250    // ms
+#define ONESHOT_TIMEOUT_MAX 10000  // ms
+#define HOLD_MODE_DEFAULT HOLD_MODE_VIAL // keycode_section.h: vial (a hold is the key down at the term) or permissive
+// qmk reads ONESHOT_TIMEOUT in `#if ONESHOT_TIMEOUT > 0` as well as in code, so it can't simply be a variable: there
+// custom_keycodes_runtime is 0 and this is the default, which is above 0; in code it's always true and this is the
+// setting. config.h is included in assembly too, where the declarations can't go
+#if !defined(__ASSEMBLER__)
+#    include <stdbool.h>
+#    include <stdint.h>
+extern uint16_t   custom_keycodes_oneshot_ms;
+extern const bool custom_keycodes_runtime;
+#endif
+#define ONESHOT_TIMEOUT (custom_keycodes_runtime ? custom_keycodes_oneshot_ms : ONESHOT_TIMEOUT_DEFAULT)
+// the behaviours (text, macro, tap / hold): at most this many, the hold mode overrides on mod-taps and layer-taps, and
+// the bytes of text and macro steps, the factory's or the layer file's. gen-layers.py says the same; layers_overlay.c
+// puts them in the layout id, so firmware with smaller ones takes a bigger file for other firmware's
+#define CUSTOM_KEYCODES_MAX_BEHAVIOURS 64
+#define CUSTOM_KEYCODES_MAX_OVERRIDES 16
+#define CUSTOM_KEYCODES_MAX_POOL 4096
 #define ALT_TAB_TIMEOUT_MS 1000       // ms after the last ALT_TAB/SFT_ALT_TAB press before the held gui is released
 #define SUPER_ALT_TAB_TIMEOUT_MS 50   // ms after the last SUP_ALT_TAB press before the held gui is released
 #define CUSTOM_KEYCODES

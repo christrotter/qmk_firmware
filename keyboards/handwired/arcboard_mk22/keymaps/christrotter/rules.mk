@@ -59,6 +59,12 @@ SRC += keymaps/christrotter/rom_link.c
 SRC += keymaps/christrotter/settings_schema.c
 # _IDENT: the version and each host feature's version, for qmk-hid-host on connect; see ident.c and ident.md
 SRC += keymaps/christrotter/ident.c
+# the custom keycodes the keyboard runs (text, macros, tap / holds) and the tapping settings; see custom_keycodes.c and
+# custom-keycodes.md. a tap / hold is qmk's tap dance; the tapping term is a setting (g_tapping_term)
+TAP_DANCE_ENABLE = yes
+DYNAMIC_TAPPING_TERM_ENABLE = yes
+SRC += keymaps/christrotter/custom_keycodes.c
+SRC += keymaps/christrotter/keycode_section.c
 # _TELEMETRY: the master's scans and where its time went, once a second to qmk-hid-host; see telemetry.c
 SRC += keymaps/christrotter/telemetry.c
 OPT_DEFS += $(shell python3 $(KEYMAP_PATH)/build_info.py --defs)

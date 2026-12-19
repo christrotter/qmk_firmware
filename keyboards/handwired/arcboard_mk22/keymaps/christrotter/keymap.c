@@ -28,6 +28,7 @@
 
 #include "firmware.h"
 #include "telemetry.h"
+#include "custom_keycodes.h"
 #include "rom_link.h"
 
 #if defined(POINTING_DEVICE_ENABLE)
@@ -51,6 +52,7 @@ uint16_t sup_alt_tab_timer = 0;
 
 // each subsystem's init lives in its own file; this hook only calls them, so none is lost when another is disabled
 void keyboard_post_init_user(void) {
+    custom_keycodes_post_init(); // before the layers overlay: its file's keycode section is checked against the factory's
     firmware_post_init();
 #if defined(HAPTIC_ENABLE)
     haptics_post_init();
@@ -76,6 +78,9 @@ void keyboard_post_init_user(void) {
 void housekeeping_task_user(void) {
     firmware_task();
     telemetry_task();
+    if (is_keyboard_master()) {
+        custom_keycodes_task();
+    }
 #if defined(RAW_ENABLE)
     layer_state_host_task();
 #endif
@@ -108,6 +113,19 @@ void housekeeping_task_user(void) {
 #include "encoder_leds.h"
 #include "layers.c"
 
+#if defined(TAP_DANCE_ENABLE)
+// every tap / hold (custom-keycodes.md) is one tap dance, custom_keycodes.c's: tap_dance_get gives it for each of them.
+// keymap_introspection.c compiles this file and wants the array here
+tap_dance_action_t tap_dance_actions[] = {
+    ACTION_TAP_DANCE_FN_ADVANCED_WITH_RELEASE(custom_keycodes_dance_tap, custom_keycodes_dance_release, custom_keycodes_dance_finished, custom_keycodes_dance_reset),
+};
+#endif
+
+// keys after an undecided tap / hold wait for it (custom_keycodes.c)
+bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
+    return custom_keycodes_pre_process(keycode, record);
+}
+
 // the layer a layer key targets, or 0xFF for any other key. LT(0, ...) is a tap-hold trick, not a layer key
 static uint8_t layer_key_target(uint16_t keycode) {
     if (IS_QK_MOMENTARY(keycode)) return QK_MOMENTARY_GET_LAYER(keycode);
@@ -134,6 +152,10 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
         ui_keypress();
     }
 #endif
+    // a text or macro starts playing (the tap / holds are qmk's tap dance)
+    if (!custom_keycodes_process(keycode, record)) {
+        return false;
+    }
     switch (keycode) {
 #if defined(MEETING_ENABLE)
         case MTG_MIC:
@@ -181,36 +203,12 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
               unregister_code(KC_TAB);
             }
             break;
-        case LT(0,KC_YAY):
-            if (record->event.pressed) {
-                SEND_STRING("\\o/");
-                return false;
-            }
-            return true;
-        case LT(0,KC_N):
-            if (!record->tap.count && record->event.pressed) {
-                tap_code16(LCMD(LSFT(KC_N))); // hold for command+letter
-                return false;
-            }
-            return true;
-        case LT(0,KC_MPLY):
-            if (!record->tap.count && record->event.pressed) {
-                tap_code16(KC_MNXT); // hold for command+letter
-                return false;
-            }
-            return true;
         case KC_PD_LAYER:
             if (record->event.pressed) {
                 // xprintf("KC_PD_LAYER pressed\n");
                 #if defined(RAW_ENABLE)
                     cycle_pedal_layer();
                 #endif
-                return false;
-            }
-            return true;
-        case KC_FINDER:
-            if (record->event.pressed) {
-                tap_code16(LCMD(KC_SPACE));
                 return false;
             }
             return true;

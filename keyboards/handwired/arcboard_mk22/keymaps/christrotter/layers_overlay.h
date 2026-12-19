@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "quantum.h"
+#include "keycode_section.h"
 
 // what the overlay is doing, as reported to the host (LAYERS_INFO)
 typedef enum {
@@ -44,6 +45,9 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)
 const char *layers_overlay_layer_label(uint8_t layer);
+// master: the layer file's keycode section (format 4, 5.27.0), filling *section; NULL when the file in use has none,
+// or none is in use (custom_keycodes.c then uses the factory's)
+const uint8_t *layers_overlay_keycodes(keycode_section_t *section);
 // both halves: changes whenever the layer file in use does, or a live edit lands, so a screen showing its label can
 // redraw
 uint16_t layers_overlay_generation(void);

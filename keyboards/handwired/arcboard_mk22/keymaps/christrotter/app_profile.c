@@ -16,6 +16,7 @@
 #include "transactions.h"
 #include "keymap_introspection.h"
 #include "hid_functionality.h"
+#include "custom_keycodes.h"
 #include "app_profile.h"
 #include "rgb_ledmaps.h"
 #if defined(LAYERS_OVERLAY_ENABLE)
@@ -528,7 +529,7 @@ bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv) {
 
 // _APP's keycodes come from the live profile; every other layer from the layers overlay where it sets the key, else as
 // qmk core looks it up (keymap_common.c)
-uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
+static uint16_t key_to_keycode(uint8_t layer, keypos_t key) {
     if (layer == _APP) {
         if (key.row < MATRIX_ROWS && key.col < MATRIX_COLS) {
             return live.keys[key.row * MATRIX_COLS + key.col];
@@ -562,4 +563,9 @@ uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
     }
 #endif // DIP_SWITCH_MAP_ENABLE
     return KC_NO;
+}
+
+// a custom tap / hold, wherever it came from, as the tap dance qmk runs it (custom_keycodes.c)
+uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
+    return custom_keycodes_translate(key_to_keycode(layer, key));
 }

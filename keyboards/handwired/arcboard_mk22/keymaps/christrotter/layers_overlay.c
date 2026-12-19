@@ -26,6 +26,8 @@
 #include "layers_overlay.h"
 #include "encoder_leds.h"
 #include "layers_seed.h"
+#include "keycode_section.h"
+#include "custom_keycodes.h"
 
 #define OVERLAY_PATH "/host/layers.bin"
 #define FORMAT_VERSION 1 // the format the layout id and LAYERS_INFO name; files of FORMAT_FROM_LAYERS are read too
@@ -39,6 +41,13 @@
 // copy to the other half pays for). used only over the compiled layers of that factory file
 #define FORMAT_SPARSE 3
 #define SPARSE_HEADER_SIZE 24
+// format 4 (5.27.0, custom-keycodes.md): format 3, then the keycode section's size (2 bytes) and two zero bytes; the
+// section (keycode_section.h: the behaviours and hold mode overrides) follows the cells, and the crc covers both
+#define FORMAT_KEYCODES 4
+#define KEYCODES_HEADER_SIZE 28
+#define KEYCODES_SECTION_MAX                                                                                                        \
+    (KEYCODE_SECTION_HEADER + CUSTOM_KEYCODES_MAX_BEHAVIOURS * KEYCODE_SECTION_ENTRY + CUSTOM_KEYCODES_MAX_OVERRIDES * KEYCODE_SECTION_OVERRIDE + 2 + \
+     CUSTOM_KEYCODES_MAX_POOL)
 #define ENTRY_SIZE 6
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 // 5: 5.17.0. 6, 7 (5.20.0): a layer's colour (index 0, then h and s) and its label (index n: characters 2n and 2n + 1,
@@ -86,6 +95,9 @@ typedef struct {
     uint8_t  label_set;
     uint16_t entries;
     uint32_t from_crc; // format 2: the crc of the layers.json the file was built from (0 for format 1)
+    bool              has_keycodes; // format 4: the keycode section, checked
+    keycode_section_t keycodes_info;
+    uint8_t           keycodes[KEYCODES_SECTION_MAX];
 } overlay_t;
 _Static_assert(LAYERS_OVERLAY_MAX_LAYERS <= 8, "layer_colour_set and label_set are a byte each");
 _Static_assert(NUM_ENCODERS * NUM_DIRECTIONS <= 32, "encoder_set is one word per layer");
@@ -159,7 +171,11 @@ static uint32_t compute_layout_id(void) {
         h = fnv(h, custom_names[i], strlen(custom_names[i]) + 1);
     }
     static const uint16_t anchors[] = {KC_A, KC_ENTER, QK_MODS, QK_MOD_TAP, QK_LAYER_TAP, QK_MOMENTARY, QK_TO, QK_TOGGLE_LAYER, QK_ONE_SHOT_LAYER, QK_LAYER_TAP_TOGGLE, QK_LAYER_MOD, QK_BOOT, QK_KB_0, QK_USER_0};
-    return fnv(h, anchors, sizeof(anchors));
+    h = fnv(h, anchors, sizeof(anchors));
+    // the keycode section's limits (5.27.0): a firmware with smaller ones takes a bigger file for other firmware's
+    h = fnv16(h, CUSTOM_KEYCODES_MAX_BEHAVIOURS);
+    h = fnv16(h, CUSTOM_KEYCODES_MAX_OVERRIDES);
+    return fnv16(h, CUSTOM_KEYCODES_MAX_POOL);
 }
 
 // ---- the lockout check
@@ -283,22 +299,26 @@ static layers_overlay_status_t load(lfs_t *fs) {
     if (lfs_file_opencfg(fs, &file, OVERLAY_PATH, LFS_O_RDONLY, &config) != LFS_ERR_OK) return LAYERS_OVERLAY_NONE;
 
     layers_overlay_status_t status = LAYERS_OVERLAY_DAMAGED;
-    uint8_t                 header[SPARSE_HEADER_SIZE];
+    uint8_t                 header[KEYCODES_HEADER_SIZE];
     const lfs_soff_t        size = lfs_file_size(fs, &file);
     if (lfs_file_read(fs, &file, header, HEADER_SIZE) == HEADER_SIZE && memcmp(header, magic, sizeof(magic)) == 0 &&
-        (header[4] == FORMAT_VERSION || header[4] == FORMAT_FROM_LAYERS || header[4] == FORMAT_SPARSE)) {
-        const uint16_t count       = get16(&header[6]);
-        const bool     sparse      = header[4] == FORMAT_SPARSE;
-        const bool     from_layers = header[4] == FORMAT_FROM_LAYERS || sparse;
-        const uint8_t  header_size = sparse ? SPARSE_HEADER_SIZE : from_layers ? FROM_LAYERS_HEADER_SIZE : HEADER_SIZE;
+        header[4] >= FORMAT_VERSION && header[4] <= FORMAT_KEYCODES) {
+        const uint16_t count        = get16(&header[6]);
+        const bool     has_keycodes = header[4] == FORMAT_KEYCODES;
+        const bool     sparse       = header[4] == FORMAT_SPARSE || has_keycodes;
+        const bool     from_layers  = header[4] == FORMAT_FROM_LAYERS || sparse;
+        const uint8_t  header_size  = has_keycodes ? KEYCODES_HEADER_SIZE : sparse ? SPARSE_HEADER_SIZE : from_layers ? FROM_LAYERS_HEADER_SIZE : HEADER_SIZE;
         uint32_t       layers_crc;
+        uint16_t       section = 0;
         if (header_size > HEADER_SIZE && lfs_file_read(fs, &file, &header[HEADER_SIZE], header_size - HEADER_SIZE) != header_size - HEADER_SIZE) {
             status = LAYERS_OVERLAY_DAMAGED;
         } else if (get32(&header[8]) != layout_id || (sparse && get32(&header[FROM_LAYERS_HEADER_SIZE]) != layers_seed_factory_crc())) {
             status = LAYERS_OVERLAY_OTHER_FIRMWARE; // a format 3 file's cells are over another build's factory layers
         } else if (from_layers && (!storage_files_crc(fs, LAYERS_SEED_LAYERS_FILE, &layers_crc) || layers_crc != get32(&header[HEADER_SIZE]))) {
             status = LAYERS_OVERLAY_STALE;
-        } else if (size == header_size + (lfs_soff_t)count * ENTRY_SIZE) {
+        } else if (has_keycodes && ((section = get16(&header[SPARSE_HEADER_SIZE])) > KEYCODES_SECTION_MAX || header[26] != 0 || header[27] != 0)) {
+            status = LAYERS_OVERLAY_DAMAGED;
+        } else if (size == header_size + (lfs_soff_t)count * ENTRY_SIZE + section) {
             uint32_t crc  = 0xFFFFFFFF;
             bool     good = true;
             for (uint16_t done = 0; good && done < count;) {
@@ -311,6 +331,15 @@ static layers_overlay_status_t load(lfs_t *fs) {
                 crc = lfs_crc(crc, chunk, got);
                 for (uint16_t i = 0; good && i < n; i++) good = take_entry(&pending, &chunk[i * ENTRY_SIZE]);
                 done += n;
+            }
+            // the keycode section, checked whole (a damaged one makes the file damaged); an index it leaves to the
+            // factory's has to be there
+            if (good && has_keycodes) {
+                good = lfs_file_read(fs, &file, pending.keycodes, section) == section;
+                if (good) crc = lfs_crc(crc, pending.keycodes, section);
+                good = good && keycode_section_check(pending.keycodes, section, CUSTOM_KEYCODES_MAX_BEHAVIOURS, CUSTOM_KEYCODES_MAX_OVERRIDES,
+                                                     CUSTOM_KEYCODES_MAX_POOL, custom_keycodes_factory(), &pending.keycodes_info);
+                pending.has_keycodes = good;
             }
             if (good && (crc ^ 0xFFFFFFFF) == get32(&header[12])) {
                 pending.entries  = count;
@@ -779,6 +808,7 @@ static void swap_task(void) {
     pending_ready = false;
     chMtxUnlock(&lock);
     if (swapped) {
+        custom_keycodes_file_changed(); // a macro from the old file stops
         // the live edits still held go back over the new `live`; live_task writes them this pass
         for (uint8_t i = 0; i < batch_count; i++) batches[i].in_live = false;
         live_generation++;
@@ -839,6 +869,12 @@ const char *layers_overlay_layer_label(uint8_t layer) {
     if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return NULL;
     if (!(live.label_set & (1U << layer)) || live.label[layer][0] == '\0') return NULL;
     return live.label[layer];
+}
+
+const uint8_t *layers_overlay_keycodes(keycode_section_t *section) {
+    if (!live_in_use || !live.has_keycodes) return NULL;
+    *section = live.keycodes_info;
+    return live.keycodes;
 }
 
 uint16_t layers_overlay_generation(void) {

@@ -71,6 +71,20 @@ Big-endian:
 
 **Format 3** (5.22.0, [`live-layer-edits.md`](live-layer-edits.md) phase 3): byte 4 is 3, bytes 16-19 as format 2, bytes 20-23 the crc-32 of the factory `layers.json` the keyboard's compiled layers are built from (`layers-factory.json`, which the keyboard writes from its image; `layers_seed_factory_crc`), and the entries, from 24, are only the cells that differ from that file. A file whose factory crc isn't this image's is other firmware (3). Format 2 has every cell (~6.3 KB) so that it doesn't depend on the compiled layers; format 3 does, and is checked against them, so a save's file is a few hundred bytes and its copy to the other half that much shorter. The host sends it to a keyboard whose `_IDENT` layers byte is 6.
 
+**Format 4** (5.27.0, [`custom-keycodes.md`](custom-keycodes.md) phase 2): byte 4 is 4, bytes 16-23 as format 3, bytes 24-25 the size of the keycode section and 26-27 zero; the entries start at 28, as format 3's (the cells that differ from the factory file), and the keycode section follows them. The crc at 12-15 covers the entries and the section. For a keyboard whose `_IDENT` layers byte is 7. The section (`keycode_section.c`; the compiled `factory_keycodes` in `layers.c` is the same format) is the behaviours, numbered from `CUSTOM_BASE` in name order, and the hold mode overrides, big-endian:
+
+| Bytes | Field |
+|---|---|
+| 0 | the section's format, 1 |
+| 1 | behaviours: the numbering, `CUSTOM_BASE` + 0 to this - 1 (at most `CUSTOM_KEYCODES_MAX_BEHAVIOURS`, 64) |
+| 2 | entries given here, by index; any other index below byte 1 is the factory's, which must have it |
+| 3 | hold mode overrides (at most 16) |
+| 4- | the entries, 14 bytes each, indexes ascending: index, kind (1 tap / hold, 2 text or macro), hold mode (0 the keyboard's, 1 Vial, 2 QMK permissive; 0 for a macro), 0, then a tap / hold's tap, hold, double tap and tap-then-hold keycodes (0 for none) and its term in ms (0 the keyboard's), or a macro's offset in the pool and its size and six zeros |
+| then | the overrides, 4 bytes each: a mod-tap's or layer-tap's keycode, its hold mode (1 or 2), 0 |
+| then | the pool's size (2 bytes, at most 4 KB), then the pool: each macro's steps, each a tag and its data: 1 text (printable ASCII, tab and newline, NUL-terminated), 2 tap, 3 down, 4 up (a keycode each), 5 wait (ms, at most 10,000). A text keycode is a macro of one text step |
+
+The whole section is checked before the file is taken: a damaged one makes the file damaged. When a file's section is in use its overrides are all of them (the factory's don't add to them), and the behaviours it doesn't give are the factory's. The limits are in the layout id.
+
 Each entry is `[layer, kind, index, direction, a, b]`:
 
 | Kind | Index | a, b |
@@ -141,7 +155,8 @@ The host's relay doesn't forward these replies.
 - **Both halves:** each reads its own copy of the file, because the slave draws its own leds. Only the master uses the keycodes.
 - **Safe start:** hold the second thumb key on the half with USB while plugging in (`LAYERS_OVERLAY_SAFE_*`, beside bootmagic's first thumb key). The master then ignores the file until the next power-up. The matrix still holds bootmagic's scan when `keyboard_post_init` runs. The slave doesn't know about safe start, so its leds still show the file's colours.
 - **Boot timing:** the file system mounts about 5 s after power-up (`STORAGE_TEST_DELAY_MS`), so the first seconds after plugging in run the factory layers.
-- **RAM:** 7.3 KB, for `live` and `pending`.
+- **RAM:** 7.3 KB, for `live` and `pending`; from 5.27.0 another 2 x 5 KB for their keycode sections.
+- **Keycode section** (format 4): the master's `custom_keycodes.c` asks `layers_overlay_keycodes` for the section of the file in use and falls back to the compiled `factory_keycodes` without one. A swap stops a macro that's playing.
 
 ## Host
 
