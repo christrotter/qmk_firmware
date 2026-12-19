@@ -4,6 +4,8 @@ Combos, tap dances and macros, made in the menu-bar app and used by the keyboard
 
 **Status:** proposed 2026-12-13, not built, and **parked, last in line** (the user, 2026-12-13): it waits until everything else in `improvements.md`'s Ideas is done. Nothing else depends on it (the typing-statistics idea counts combo triggers, but only once there are combos). The decisions marked **(ask)** are still open; ask them before building.
 
+**2026-12-18:** the tap dances and macros moved to [`custom-keycodes.md`](custom-keycodes.md) (the Keycodes tab, the user's spec), where they're built as `tapHold`, `text` and `macro` keycodes stored in `layers.json`. What's below on them is kept for the record; only the combos are still parked here.
+
 ## What each one is
 
 - **Combo:** two to four keys pressed together within a short window (`COMBO_TERM`) send another keycode instead of their own, e.g. J+K for Escape. Pressed alone, each key does what it always did, a few milliseconds later than now (see Costs).

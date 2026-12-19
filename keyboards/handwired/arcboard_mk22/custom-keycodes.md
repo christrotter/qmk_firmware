@@ -1,0 +1,96 @@
+# Custom keycodes, made in the app
+
+Every keymap-level keycode (`HOME_E`, `GDOCZMIN`, `KC_YAY`, `KC_FINDER`, ...) is made in the menu-bar app's **Keycodes** tab and kept as data in `layers.json`, not hand-written in `keymap.h` and `keymap.c`. The keymap's current ones become the factory set. The keyboard runs the ones that need code (text, macros, tap/hold) from `layers.bin`, as it does the layer cells. The user's spec (2026-12-18, `improvements.md`'s Ideas, flagged **Do next**); this takes the tap dances and macros out of [`combos-tap-dances-macros.md`](combos-tap-dances-macros.md), whose combos stay parked.
+
+**Status:** designed 2026-12-18, not built. The user's decisions are marked **(decided)**; the **(ask)**s are still open.
+
+## Three kinds of keycode
+
+| Kind | Today | After |
+|---|---|---|
+| **Single keycode**: modifiers + key, mod-tap, layer-tap, one-shot mods or layer, layer keys | `#define`s in `keymap.h`: `HOME_E LCTL_T(KC_E)`, `GDOCZMIN LGUI(LALT(KC_PPLS))`, `KC_TAB_L`, `ZOOM_MUTE`, `KC_LAYRST TO(_QWERTY)` | data; QMK already encodes each as one 16-bit keycode, so the host numbers it and **the firmware needs nothing new** |
+| **Behaviour**: text, a macro, tap/hold where an action isn't a plain key | `process_record_user`'s `LT(0,KC_YAY)` (types `\o/`), `LT(0,KC_N)` (hold for ⌘⇧N), `MAGIPLAY` (`LT(0,KC_MPLY)`, hold for next), `KC_FINDER` (taps ⌘Space) | data; the keyboard runs them from `layers.bin`'s keycode section |
+| **Keyboard action**: C that reaches into the keyboard | `ALT_TAB`, `SFT_ALT_TAB`, `SUP_ALT_TAB` (hold ⌘ until a timeout), `UI_*`, `MTG_*`, `AM_Toggle`, `KC_PD_LAYER`, `LAYERS_RESET`, `DRG_TOG`, `KC_MACLOCK` ... | **unchanged** (decided): still `CUSTOM_KEYCODE_LIST`, still listed to the host (`_PROFILE` `0x06`); the tab shows them as Keyboard actions, only their led colour and description editable |
+
+## `layers.json`: the `keycodes` section
+
+```json
+"keycodes": {
+  "HOME_E":   {"kind": "modTap",  "tap": "KC_E", "mods": ["ctrl"], "led": "BLUE"},
+  "GDOCZMIN": {"kind": "combo",   "mods": ["cmd", "option"], "key": "KC_PPLS", "detail": "google docs zoom in"},
+  "KC_LAYRST":{"kind": "layer",   "op": "TO", "layer": "_QWERTY"},
+  "OS_CMD":   {"kind": "oneShot", "mods": ["cmd"], "led": "PURPLE"},
+  "KC_YAY":   {"kind": "text",    "text": "\\o/"},
+  "KC_FINDER":{"kind": "macro",   "steps": [{"tap": "LGUI(KC_SPC)"}]},
+  "HOLD_N":   {"kind": "tapHold", "tap": "KC_N", "hold": "LGUI(LSFT(KC_N))"},
+  "MAGIPLAY": {"kind": "tapHold", "tap": "KC_MPLY", "hold": "KC_MNXT", "led": "PINK"},
+  "ALT_TAB":  {"kind": "action", "led": "CYAN"}
+}
+```
+
+- **Names:** `[A-Z][A-Z0-9_]*`, up to 16 characters (the keyboard's screens and the key editor), not a QMK name or a layer. Cells and profile slots use them by name; the host numbers them. Renaming one in the app renames its uses in `layers.json` and `profiles.json`.
+- **Kinds:**
+  - `combo`: `mods` (`cmd`, `shift`, `ctrl`, `option`, each optionally `right`, e.g. `"rcmd"`) and `key`. Built as QMK's mod wrappers, `LGUI(LALT(KC_PPLS))`. "Option" everywhere, never "Alt" (decided).
+  - `modTap`: `mods` held, `tap` tapped: `MT()`. QMK only takes a basic keycode as the tap (`KC_A`..`KC_EXSEL` and the modifiers); anything else is a `tapHold`, and the app moves it there itself.
+  - `layerTap`: `layer` held, `tap` tapped: `LT()`, the same basic-keycode rule.
+  - `layer`: `op` (`MO`, `TG`, `TO`, `TT`, `DF`, `OSL`) and `layer` by name.
+  - `oneShot`: `mods`: `OSM()`; a layer one-shot is `layer` with `OSL`.
+  - `text`: ASCII typed by `send_string` through the host's keyboard layout (QMK's own limit).
+  - `macro`: `steps`, each `{"text"}`, `{"tap": kc}`, `{"down": kc}`, `{"up": kc}` or `{"wait": ms}` (up to 10 000). At the end the keyboard releases anything a `down` left held.
+  - `tapHold`: `tap`, `hold`, and optionally `doubleTap` and `tapThenHold`, each a keycode, another custom keycode's name (not a `tapHold`) or `null`; `term` optional (the keyboard's tapping term, below). This is the tap dance of [`combos-tap-dances-macros.md`](combos-tap-dances-macros.md), renamed: one name for "does one thing tapped and another held".
+  - `action`: a keyboard action; only `led` and `detail` are read, and it must be in the keyboard's own list.
+- **`led`** (optional): the keycode's default colour, a colour name or `[h, s]`. When a keycode is placed on a key, in the key editor or the layer page, the app **copies** this colour into the cell's led (decided: copied once, not followed; changing a keycode's colour later doesn't recolour keys already placed). Today's `HRM_CTL BLUE`, `HRM_SFT GREEN`, `CMD PURPLE` and the rest become the factory keycodes' `led`s.
+- **`detail`** (optional): a line of description, shown in the list and the key editor.
+- **Merging:** per keycode, each one whole, like a cell. A conflict is named `keycode HOME_E`.
+- **Factory set:** `gen-layers.py --migrate` (one-off) writes today's `#define`s, the `LT(0,...)` cases and `KC_FINDER` into the repo's `layers.json`; from then on `gen-layers.py` writes the factory keycodes into `layers.c` as it writes the layers, and `keymap.h` keeps only `CUSTOM_KEYCODE_LIST` (the actions) and the colour names. `layers-factory.json` carries the section, so Use Factory works per keycode.
+- **`layer-names.json`** keeps listing the actions (with their numbers, as `_PROFILE` `0x06` does) and drops the `defines` once the keymap has none.
+
+## Keyboard (behaviours only)
+
+- **Numbering:** behaviours are numbered by the host in name order into one block, `QK_USER` after `CUSTOM_KEYCODE_END` (`CUSTOM_BASE + n`), so a cell or a profile slot holds one 16-bit keycode as now. The same numbers go into `layers.bin` and the profile pushes; the pusher takes them from the same compile, so a push can't point at a behaviour from an older file.
+- **`layers.bin`:** a keycode section after the cells (format 4): counts, then 10 bytes per `tapHold` (tap, hold, double tap, tap-then-hold, term), then the macro pool (`text` is a macro with one text step): offsets, then per step a tag (1 text, 2 tap, 3 down, 4 up, 5 wait) and its NUL-terminated text, keycode or milliseconds. Checked whole before the swap; a damaged section makes the file damaged, as now. The cells' sparse rule (format 3) applies to the section too: only keycodes that differ from the factory's are sent.
+- **Limits** (`config.h`): 64 behaviours, a 4 KB macro pool. Over a limit: left out and listed in `layers-status.json`, like a cell that doesn't resolve. The limits are in the layout id, so a smaller firmware reads a bigger file as other-firmware, not damaged.
+- **tapHold:** `TAP_DANCE_ENABLE` with `tap_dance_count()` / `tap_dance_get()` overridden, one shared set of callbacks: tap, hold, double tap or tap-then-hold worked out when the dance finishes, the action held while the key is (a layer key through `action_for_keycode`, so `MO()` holds the layer), else tapped. Hold is "still down at the term", as Vial does. **(ask, if it matters: permissive hold.)**
+- **Macros and text:** taken on press in `process_record_user` and queued; a player in `housekeeping_task_user` runs at most one step a pass, a wait is a timer, never `wait_ms`, so a macro can't stall the scan. A second macro while one plays is ignored. Safe start and a new file stop it and release what it held.
+- **Lockout check:** a cell holding a behaviour doesn't count as a way to `QK_BOOT` or `_MGMT`, even if its hold is `MO(_MGMT)` (errs safe). Single keycodes count as their value, as now.
+- **Split:** only the master runs them; the slave needs only the leds. No new rpc.
+- **Safe start:** the factory behaviours (compiled in) work; the file's don't.
+- **Tapping term and one-shot timeout as settings** (`DYNAMIC_TAPPING_TERM_ENABLE`'s `g_tapping_term`, and `ONESHOT_TIMEOUT` read from a variable): two fields in the user settings, in the settings schema, so Build & Flash's backups and plan cover them; the host's `firmware-request.json` `write-settings` writes them. The Configuration tab, as a form, edits them (`improvements.md`'s Configuration-tab idea).
+- **Version:** the next minor; `_IDENT`'s layers byte up one (format 4, the keycode section). A settings layout change for the two fields, so the flash writes them back as for any moved setting.
+- **Scan floor:** `tap_dance_task` and the player return at once when idle. Check with `pipeline.sh scans` and `savetest` that every second stays at 1,000 scans or more, while idle, while a macro with a 2 s wait plays, and during a save.
+
+## Host
+
+- `layer_file.rs`: the `keycodes` section, read, formatted (and `gen-layers.py --format` and the app's `LayerFile.format` in step, byte for byte), merged per keycode, factory-merged.
+- One resolver for names: `layers::resolve_keycode` and `profiles::keycode()` take the section, so a cell and a profile slot read `HOME_E` the same way; the app's `keycodeValue` the same. Single keycodes expand to their QMK expression; behaviours to `CUSTOM_BASE + n`; actions to the keyboard's own numbers.
+- `layers::compile_layers`: the keycode section, only for a keyboard whose layers byte has it; otherwise single keycodes still work and each behaviour is listed in `errors` ("needs firmware ...").
+- Tests: the format, the merge, every kind's resolution, the numbering shared by the cells and a profile push, the limits.
+
+## Menu-bar app: the Keycodes tab
+
+A tab next to Keyboard (decided). From the top:
+
+- **Create area:** a name field; a kind picker (Combination, Mod-tap, Layer-tap, Layer, One-shot, Text, Macro, Tap / hold); the kind's own fields. For a Combination (the user's sketch): ⌘ Command, ⇧ Shift, ⌃ Control, ⌥ Option as toggles that light when on, a keycode field with the key editor's search, and the result under them, `⇧ + ⌥ + KC_C`. Text is a text field; Macro is a list of steps with Record; Tap / hold has its four actions, each with the same search. A default led (the key editor's `SwatchGrid`). Add, which refuses a name in use or a QMK one.
+- **List:** every keycode, the factory's, the user's and the keyboard actions, each with its name, what it does in the result's words, its led, and a dot when it differs from the factory. A search field over it narrowing as you type (`KeycodeCandidate.rank`, as the key editor's).
+- **Edit:** a click opens a popover with the same form, Use Factory, the places it's used, and Delete (refused while used). Actions open with only the led and the description.
+- Saving: the tab's edits go into `layers.json` with Save Layers' rules (home base, held changes, the lockout check), its own Save in the bottom section.
+- The key editor's search lists the custom keycodes under their own heading with their led, and placing one copies its led.
+- Macros and text are stored as plain text on the keyboard's flash, in the sync snapshots and on every Mac; the macro form says so. **(ask: warn on a text step that looks like a password, refuse, or nothing.)**
+
+## Phases
+
+1. **Host and app, no flash:** the section's format, merge and factory set (migrated into the repo's `layers.json`); single keycodes resolved in cells and profiles; the Keycodes tab with Combination, Mod-tap, Layer-tap, Layer, One-shot, the list, edit, the led default and its copy into a placed key; behaviours shown but not yet addable ("needs firmware ..."). `gen-layers.py` still has the `#define`s until phase 2, so the build doesn't change.
+2. **Firmware:** format 4, the tap dances, the macro player, the factory behaviours compiled from `layers.json`, the tapping-term and one-shot settings; `keymap.h`'s defines and the `LT(0,...)` cases removed. Tested with a hand-built `layers.bin`, then on the board, with the scan checks above.
+3. **Host and app:** behaviours compiled and numbered, Text, Macro and Tap / hold in the tab.
+4. **The Configuration tab's form** with the tapping term and one-shot timeout.
+
+Each phase is checked on the keyboard before the next.
+
+## Testing (on the board)
+
+- A phase 1 single keycode made in the tab, placed on a key and in a profile slot: types what the result says; its led copied; renaming it renames both uses.
+- A text keycode types its text; a macro with a 2 s wait lets other keys type during the wait and doesn't dip `SCANS`; a `down` without its `up` is released at the end.
+- A tap / hold: tap, hold (`MO()` held for as long as the key is), double tap, tap-then-hold; the term from the settings, and a keycode's own.
+- `KC_YAY`, the hold-N and `MAGIPLAY` behave as before after the migration, including from an app profile (the bare-`case` problem in `improvements.md`'s Ideas goes away).
+- Safe start: the factory keycodes work, the file's don't.
+- Wrong if: a key that isn't a behaviour is slower, `SCANS` drops while idle, a modifier is ever left held, or a keyboard action changes.
