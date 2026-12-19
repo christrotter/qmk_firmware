@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.27.3 | 2026-12-19 | template 1.1.0 | patch | no | no | built from board template arcboard-mk22 1.1.0 (the user's release test): `KC_YAY` with a GOLD led on `_QWERTY`'s top row, 4th key |
 | 5.27.2 | 2026-12-19 | the defaults are a board template | patch | no | no | the image is built from `board-templates/arcboard-mk22/template.json` (board-templates.md phases 1 and 2): its factory `layers.json` names the template and version, and the keymap's colour names and the encoders' default colours are the template's, generated, not `keymap.h`'s and `config.h`'s; `layer-names.json` gains the encoders' defaults. Every key and encoder should look as before |
 | 5.27.1 | 2026-12-19 | a tap / hold's tap no longer follows its hold | patch | no | no | a tap / hold held past the term (or interrupted) also sent its tap on release: qmk's tap dance calls the release callback after the dance has finished, and it decided again |
 | 5.27.0 | 2026-12-18 | custom keycodes run by the keyboard | minor | no | yes (phase 3) | the keymap's keycodes are layers.json's `keycodes`: single ones generated as #defines, and text, macros and tap / holds run by the keyboard from a compiled table or `layers.bin` format 4's keycode section (custom-keycodes.md phase 2); the tapping term, one-shot timeout and hold mode (Vial or QMK permissive) are settings; `_IDENT` layers byte 7 |
@@ -112,6 +113,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.27.3 (2026-12-19, template 1.1.0)
+
+patch: the image's defaults are board template arcboard-mk22 1.1.0, released from the menu-bar app as a test of Release: `_QWERTY`'s top row, 4th key, is `KC_YAY` with a GOLD led (it was transparent and off). A board on 1.0.0 keeps its own key there; from qmk-hid-host's phase 4 a flash no longer merges the new default in by itself. Not yet flashed.
 
 ### 5.27.2 (2026-12-19, the defaults are a board template)
 
