@@ -17,11 +17,22 @@ keyboard writes to its flash as layers-factory.json and seeds a board from (laye
                                    rewrite a board (keymaps/christrotter/layers.json without a path) the same way
     gen-layers.py --factory        print the template as a board's layers.json holds it: layers-factory.json
 
+It also writes template_colours.h (the template's colour names as #defines, which keymap.h #includes) and the
+template's encoder colours into layers.c (encoder_default_colours, which encoder_leds.c reads) and layer-names.json.
+
 template.json:
     {"format": 1, "id": "arcboard-mk22", "name": "arcboard mk22", "version": "1.0.0", "device": "arcboard_mk22",
-     "layers": [ {layer}, ... ], "keycodes"?: {name: {entry}}}    id names the template (its folder), version is its
-    semver (major: the layers or the layout change; minor: keys, keycodes; patch: colours and labels only), device the
-    qmk-hid-host device definition it's drawn with; layers and keycodes as a board's below
+     "layers": [ {layer}, ... ], "keycodes"?: {name: {entry}}, "colours": {"names": {...}, "encoders": {...}}}    id
+    names the template (its folder), version is its semver (major: the layers or the layout change; minor: keys,
+    keycodes; patch: colours and labels only), device the qmk-hid-host device definition it's drawn with; layers and
+    keycodes as a board's below
+    colours.names: the keymap's colour names, in the editor's order: {"TOG_NAV": "CHART", "KICAD_INSPECT": [92, 172,
+              240], ...}, each another colour's name (the keyboard's, arcboard_mk22.h's RED ... BLACK, or one above it
+              here), or [hue, sat] or [hue, sat, val]. They become template_colours.h's #defines
+    colours.encoders: each encoder's colours below the bottom layer (an encoderLeds cell of ___t___ or ___b___ comes to
+              these), by its slot (qmk-hid-host's devices/arcboard_mk22.json): {"L_RING": {"still": "GREEN", "up":
+              [0, 0], "down": "RED"}, ...}, every encoder, each a colour name or [hue, sat] as a led takes them: its
+              colour, and its top (turning up) and bottom (turning down) leds' while it turns (encoder_leds.c)
 
 a board, layers.json:
     {"version": 1, "template"?: {"id", "version"}, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ],
@@ -57,7 +68,8 @@ a board, layers.json:
               arcpedals_mk2's layers.c and layers.h (PEDALS_TARGET), with the pedals' indicators in the layer's colour
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
-              layer below's, and below the bottom layer config.h's colour; ___b___ stops there at config.h's colour
+              layer below's, and below the bottom layer the template's colours.encoders; ___b___ stops there at the
+              template's colour
 Exit codes: 0 done (or up to date), 1 out of date (--check), 2 bad template or board.
 """
 
@@ -79,6 +91,15 @@ SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 TARGET = HERE / "layers.c"
 # the names layers.json uses, for a Mac without this repo (layers-on-keyboard.md): generated and committed, like layers.c
 NAMES_TARGET = HERE / "layer-names.json"
+# the template's colour names as #defines (board-templates.md, phase 2): keymap.h #includes it
+COLOURS_TARGET = HERE / "template_colours.h"
+COLOURS_HEADER = "keyboards/handwired/arcboard_mk22/keymaps/christrotter/template_colours.h"
+# the encoders by slot (qmk-hid-host's devices/arcboard_mk22.json), in encoder_map's order: [half][ENCODER_INDEX_*]
+ENCODER_SLOTS = [("L_TOP_LOWER", 0, "ENCODER_INDEX_TOP_LOWER"), ("L_TOP_UPPER", 0, "ENCODER_INDEX_TOP_UPPER"),
+                 ("L_RING", 0, "ENCODER_INDEX_RING"), ("R_TOP_LOWER", 1, "ENCODER_INDEX_TOP_LOWER"),
+                 ("R_TOP_UPPER", 1, "ENCODER_INDEX_TOP_UPPER"), ("R_RING", 1, "ENCODER_INDEX_RING")]
+ENCODER_TURNS = ["still", "up", "down"] # encoder_leds.c's TURN_STILL, TURN_UP, TURN_DOWN
+C_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # the factory keycodes' names: single keycodes as #defines, behaviours as their numbers (custom-keycodes.md)
 KEYCODES_TARGET = HERE / "factory_keycodes.h"
 # both files as C data, compiled into the image so the keyboard can write them to its flash (layers_seed.c)
@@ -175,7 +196,87 @@ def load_template(path=SOURCE):
     if not isinstance(data.get("version"), str) or not SEMVER.fullmatch(data["version"]):
         raise BadSource(f"version {data.get('version')!r} isn't major.minor.patch")
     check_layers(data)
+    check_colours(data.get("colours"))
     return data
+
+
+def check_colours(colours):
+    if not isinstance(colours, dict) or set(colours) != {"names", "encoders"}:
+        raise BadSource('expected "colours": {"names": {...}, "encoders": {...}}')
+    names = colours["names"]
+    if not isinstance(names, dict):
+        raise BadSource("colours.names must be an object")
+    for name, value in names.items():
+        if not C_NAME.fullmatch(name):
+            raise BadSource(f"colours.names: {name!r} isn't a C name")
+        if not (isinstance(value, str) and C_NAME.fullmatch(value)
+                or isinstance(value, list) and len(value) in (2, 3) and all(type(v) is int and 0 <= v <= 255 for v in value)):
+            raise BadSource(f"colours.names.{name}: a colour name, or [hue, sat] or [hue, sat, val]")
+    encoders = colours["encoders"]
+    slots = [slot for slot, _, _ in ENCODER_SLOTS]
+    if not isinstance(encoders, dict) or sorted(encoders) != sorted(slots):
+        raise BadSource(f"colours.encoders must have every encoder: {', '.join(slots)}")
+    for slot, turns in encoders.items():
+        if not isinstance(turns, dict) or list(turns) != ENCODER_TURNS:
+            raise BadSource(f"colours.encoders.{slot}: expected {{\"still\", \"up\", \"down\"}}, in that order")
+        for turn, cell in turns.items():
+            if is_hue_sat(cell):
+                if tuple(cell) in RESERVED_LEDS:
+                    raise BadSource(f"colours.encoders.{slot}.{turn} is {RESERVED_LEDS[tuple(cell)]}: give a colour")
+            elif not isinstance(cell, str) or not C_NAME.fullmatch(cell) or cell in SPECIAL_LEDS:
+                raise BadSource(f"colours.encoders.{slot}.{turn}: a colour name or [hue, sat]")
+
+
+def colours_header(template):
+    """template_colours.h: the template's colour names as #defines, in its order."""
+    out = ["// generated by gen-layers.py from board-templates/arcboard-mk22/template.json's colours.names",
+           "// (board-templates.md): edit that, then run gen-layers.py (build.sh does). don't edit this",
+           "// #included by keymap.h. no braces around another colour's name: #define HRM_SFT {GREEN} would",
+           "// make LEDMAP's [3] see one item",
+           "",
+           "#pragma once",
+           ""]
+    for name, value in template["colours"]["names"].items():
+        if isinstance(value, str):
+            text = value
+        else:
+            text = "{" + ", ".join(str(v) for v in (value if len(value) == 3 else value + [255])) + "}"
+        out.append(f"#define {name} {text}")
+    return "\n".join(out) + "\n"
+
+
+def encoder_colours(template, defines):
+    """Each encoder's still, up and down colours as [h, s, v], in ENCODER_SLOTS' order."""
+    out = []
+    for slot, _, _ in ENCODER_SLOTS:
+        row = []
+        for turn in ENCODER_TURNS:
+            cell = template["colours"]["encoders"][slot][turn]
+            values = cell + [255] if isinstance(cell, list) else [int(v) for v in expand(defines, cell)]
+            if len(values) != 3:
+                raise BadSource(f"colours.encoders.{slot}.{turn}: {cell} isn't a colour")
+            row.append(values)
+        out.append(row)
+    return out
+
+
+def encoder_defaults_c(template, defines):
+    """layers.c's encoder_default_colours: encoder_leds.c's colours below the bottom layer."""
+    colours = encoder_colours(template, defines)
+    out = ["// each encoder's colours below the bottom layer, from the template's colours.encoders: [left, right][encoder]",
+           "// [still, up, down] (encoder_leds.c), as hsv",
+           "const hsv_t encoder_default_colours[2][3][3] = {"]
+    for half in (0, 1):
+        out.append("    {")
+        for (slot, h, index), row in zip(ENCODER_SLOTS, colours):
+            if h != half:
+                continue
+            cells = ", ".join("{" + ", ".join(str(v) for v in c) + "}" for c in row)
+            names = ", ".join(json.dumps(template["colours"]["encoders"][slot][t]) for t in ENCODER_TURNS)
+            out.append(f"        [{index}] = {{{cells}}}, // {slot}: {names}")
+        out.append("    },")
+    out += ["};", ""]
+    return out
 
 
 def as_board(template):
@@ -553,7 +654,7 @@ HOST_NOTES = {
 }
 
 
-def generate(data, defines):
+def generate(data, defines, encoder_defaults):
     layers = data["layers"]
     full = [as_c(filled(l)) for l in layers]
     host = {l["name"] for l in layers if l.get("host")}
@@ -561,7 +662,7 @@ def generate(data, defines):
     out = [
         "// generated by gen-layers.py from board-templates/arcboard-mk22/template.json: edit that, then run gen-layers.py",
         "// (build.sh does). don't edit this",
-        "// #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and keymap.h",
+        "// #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and template_colours.h",
         "",
         "#if defined(ENCODER_MAP_ENABLE)",
         "// per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring",
@@ -629,7 +730,7 @@ def generate(data, defines):
     out += [
         "#if defined(ENCODER_ENABLE)",
         "// per layer, per encoder (encoder_map's order): its own colour, then its counter-clockwise and clockwise turn",
-        "// colours (encoder_leds.c); ___t___ is the layer below's, and config.h's below the bottom one",
+        "// colours (encoder_leds.c); ___t___ is the layer below's, and the template's below the bottom one",
         "const encoder_ledmap encoder_ledmaps[] = {",
     ]
     eled_width = max(len(c) for l in full for e in l["encoderLeds"] for c in e)
@@ -641,6 +742,7 @@ def generate(data, defines):
             out.append(f"        {{{text}}},")
         out.append("    },")
     out += ["};", "#endif", ""]
+    out += encoder_defaults
 
     out.append("const ledmap ledmaps[] = {")
     widths = widths_for(full, "leds")
@@ -657,10 +759,18 @@ def generate(data, defines):
 def canonical_template(data):
     """The template as written: its own fields one a line, then the layers and keycodes as a board's."""
     head = [f'  "{field}": {json.dumps(data[field])},' for field in TEMPLATE_FIELDS]
-    return canonical_json(data, head)
+    tail = []
+    if "colours" in data:
+        c = data["colours"]
+        tail = ['  "colours": {', '    "names": {']
+        tail.append(",\n".join(f"      {json.dumps(k)}: {json.dumps(v)}" for k, v in c["names"].items()))
+        tail += ["    },", '    "encoders": {']
+        tail.append(",\n".join(f"      {json.dumps(k)}: {json.dumps(v)}" for k, v in c["encoders"].items()))
+        tail += ["    }", "  }"]
+    return canonical_json(data, head, tail)
 
 
-def canonical_json(data, head=None):
+def canonical_json(data, head=None, tail=()):
     """layers.json as written: one row per line, so a change to a key is a one-line diff. head: the lines before the
     layers instead of a board's (canonical_template)."""
     def row(cells):
@@ -709,6 +819,9 @@ def canonical_json(data, head=None):
             lines.append('  "keycodes": {}')
     else:
         lines.append("  ]")
+    if tail:
+        lines[-1] += ","
+        lines += tail
     lines += ["}", ""]
     return "\n".join(lines)
 
@@ -717,8 +830,7 @@ def canonical_json(data, head=None):
 # same way qmk-hid-host's menu-bar app reads them from this repo (macos/Layers.swift: cDefines, LedColours,
 # KeymapNames), so a Mac without the repo can show and edit layers.json (layers-on-keyboard.md). Keep them in step.
 COLOUR_HEADERS = ["quantum/color.h", "keyboards/handwired/arcboard_mk22/arcboard_mk22.h",
-                  "keyboards/handwired/arcboard_mk22/keymaps/christrotter/rgb_ledmaps.h",
-                  "keyboards/handwired/arcboard_mk22/keymaps/christrotter/keymap.h"]
+                  "keyboards/handwired/arcboard_mk22/keymaps/christrotter/rgb_ledmaps.h", COLOURS_HEADER]
 KEYMAP_HEADERS = ["keyboards/handwired/arcboard_mk22/keymaps/christrotter/keymap.h",
                   "keyboards/handwired/arcboard_mk22/keymaps/christrotter/factory_keycodes.h",
                   "keyboards/handwired/arcboard_mk22/arcboard_mk22.h"]
@@ -799,7 +911,7 @@ def qmk_keycode_names():
 def layer_names(data, generated):
     defines, colours = {}, []
     for path in COLOUR_HEADERS:
-        text = read_header(path)
+        text = generated[path] if path in generated else read_header(path)
         if text is None:
             raise BadSource(f"can't read {path}")
         for name, value in c_defines(text):
@@ -840,6 +952,9 @@ def layer_names(data, generated):
         "colours": [{"name": c, "values": expand(defines, c)} for c in colours],
         "keycodes": keycodes,
         "defines": keycode_defines,
+        # each encoder's colours below the bottom layer (the template's colours.encoders), by slot, as [h, s, v]
+        "encoders": [{"slot": slot, **dict(zip(ENCODER_TURNS, row))}
+                     for (slot, _, _), row in zip(ENCODER_SLOTS, encoder_colours(data, defines))],
     }
 
 
@@ -853,8 +968,10 @@ def names_json(names):
     lines += ["  ],", '  "keycodes": [']
     lines += [f"    {json.dumps(k)}," for k in names["keycodes"]]
     lines[-1] = lines[-1].rstrip(",")
-    lines += ["  ],", f'  "defines": {json.dumps(names["defines"], indent=4)}'.replace("\n}", "\n  }")]
-    lines.append("}")
+    lines += ["  ],", f'  "defines": {json.dumps(names["defines"], indent=4)}'.replace("\n}", "\n  }") + ",", '  "encoders": [']
+    lines += [f"    {json.dumps(e)}," for e in names["encoders"]]
+    lines[-1] = lines[-1].rstrip(",")
+    lines += ["  ]", "}"]
     return "\n".join(lines) + "\n"
 
 
@@ -907,10 +1024,10 @@ def keyboard_layer_enum():
     return names
 
 
-def colour_defines():
+def colour_defines(generated=None):
     defines = {}
     for path in COLOUR_HEADERS:
-        text = read_header(path)
+        text = (generated or {}).get(path) or read_header(path)
         if text is None:
             raise BadSource(f"can't read {path}")
         defines.update(c_defines(text))
@@ -928,13 +1045,13 @@ def pedal_led(defines, layer, name):
     return f"{{{int(values[0])}, {int(values[1])}, 1}}"
 
 
-def generate_pedals(data):
+def generate_pedals(data, generated):
     order = keyboard_layer_enum()
     by_name = {l["name"]: l for l in data["layers"]}
     missing = [n for n in order if n not in by_name] + [n for n in by_name if n not in order]
     if missing:
         raise BadSource(f"the template and {KEYBOARD_HEADER.name}'s enum differ: {', '.join(missing)}")
-    defines = colour_defines()
+    defines = colour_defines(generated)
     head = ["// generated by the mk22's gen-layers.py from its board template (keyboards/handwired/arcboard_mk22/board-templates):",
             "// edit that, then run gen-layers.py (both build.sh's do). don't edit this. layers-on-pedals.md"]
     header = head + [
@@ -1012,11 +1129,14 @@ def main(argv):
     try:
         check_names(data)
         header = keycodes_header(data)
-        names = names_json(layer_names(data, {KEYMAP_HEADERS[1]: header}))
-        outputs = [(TARGET, generate(data, colour_defines())), (KEYCODES_TARGET, header), (NAMES_TARGET, names),
-                   (FILES_TARGET, layer_files(factory.encode(), names.encode()))]
+        colours = colours_header(template)
+        generated = {KEYMAP_HEADERS[1]: header, COLOURS_HEADER: colours}
+        defines = colour_defines(generated)
+        names = names_json(layer_names(template, generated))
+        outputs = [(TARGET, generate(data, defines, encoder_defaults_c(template, defines))), (KEYCODES_TARGET, header),
+                   (COLOURS_TARGET, colours), (NAMES_TARGET, names), (FILES_TARGET, layer_files(factory.encode(), names.encode()))]
         if PEDALS_DIR.is_dir():
-            pedals, pedals_header = generate_pedals(data)
+            pedals, pedals_header = generate_pedals(data, generated)
             outputs += [(PEDALS_TARGET, pedals), (PEDALS_HEADER, pedals_header)]
     except BadSource as e:
         print(f"ERROR: {e}", file=sys.stderr)

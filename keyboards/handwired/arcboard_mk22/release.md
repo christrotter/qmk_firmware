@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.27.2 | 2026-12-19 | the defaults are a board template | patch | no | no | the image is built from `board-templates/arcboard-mk22/template.json` (board-templates.md phases 1 and 2): its factory `layers.json` names the template and version, and the keymap's colour names and the encoders' default colours are the template's, generated, not `keymap.h`'s and `config.h`'s; `layer-names.json` gains the encoders' defaults. Every key and encoder should look as before |
 | 5.27.1 | 2026-12-19 | a tap / hold's tap no longer follows its hold | patch | no | no | a tap / hold held past the term (or interrupted) also sent its tap on release: qmk's tap dance calls the release callback after the dance has finished, and it decided again |
 | 5.27.0 | 2026-12-18 | custom keycodes run by the keyboard | minor | no | yes (phase 3) | the keymap's keycodes are layers.json's `keycodes`: single ones generated as #defines, and text, macros and tap / holds run by the keyboard from a compiled table or `layers.bin` format 4's keycode section (custom-keycodes.md phase 2); the tapping term, one-shot timeout and hold mode (Vial or QMK permissive) are settings; `_IDENT` layers byte 7 |
 | 5.26.0 | 2026-12-18 | the file thread rests | minor | yes | no | the file thread rests 0.25 ms after each 1 ms of work, so reads from 5.25.0's cache no longer hold the main loop out for 11-12 ms (qmk-hid-host issue 41) |
@@ -111,6 +112,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.27.2 (2026-12-19, the defaults are a board template)
+
+patch: no change in behaviour meant. The layers are built from the board template, `board-templates/arcboard-mk22/template.json` 1.0.0, instead of the keymap's `layers.json`, which is now a board (board-templates.md, phase 1): the factory `layers.json` the image writes to the flash names `"template": {"id": "arcboard-mk22", "version": "1.0.0"}` and no longer carries a `homeBase`. Phase 2: the colour names (`TOG_NAV`, `SPACE`, ...) are the template's `colours.names`, generated into `template_colours.h`, which `keymap.h` includes in place of its `#define`s, and the encoders' colours below the bottom layer are its `colours.encoders`, generated into `layers.c` as `encoder_default_colours`, which `encoder_leds.c` reads in place of `config.h`'s `LEFT_RING_COLOUR` ... `RIGHT_ENC2_DOWN_COLOUR` (removed). The numbers are the same as before (checked against `config.h`'s), and `layer-names.json` lists the same colours, now with an `encoders` section (each encoder's still, up and down colour) for the host. Check on the board: every key, encoder ring and top encoder looks as on 5.27.1, still and turning both ways. No `EE_CLR`. Not yet checked on the board.
 
 ### 5.27.1 (2026-12-19, a tap / hold's tap no longer follows its hold)
 

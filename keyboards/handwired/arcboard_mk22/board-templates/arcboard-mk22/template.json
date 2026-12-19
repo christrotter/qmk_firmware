@@ -328,5 +328,40 @@
     "ZOOM_MUTE": {"detail": "zoom: mute", "key": "KC_COMM", "kind": "combo", "mods": ["shift", "cmd"]},
     "ZOOM_OUT": {"detail": "zoom out", "key": "KC_MINUS", "kind": "combo", "mods": ["cmd"]},
     "ZOOM_VID": {"detail": "zoom: camera", "key": "KC_DOT", "kind": "combo", "mods": ["shift", "cmd"]}
+  },
+  "colours": {
+    "names": {
+      "___n___": [0, 0, 0],
+      "TOG_MSE": "BLUE",
+      "TOG_NAV": "CHART",
+      "TOG_RECT": "PURPLE",
+      "TOG_SYM": "PINK",
+      "DRAG": "ORANGE",
+      "MAGIPLY": "PINK",
+      "HOME": "GREEN",
+      "END": "RED",
+      "PGUP": "GREEN",
+      "PGDN": "RED",
+      "SPACE": "GREEN",
+      "ENTER": "CYAN",
+      "SHIFT": "GREEN",
+      "BCKSPC": "RED",
+      "DEL": "RED",
+      "ESC": "RED",
+      "CMD": "PURPLE",
+      "HRM_CTL": "BLUE",
+      "HRM_ALT": "YELLOW",
+      "HRM_GUI": "PURPLE",
+      "HRM_SFT": "GREEN",
+      "KICAD_INSPECT": [92, 172, 240]
+    },
+    "encoders": {
+      "L_TOP_LOWER": {"still": "ORANGE", "up": [0, 0], "down": "RED"},
+      "L_TOP_UPPER": {"still": "PINK", "up": [0, 0], "down": "RED"},
+      "L_RING": {"still": "GREEN", "up": [0, 0], "down": "RED"},
+      "R_TOP_LOWER": {"still": "CYAN", "up": [0, 0], "down": "RED"},
+      "R_TOP_UPPER": {"still": "GREEN", "up": [0, 0], "down": "RED"},
+      "R_RING": {"still": "ORANGE", "up": [0, 0], "down": "RED"}
+    }
   }
 }

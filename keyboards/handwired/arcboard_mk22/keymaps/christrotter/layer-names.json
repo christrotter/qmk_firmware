@@ -207,5 +207,13 @@
     "ZOOM_OUT": "LGUI(KC_MINUS)",
     "ZOOM_VID": "LSFT(LGUI(KC_DOT))",
     "DRG_TOG": "DRAGSCROLL_MODE_TOGGLE"
-  }
+  },
+  "encoders": [
+    {"slot": "L_TOP_LOWER", "still": [21, 255, 255], "up": [0, 0, 255], "down": [0, 255, 255]},
+    {"slot": "L_TOP_UPPER", "still": [234, 128, 255], "up": [0, 0, 255], "down": [0, 255, 255]},
+    {"slot": "L_RING", "still": [85, 255, 255], "up": [0, 0, 255], "down": [0, 255, 255]},
+    {"slot": "R_TOP_LOWER", "still": [128, 255, 255], "up": [0, 0, 255], "down": [0, 255, 255]},
+    {"slot": "R_TOP_UPPER", "still": [85, 255, 255], "up": [0, 0, 255], "down": [0, 255, 255]},
+    {"slot": "R_RING", "still": [21, 255, 255], "up": [0, 0, 255], "down": [0, 255, 255]}
+  ]
 }

@@ -47,31 +47,9 @@ enum custom_keycodes {
 // each layer's colour (the layer fin, wled) and its label on the screens are layers.json's "colour" and "label"
 // (gen-layers.py writes them into layers.c), so the menu-bar app can change them without a flash
 
-// constants across all layers, vs. setting key-led-slots individually
-// note: these cannot have braces e.g. #define HRM_SFT {GREEN} blows up the evaluation of the [3] part of the int[KEYS_COUNT][3]; sees it as one item
-#define ___n___ {0, 0, 0}
-#define TOG_MSE BLUE
-#define TOG_NAV CHART
-#define TOG_RECT PURPLE
-#define TOG_SYM PINK
-#define DRAG ORANGE
-#define MAGIPLY PINK
-#define HOME GREEN
-#define END RED
-#define PGUP GREEN
-#define PGDN RED
-#define SPACE GREEN
-#define ENTER CYAN
-#define SHIFT GREEN
-#define BCKSPC RED
-#define DEL RED
-#define ESC RED
-#define CMD PURPLE
-#define HRM_CTL BLUE
-#define HRM_ALT YELLOW
-#define HRM_GUI PURPLE
-#define HRM_SFT GREEN
-#define KICAD_INSPECT {92, 172, 240}
+// the colour names the layers use (TOG_NAV, SPACE, ...) are the board template's colours.names (board-templates.md):
+// gen-layers.py writes them into template_colours.h
+#include "template_colours.h"
 
 // what has a haptic effect of its own (haptics.c), in the config screen's order; both halves' encoders share a setting
 enum haptic_device {

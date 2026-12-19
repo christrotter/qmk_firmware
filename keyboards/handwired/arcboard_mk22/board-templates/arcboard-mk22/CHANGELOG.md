@@ -10,3 +10,5 @@ when keys, leds or keycodes change, patch for colours and labels only.
 
 - The first template: `keymaps/christrotter/layers.json` as committed at `91acbc0601`, without its `homeBase`. That file
   is now a board, the home base Mac's working copy, and the image is built from this template instead.
+- Its `colours` (before any keyboard ran it): `names`, the keymap's colour names from `keymap.h`, and `encoders`, each
+  encoder's still, up and down colour from the keymap's `config.h`, the same values.

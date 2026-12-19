@@ -29,19 +29,8 @@ static const enc_leds_t enc_leds[ENC_LED_ENCODERS] = {
     [ENCODER_INDEX_RING]      = {RGB_RING_START, RGB_RING_COUNT, RGB_RING_SIDE_A, RGB_RING_SIDE_B, INDICATOR_BRIGHTNESS_RING},
 };
 
-// [left, right][encoder][turn]
-static const hsv_t enc_colours[2][ENC_LED_ENCODERS][TURN_STATES] = {
-    {
-        [ENCODER_INDEX_TOP_LOWER] = {{LEFT_ENC1_COLOUR}, {LEFT_ENC1_UP_COLOUR}, {LEFT_ENC1_DOWN_COLOUR}},
-        [ENCODER_INDEX_TOP_UPPER] = {{LEFT_ENC2_COLOUR}, {LEFT_ENC2_UP_COLOUR}, {LEFT_ENC2_DOWN_COLOUR}},
-        [ENCODER_INDEX_RING]      = {{LEFT_RING_COLOUR}, {LEFT_RING_UP_COLOUR}, {LEFT_RING_DOWN_COLOUR}},
-    },
-    {
-        [ENCODER_INDEX_TOP_LOWER] = {{RIGHT_ENC1_COLOUR}, {RIGHT_ENC1_UP_COLOUR}, {RIGHT_ENC1_DOWN_COLOUR}},
-        [ENCODER_INDEX_TOP_UPPER] = {{RIGHT_ENC2_COLOUR}, {RIGHT_ENC2_UP_COLOUR}, {RIGHT_ENC2_DOWN_COLOUR}},
-        [ENCODER_INDEX_RING]      = {{RIGHT_RING_COLOUR}, {RIGHT_RING_UP_COLOUR}, {RIGHT_RING_DOWN_COLOUR}},
-    },
-};
+// encoder_default_colours, [left, right][encoder][turn]: the board template's colours.encoders, generated into layers.c
+_Static_assert(ENC_LED_ENCODERS == 3 && TURN_STATES == ENCODER_DEFAULT_TURNS, "encoder_default_colours' shape");
 
 static uint8_t  enc_turn[ENC_LED_ENCODERS];    // the last step's direction, TURN_STILL once its hold is over
 static uint32_t enc_turn_at[ENC_LED_ENCODERS]; // the last step
@@ -130,7 +119,7 @@ static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is
         return enc_leds_rgb((hsv_t){h, s, 0}, brightness);
     }
 #endif
-    return enc_leds_rgb(enc_colours[half][enc][turn], brightness);
+    return enc_leds_rgb(encoder_default_colours[half][enc][turn], brightness);
 }
 
 // one frame of a side's fade towards its turn colour (on) or back to the still colour; dt is ms since the last frame,
