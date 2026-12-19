@@ -10,8 +10,10 @@ layers.c is generated and committed; don't edit it. keymap.c #includes it.
     gen-layers.py --format   rewrite layers.json in the canonical layout (one row per line), after an edit
 
 layers.json:
-    {"version": 1, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ]}    the layers in the order the arrays list them;
-    homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used here
+    {"version": 1, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ], "keycodes"?: {name: {entry}}}    the layers in
+    the order the arrays list them; homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used
+    here; keycodes (optional) are the custom keycodes the menu-bar app's Keycodes tab makes (custom-keycodes.md), checked
+    for their names and kinds only, and not used here yet
     a layer: {"name": "_QWERTY", "label"?: "QWERTY", "colour"?: "RED" or [h, s], "keys": [7 rows], "leds": [5 rows],
               "dpad": [[4 left], [4 right]], "encoders": [[ccw, cw] x 6], "encoderLeds": [[own, ccw, cw] x 6]}
     or a host layer: {"name": "_APP", "host": true, "label"?, "colour"?}, all transparent here: qmk-hid-host fills it at
@@ -156,7 +158,23 @@ def load(path=SOURCE):
         for part in PEDAL_PARTS:
             if part in layer:
                 check_rows(name, part, layer[part], PEDAL_ROWS)
+    check_keycodes(data.get("keycodes", {}))
     return data
+
+
+KEYCODE_KINDS = {"combo", "modTap", "layerTap", "layer", "oneShot", "alias", "text", "macro", "tapHold", "action", "qmk"}
+
+
+def check_keycodes(keycodes):
+    """The custom keycodes' shape (custom-keycodes.md): names and kinds. What each one means is qmk-hid-host's to read
+    (custom_keycodes.rs); until phase 2 the build still takes them from keymap.h's #defines."""
+    if not isinstance(keycodes, dict):
+        raise BadSource("keycodes: expected {name: {kind, ...}}")
+    for name, entry in keycodes.items():
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,23}", name):
+            raise BadSource(f"keycodes: {name!r} isn't a keycode name")
+        if not isinstance(entry, dict) or entry.get("kind") not in KEYCODE_KINDS:
+            raise BadSource(f"keycodes.{name}: no kind, or not one of {', '.join(sorted(KEYCODE_KINDS))}")
 
 
 def filled(layer):
@@ -350,7 +368,20 @@ def canonical_json(data):
                 fields.append(f'"{field}": [\n{inner}\n      ]')
         body = ",\n      ".join(fields)
         lines.append("    {\n      " + body + "\n    }" + ("," if i < len(data["layers"]) - 1 else ""))
-    lines += ["  ]", "}", ""]
+    # the custom keycodes (custom-keycodes.md), one a line by name, each entry's fields sorted; qmk-hid-host's
+    # layer_file.rs and the menu-bar app's LayerFile.swift write them the same way
+    if isinstance(data.get("keycodes"), dict):
+        lines.append("  ],")
+        if data["keycodes"]:
+            lines.append('  "keycodes": {')
+            lines.append(",\n".join(f"    {json.dumps(name)}: {json.dumps(data['keycodes'][name], sort_keys=True)}"
+                                    for name in sorted(data["keycodes"])))
+            lines.append("  }")
+        else:
+            lines.append('  "keycodes": {}')
+    else:
+        lines.append("  ]")
+    lines += ["}", ""]
     return "\n".join(lines)
 
 
