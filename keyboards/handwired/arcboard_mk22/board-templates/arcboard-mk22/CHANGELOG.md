@@ -6,6 +6,10 @@ records the version it came from (its `layers.json`'s `template`). Newest first,
 Versions: major when the layers or the layout change (a layer added, removed or reordered, the device's LAYOUT), minor
 when keys or keycodes change, patch for leds, colours and labels only.
 
+## 1.1.0 (2026-12-19)
+
+- testing a key change
+
 ## 1.0.0 (2026-12-19)
 
 - The first template: `keymaps/christrotter/layers.json` as committed at `91acbc0601`, without its `homeBase`. That file
