@@ -2,7 +2,7 @@
 
 A keyboard's defaults become a **template**: a versioned board definition kept in the repo, holding the whole config (every layer, the custom keycodes and every colour). A **board**, the config a keyboard actually runs, is created from a template and remembers which template and version it came from. When the template gets a new version, the board can take it in with **Pull Latest Template**. "Factory" is renamed "template" everywhere, and Use Factory becomes **Use Default**. The user's design (2026-12-19, `improvements.md`'s Ideas); to be built in a later session.
 
-**Status:** designed 2026-12-19. Phases 0 to 3 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2; built, not yet flashed or checked on the board; phase 3 not yet tried in the app by the user). Phase 4 to do. The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
+**Status:** designed 2026-12-19. Phases 0 to 3 built 2026-12-19 (qmk-hid-host and this repo, firmware 5.27.2), flashed and checked by the user 2026-12-19 (the board looks the same; Release looks good). Phase 4 redesigned with the user 2026-12-19 (Upgrade in the devices list), to do. The user's decisions are marked **(decided)**; on 2026-12-19 the user took every open question's recommendation, so they're decided too.
 
 ## Why
 
@@ -71,15 +71,16 @@ A **board** is the `layers.json` the keyboard and the Macs already sync, with on
 | `factory_merge` (a new factory file merged in, the current file winning) | Pull Latest Template (below) |
 | `LAYERS_RESET` on `_MGMT` | back to the template, as now |
 
-### Pull Latest Template
+### Upgrade (replaces Pull Latest Template; the user, 2026-12-19)
 
-When the repo has a newer version of the board's template than the board's `template.version`, the Keyboard tab says so (a `NoticeBand`, as the home base questions do) and offers **Pull Latest Template**. It's a three-way merge per cell, as `factory_merge` is today:
+The board's template and version are shown where its device is: Settings' Host devices list gets two more columns, **Template** and **Version**, for each keyboard (the pedals' layers are the keyboard's, so a pedal row has none). Next to them, **Upgrade…** when the repo has a newer version than the board's.
 
-- base: the template at the board's version (git history, or the keyboard's copy of it)
-- theirs: the template's latest version
-- mine: the board
+- **The versions** come from git history (decided): every commit where `template.json`'s `version` changed is that version, so the base (the board's version) and any target are `git show <commit>:…/template.json`. Upgrading needs the repo, so it's offered at home base; away, the columns show and Upgrade doesn't.
+- **Upgrade…** lets the person pick a version, newest first (the default), with each version's changelog section. Then it merges per cell, three ways, as `factory_merge` does today: base the board's version, theirs the picked version, mine the board.
+- **The list (decided: only clashes):** a cell the board still has at the old default takes the new one by itself, and these are shown as a list to read. A cell both the person and the template changed gets **Yes** (take the template's) / **No** (keep mine) buttons, one per cell, so nothing of the person's is overwritten without a click. Apply writes the board, `template.version` moves to the picked one, and the cells taken are marked on the board, as Bring Them In's are meant to be (the Ideas row). One undo.
+- A major version (layers added, removed or reordered) can't merge per cell: a layer that's gone or new is listed as such, and the rest merges as above.
 
-A cell the board still has at the old default takes the new default; a cell the board changed keeps the board's. A cell both changed is listed, and the board's is kept unless the person picks the template's. Then `template.version` moves up. The cells it changed are marked, as Bring Them In's are meant to be (the Ideas row). One undo.
+**A flash changes only the firmware (decided).** Today a new image's factory file is merged into the board on its own (`factory_merge`, the host). From phase 4 it isn't: the board keeps its version, the devices list says the image is built from a newer template than the board (its `layers-factory.json`'s `template`), and Upgrade is how the board takes it. So the change dots, Use Default and Reset Layer compare with the template **at the board's version** (git, the repo's), falling back to the keyboard's `layers-factory.json` when the versions match or there's no repo.
 
 ### Editing a template
 
@@ -92,8 +93,9 @@ A cell the board still has at the old default takes the new default; a cell the 
 
 ### Creating a board
 
-- A keyboard whose `layers.json` has no `template` (every board today) takes the template whose layers match its factory file, at its first version, recorded once.
-- **New Board from Template** (Settings, or `_MGMT`'s reset) seeds `layers.json` from a template, as `layers_seed.c` seeds from the factory file today.
+- **Adding a device asks (decided: in Settings' Host devices list only):** adding a keyboard row there pops up the template to make its board from and the version, the latest by default. The board is then seeded from that version (written as the keyboard's `layers.json` once it connects, as `layers_seed.c` seeds from the factory file today), with its `template`.
+- A keyboard whose `layers.json` has no `template` (every board before 5.27.2) shows "unknown" in the columns until it's given one; Upgrade… then asks which version it was made from, suggesting the one whose layers match its factory file.
+- `_MGMT`'s `LAYERS_RESET` still seeds from the image's factory file.
 
 ### Firmware
 
@@ -107,7 +109,7 @@ A cell the board still has at the old default takes the new default; a cell the 
 1. **The template file (firmware repo, host, app):** `board-templates/arcboard-mk22/template.json` from today's `layers.json` (version 1.0.0) and a `CHANGELOG.md`. `gen-layers.py` reads it. `layers-factory.json` carries `id` and `version`; the board's `layers.json` gets `template`. The repo's keymap `layers.json` stops being the defaults, so at home base the working copy and the template are two files at last.
 2. **Colours into the template (firmware 5.x, host, app):** `colours.encoders` and `colours.names`, generated into the image; `config.h`'s encoder colour defines and `keymap.h`'s colour names removed; `LedColours` (the app) reads the template instead of the headers. Check on the board that every encoder and key looks the same before and after.
 3. **Editing a template (app):** the Settings entry, the no-functionality mode and its band, Save to `template.json`, Release with version and changelog.
-4. **Pull Latest Template and New Board from Template (host, app):** the notice, the three-way merge (`factory_merge` generalised), the marks, and seeding a board from a template.
+4. **Upgrade and new devices (host, app; redesigned with the user 2026-12-19):** Template and Version columns and Upgrade… in Settings' Host devices list, the versions from git history, the three-way merge with Yes / No for each clash (`factory_merge` generalised), the marks; a flash no longer merges by itself; the dots against the board's version; adding a device asks for a template and version.
 
 ## Built (phases 0 and 1, 2026-12-19)
 
