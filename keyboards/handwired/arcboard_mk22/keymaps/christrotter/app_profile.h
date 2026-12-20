@@ -38,3 +38,6 @@ bool app_profile_key_colour(uint8_t index, uint8_t *h, uint8_t *s);
 // both halves, for this half's encoders: the live profile's colour for an encoder (global index, left half's first)
 // and APP_ENC_LED_*; false when it sets none. the slave has only its own half's
 bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv);
+// both halves: the live profile's colour for a wing panel part (half 0 left; part rgb_ledmaps.h's PANEL_*, 0 the logo,
+// 1 its surround); false when it sets none (5.29.0)
+bool app_profile_panel_colour(uint8_t half, uint8_t part, uint8_t *h, uint8_t *s);

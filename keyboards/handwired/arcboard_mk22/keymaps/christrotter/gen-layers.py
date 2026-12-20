@@ -57,7 +57,7 @@ a board, layers.json:
           keymap.h ("CYAN", "___t___" transparent, "___o___" off, "___b___" the base effect), or [hue, sat], 0-255
           each, for a colour with no name (qmk-hid-host's Custom…; written as LED_HS(h, s)). [255, 255] and
           [254, 255] are ___t___ and ___o___, so they're refused: write the name. The same goes for dpad,
-          encoderLeds and pedalLeds
+          encoderLeds, pedalLeds and panelLeds
     dpad: DPADMAP's order, counter-clockwise from 12 o'clock, left half then right
     encoders: ENCODER_CCW_CW's order: left top lower, left top upper, left ring, right top lower, right top upper,
               right ring
@@ -66,6 +66,10 @@ a board, layers.json:
               PEDAL_* slots' order): keycodes the pedals know (QMK's, and their keymap.c's own), and colour names.
               Without them the layer's pedals are transparent. The keyboard's own layers.c ignores them; they make
               arcpedals_mk2's layers.c and layers.h (PEDALS_TARGET), with the pedals' indicators in the layer's colour
+    panelLeds: optional, all ___t___ without it. the wing's led panel on this layer: a row per half, left then right,
+              each the logo, then the logo's surround (the rest of the panel; config.h's RGB_PANEL_*), as leds take
+              them (5.28.0, rgb_ledmaps.c's panel_colour). ___t___ is the layer below's, and below the bottom layer the
+              panel's usual colours (rgb_ledmaps.c: cyan, and the base effect)
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer the template's colours.encoders; ___b___ stops there at the
@@ -113,8 +117,10 @@ ENCODERS = 6
 ENCODER_LEDS = 3 # its own, ccw, cw: encoder_leds.h's ENCODER_LED_*
 PEDAL_ROWS = [4, 4] # a foot each, left then right: left, toe, ball, right
 PEDAL_PARTS = ["pedalKeys", "pedalLeds"]
+PANEL_ROWS = [2, 2] # a half each, left then right: the logo, the logo's surround
+PANEL_PARTS = ["panelLeds"]
 # the parts whose cells are colours: a name, or [hue, sat] for one without
-LED_PARTS = ["leds", "dpad", "encoderLeds", "pedalLeds"]
+LED_PARTS = ["leds", "dpad", "encoderLeds", "pedalLeds", "panelLeds"]
 # what ___t___ and ___o___ are (rgb_ledmaps.h): a led [h, s] can't be either, or it would mean them
 RESERVED_LEDS = {(255, 255): "___t___", (254, 255): "___o___"}
 # the pedals' generated layers, from this file's pedal parts (arcpedals_mk2's layers-on-pedals.md)
@@ -321,6 +327,9 @@ def check_layers(data):
         for part in PEDAL_PARTS:
             if part in layer:
                 check_rows(name, part, layer[part], PEDAL_ROWS)
+        for part in PANEL_PARTS:
+            if part in layer:
+                check_rows(name, part, layer[part], PANEL_ROWS)
     check_keycodes(data.get("keycodes", {}))
 
 
@@ -589,9 +598,11 @@ def keycode_section(data):
 
 
 def filled(layer):
-    """A host layer as the transparent layer it is in flash; a layer without encoderLeds with them all transparent."""
+    """A host layer as the transparent layer it is in flash; a layer without encoderLeds or panelLeds with them all
+    transparent."""
     if not layer.get("host"):
-        return {"encoderLeds": [[TRANSPARENT_LED] * ENCODER_LEDS for _ in range(ENCODERS)], **layer}
+        return {"encoderLeds": [[TRANSPARENT_LED] * ENCODER_LEDS for _ in range(ENCODERS)],
+                "panelLeds": [[TRANSPARENT_LED] * n for n in PANEL_ROWS], **layer}
     return {
         "name": layer["name"],
         "keys": [[TRANSPARENT_KEY] * n for n in KEY_ROWS],
@@ -599,6 +610,7 @@ def filled(layer):
         "dpad": [[TRANSPARENT_LED] * DPAD_HALF for _ in range(2)],
         "encoders": [[TRANSPARENT_KEY] * 2 for _ in range(ENCODERS)],
         "encoderLeds": [[TRANSPARENT_LED] * ENCODER_LEDS for _ in range(ENCODERS)],
+        "panelLeds": [[TRANSPARENT_LED] * n for n in PANEL_ROWS],
     }
 
 
@@ -744,6 +756,19 @@ def generate(data, defines, encoder_defaults):
     out += ["};", "#endif", ""]
     out += encoder_defaults
 
+    out += [
+        "// the wing's led panel, per layer: each half's logo, then the logo's surround, left half first (rgb_ledmaps.c);",
+        "// ___t___ is the layer below's, and below the bottom one the panel's usual colours (rgb_ledmaps.c)",
+        "const panelmap panelmaps[] = {",
+    ]
+    pled_width = max(len(c) for l in full for half in l["panelLeds"] for c in half)
+    for layer in full:
+        label = f"[{layer['name']}]".ljust(name_width)
+        halves = ", ".join("{" + ", ".join(c.ljust(pled_width) if i == 0 else c for i, c in enumerate(half)) + "}"
+                           for half in layer["panelLeds"])
+        out.append(f"    {label} = {{{halves}}},")
+    out += ["};", ""]
+
     out.append("const ledmap ledmaps[] = {")
     widths = widths_for(full, "leds")
     for layer in full:
@@ -799,7 +824,7 @@ def canonical_json(data, head=None, tail=()):
             if field in layer:
                 fields.append(f'"{field}": {json.dumps(layer[field])}')
         if not layer.get("host"):
-            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS):
+            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS):
                 if field not in layer:
                     continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])

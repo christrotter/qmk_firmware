@@ -625,7 +625,8 @@ A slot ID is one byte, worked out from the matrix so the firmware can index its 
 | `0xA0`–`0xDF` | reserved | foundation slots (zoom, pan, back, …), later |
 | `0xE0`–`0xEF` | foot pedals | `0xE0 + row × 4 + col` on the pedals (`arcpedals_mk2`); this firmware ignores them (2026-12-11) |
 | `0xF0`–`0xF5` | encoder leds | `0xF0 + encoder`: the encoder's own colour, its leds while it isn't turning (firmware 5.9.0). The keycode means nothing; the host sends `KC_TRNS`. The turn colours ride on the direction slots' leds |
-| `0xF6`–`0xFE` | reserved | |
+| `0xF6`–`0xF9` | wing panel | `0xF6 + half × 2 + part`: the left half's logo (`L_PANEL_LOGO`), its surround (`L_PANEL_SURROUND`), then the right's (`R_PANEL_*`); only a colour, the keycode means nothing and the host sends `KC_TRNS` (firmware 5.29.0) |
+| `0xFA`–`0xFE` | reserved | |
 | `0xFF` | none | padding |
 
 The firmware takes any key position, so later phases can widen what the editor offers without a flash. The first iteration's editor offers only the left dpad and the encoders.

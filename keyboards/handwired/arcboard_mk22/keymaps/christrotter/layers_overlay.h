@@ -41,6 +41,9 @@ bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h,
 // both halves: an encoder's colour from the overlay (global encoder index, which: encoder_leds.h's ENCODER_LED_*);
 // false when the overlay doesn't set it
 bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s);
+// both halves: a wing panel part's colour from the layer file (half 0 left, part rgb_ledmaps.h's PANEL_*); false when
+// it doesn't set it (5.28.0)
+bool layers_overlay_panel_colour(uint8_t layer, uint8_t half, uint8_t part, uint8_t *h, uint8_t *s);
 // both halves: a layer's own colour (layer_colour) from the layer file; false when it doesn't set one (5.20.0)
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)

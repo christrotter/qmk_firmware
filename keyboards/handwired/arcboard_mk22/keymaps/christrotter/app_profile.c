@@ -71,6 +71,12 @@ _Static_assert(SLOT_ENCODER_END <= 0xA0, "encoder slots overlap the reserved slo
 #define SLOT_ENCODER_LED_FIRST 0xF0
 #define SLOT_ENCODER_LED_END (SLOT_ENCODER_LED_FIRST + NUM_ENCODERS)
 _Static_assert(SLOT_ENCODER_LED_END <= 0xFF, "encoder led slots overlap the padding slot");
+// the wing panel's parts (5.29.0): 0xf6 + half * 2 + part, the left half's logo, its surround, then the right's. only
+// a colour: the keycode means nothing
+#define SLOT_PANEL_FIRST 0xF6
+#define APP_PANEL_LEDS 4
+#define SLOT_PANEL_END (SLOT_PANEL_FIRST + APP_PANEL_LEDS)
+_Static_assert(SLOT_ENCODER_LED_END <= SLOT_PANEL_FIRST && SLOT_PANEL_END <= 0xFF, "panel slots overlap their neighbours");
 #define ENCODERS_PER_HALF NUM_ENCODERS_LEFT
 _Static_assert(NUM_ENCODERS_LEFT == NUM_ENCODERS_RIGHT, "the encoder led sync expects the same encoders on both halves");
 
@@ -109,10 +115,11 @@ typedef struct PACKED {
 } app_view_t;
 _Static_assert(sizeof(app_view_t) <= RPC_M2S_BUFFER_SIZE, "app_view_t doesn't fit the split rpc buffer");
 
-// the slave half's encoder colours, synced alongside the view (both don't fit one rpc)
+// the slave half's encoder colours, and its wing panel's (5.29.0), synced alongside the view (both don't fit one rpc)
 typedef struct PACKED {
     uint16_t generation; // the view's, so the slave can tell which profile these belong to
     uint8_t  leds[ENCODERS_PER_HALF][APP_ENC_LEDS][2]; // h, s
+    uint8_t  panel[APP_PANEL_LEDS / 2][2];              // h, s: the logo, its surround
 } app_enc_sync_t;
 _Static_assert(sizeof(app_enc_sync_t) <= RPC_M2S_BUFFER_SIZE, "app_enc_sync_t doesn't fit the split rpc buffer");
 
@@ -121,6 +128,7 @@ typedef struct {
     uint16_t   encoders[NUM_ENCODERS * NUM_DIRECTIONS];
     uint8_t    encoder_leds[NUM_ENCODERS][APP_ENC_LEDS][2]; // h, s: still, ccw, cw; the slave fills in only its half's
     uint8_t    key_leds[KEY_LEDS][2];                       // h, s, in chain order; the slave fills in only its half's
+    uint8_t    panel[APP_PANEL_LEDS][2];                    // h, s, slot order (5.29.0); the slave fills in only its half's
     app_view_t view;
 } app_profile_t;
 
@@ -153,6 +161,7 @@ static void clear_profile(app_profile_t *p) {
     memset(&p->view, 0, sizeof(p->view));
     memset(p->view.colour, NO_COLOUR, sizeof(p->view.colour));
     memset(p->view.dpad, NO_COLOUR, sizeof(p->view.dpad));
+    memset(p->panel, NO_COLOUR, sizeof(p->panel));
     memset(p->encoder_leds, NO_COLOUR, sizeof(p->encoder_leds));
     memset(p->key_leds, NO_COLOUR, sizeof(p->key_leds));
 }
@@ -233,6 +242,12 @@ static bool stage_entry(const uint8_t *e) {
         uint8_t *led = staged.encoder_leds[slot - SLOT_ENCODER_LED_FIRST][APP_ENC_LED_STILL];
         led[0]       = e[6];
         led[1]       = e[7];
+        return true;
+    }
+    if (slot >= SLOT_PANEL_FIRST && slot < SLOT_PANEL_END) {
+        // a wing panel part's colour; its keycode means nothing. the slave gets its half's with the encoder colours
+        staged.panel[slot - SLOT_PANEL_FIRST][0] = e[6];
+        staged.panel[slot - SLOT_PANEL_FIRST][1] = e[7];
         return true;
     }
     return false;
@@ -406,6 +421,7 @@ static bool send_sync(void) {
     }
     app_enc_sync_t enc = {.generation = live.view.generation};
     memcpy(enc.leds, live.encoder_leds[other_half_first_encoder()], sizeof(enc.leds));
+    memcpy(enc.panel, live.panel[is_keyboard_left() ? APP_PANEL_LEDS / 2 : 0], sizeof(enc.panel));
     if (!transaction_rpc_send(RPC_ID_USER_APP_ENC_SYNC, sizeof(enc), &enc)) {
         return false;
     }
@@ -465,6 +481,7 @@ void app_profile_task(void) {
             // this half's encoders: the master sent the half that isn't its own
             const uint8_t first = is_keyboard_left() ? 0 : NUM_ENCODERS_LEFT;
             memcpy(live.encoder_leds[first], incoming_enc.leds, sizeof(incoming_enc.leds));
+            memcpy(live.panel[is_keyboard_left() ? 0 : APP_PANEL_LEDS / 2], incoming_enc.panel, sizeof(incoming_enc.panel));
         }
         // this half's key leds, likewise
         const uint8_t first = half_first_key_led(is_keyboard_left());
@@ -503,6 +520,15 @@ bool app_profile_dpad_colour(uint8_t index, uint8_t *h, uint8_t *s) {
     }
     *h = live.view.dpad[index][0];
     *s = live.view.dpad[index][1];
+    return !(*h == NO_COLOUR && *s == NO_COLOUR);
+}
+
+bool app_profile_panel_colour(uint8_t half, uint8_t part, uint8_t *h, uint8_t *s) {
+    if (!live.view.active || half > 1 || part > 1) {
+        return false;
+    }
+    *h = live.panel[half * 2 + part][0];
+    *s = live.panel[half * 2 + part][1];
     return !(*h == NO_COLOUR && *s == NO_COLOUR);
 }
 

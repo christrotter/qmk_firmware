@@ -51,8 +51,10 @@
 #define ENTRY_SIZE 6
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 // 5: 5.17.0. 6, 7 (5.20.0): a layer's colour (index 0, then h and s) and its label (index n: characters 2n and 2n + 1,
-// 0 past the end), which _APP takes too: the app profile's own label and colour still come first
-enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7 };
+// 0 past the end), which _APP takes too: the app profile's own label and colour still come first. 8 (5.28.0): a wing
+// panel part's colour (index half * 2 + part, rgb_ledmaps.h's PANEL_*; then h and s)
+enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8 };
+#define PANEL_LEDS (2 * PANEL_PARTS) // both halves
 #define LABEL_LEN 8 // the screens' layer cell, as an app profile's label
 
 // requests (data[3]) of the host's _LAYERS packets
@@ -89,6 +91,8 @@ typedef struct {
     uint32_t led_set[LAYERS_OVERLAY_MAX_LAYERS][BITS(KEY_LEDS + DPAD_LEDS)];
     uint8_t  encoder_leds[LAYERS_OVERLAY_MAX_LAYERS][NUM_ENCODERS][ENCODER_LEDS][2]; // h, s; own, ccw, cw
     uint32_t encoder_led_set[LAYERS_OVERLAY_MAX_LAYERS];
+    uint8_t  panel_leds[LAYERS_OVERLAY_MAX_LAYERS][PANEL_LEDS][2]; // h, s; half * 2 + part
+    uint8_t  panel_led_set[LAYERS_OVERLAY_MAX_LAYERS];             // a bit per panel led
     uint8_t  layer_colour[LAYERS_OVERLAY_MAX_LAYERS][2]; // h, s
     char     label[LAYERS_OVERLAY_MAX_LAYERS][LABEL_LEN + 1];
     uint8_t  layer_colour_set; // a bit per layer
@@ -102,6 +106,7 @@ typedef struct {
 _Static_assert(LAYERS_OVERLAY_MAX_LAYERS <= 8, "layer_colour_set and label_set are a byte each");
 _Static_assert(NUM_ENCODERS * NUM_DIRECTIONS <= 32, "encoder_set is one word per layer");
 _Static_assert(NUM_ENCODERS * ENCODER_LEDS <= 32, "encoder_led_set is one word per layer");
+_Static_assert(PANEL_LEDS <= 8, "panel_led_set is a byte per layer");
 
 static overlay_t live;                      // main loop
 static layers_overlay_status_t live_status; // main loop
@@ -267,6 +272,13 @@ static bool take_entry(overlay_t *o, const uint8_t *e) {
             o->encoder_leds[layer][index][sub][0] = e[4];
             o->encoder_leds[layer][index][sub][1] = e[5];
             o->encoder_led_set[layer] |= 1UL << (index * ENCODER_LEDS + sub);
+            return true;
+        case KIND_PANEL_LED:
+            if (index >= PANEL_LEDS || sub != 0) return false;
+            if (!o) return true;
+            o->panel_leds[layer][index][0] = e[4];
+            o->panel_leds[layer][index][1] = e[5];
+            o->panel_led_set[layer] |= 1U << index;
             return true;
         case KIND_LAYER_COLOUR:
             if (index != 0 || sub != 0) return false;
@@ -854,6 +866,16 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
     if (!(live.encoder_led_set[layer] & (1UL << (encoder * ENCODER_LEDS + which)))) return false;
     *h = live.encoder_leds[layer][encoder][which][0];
     *s = live.encoder_leds[layer][encoder][which][1];
+    return true;
+}
+
+bool layers_overlay_panel_colour(uint8_t layer, uint8_t half, uint8_t part, uint8_t *h, uint8_t *s) {
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || !live_has_cells()) return false;
+    if (half > 1 || part >= PANEL_PARTS) return false;
+    const uint8_t at = half * PANEL_PARTS + part;
+    if (!(live.panel_led_set[layer] & (1U << at))) return false;
+    *h = live.panel_leds[layer][at][0];
+    *s = live.panel_leds[layer][at][1];
     return true;
 }
 

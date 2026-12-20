@@ -330,10 +330,61 @@ void rgb_sleep_task(bool asleep) {
 }
 #endif
 
-bool rgb_matrix_indicators_user(void) {
-    static const hsv_t panel_color             = {HSV_WHITE};
-    static const hsv_t panel_logo_color        = {HSV_CYAN};
+// a wing panel part's colour on this half, from the layer stack as a key led's (layer_stack_color): the highest active
+// layer that sets it wins, _APP's from the app profile (5.29.0), every other's from the layers overlay or the compiled
+// panelmaps[]. ___t___ goes on down; nothing set on any layer is the panel's usual colour, the logo cyan and the
+// surround white, which shows the base effect (as before 5.28.0). ___b___ is the base effect, ___o___ off
+static hsv_t panel_colour(uint8_t part) {
+    static const hsv_t usual[PANEL_PARTS] = {[PANEL_LOGO] = {HSV_CYAN}, [PANEL_SURROUND] = {HSV_WHITE}};
+    const uint8_t      half              = is_keyboard_left() ? 0 : 1;
+    for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer >= 0; layer--) {
+        if (!layer_state_is(layer) && layer != 0) {
+            continue;
+        }
+#if defined(APP_PROFILE_ENABLE)
+        if (layer == _APP) {
+            uint8_t h, s;
+            if (app_profile_panel_colour(half, part, &h, &s) && !is_transparent_color(h, s)) {
+                return (hsv_t){h, s, 0};
+            }
+            continue; // the profile leaves it to the layers below
+        }
+#endif
+        uint8_t h = panelmaps[layer][half][part][0];
+        uint8_t s = panelmaps[layer][half][part][1];
+#if defined(LAYERS_OVERLAY_ENABLE)
+        layers_overlay_panel_colour(layer, half, part, &h, &s); // leaves h and s as they are where it sets nothing
+#endif
+        if (!is_transparent_color(h, s)) {
+            return (hsv_t){h, s, 0};
+        }
+    }
+    return usual[part];
+}
 
+// the wing panel, the logo inside it: each part's colour found once, then its leds set
+static void set_panel(uint16_t b) {
+    hsv_t colour[PANEL_PARTS] = {panel_colour(PANEL_LOGO), panel_colour(PANEL_SURROUND)};
+    for (uint8_t part = 0; part < PANEL_PARTS; part++) {
+        if (is_off_color(colour[part].h, colour[part].s)) continue; // drawn per led below, black
+        colour[part].v = part == PANEL_LOGO ? LOGO_BRIGHTNESS : PANEL_BRIGHTNESS;
+    }
+    const rgb_t rgb[PANEL_PARTS] = {hsv_to_rgb(colour[PANEL_LOGO]), hsv_to_rgb(colour[PANEL_SURROUND])};
+    for (uint8_t i = 0; i < RGB_PANEL_COUNT; i++) {
+        const uint8_t part = (i >= RGB_PANEL_LOGO_A_START && i < RGB_PANEL_LOGO_A_START + RGB_PANEL_LOGO_RUN_COUNT) ||
+                                     (i >= RGB_PANEL_LOGO_B_START && i < RGB_PANEL_LOGO_B_START + RGB_PANEL_LOGO_RUN_COUNT)
+                                 ? PANEL_LOGO
+                                 : PANEL_SURROUND;
+        const hsv_t c = colour[part];
+        if (is_off_color(c.h, c.s)) {
+            rgb_matrix_set_color(b + RGB_PANEL_START + i, 0, 0, 0);
+        } else if (c.h || c.s) { // white and ___b___ show the base effect, as set_rgb_range leaves them
+            rgb_matrix_set_color(b + RGB_PANEL_START + i, rgb[part].r, rgb[part].g, rgb[part].b);
+        }
+    }
+}
+
+bool rgb_matrix_indicators_user(void) {
     const uint16_t b = half_base();
 
 #if defined(QUANTUM_PAINTER_ENABLE)
@@ -380,10 +431,6 @@ bool rgb_matrix_indicators_user(void) {
     }
 
     // wing insert panel, with the logo inside it
-    for (uint8_t i = 0; i < RGB_PANEL_COUNT; i++) {
-        const bool is_logo = (i >= RGB_PANEL_LOGO_A_START && i < RGB_PANEL_LOGO_A_START + RGB_PANEL_LOGO_RUN_COUNT) ||
-                             (i >= RGB_PANEL_LOGO_B_START && i < RGB_PANEL_LOGO_B_START + RGB_PANEL_LOGO_RUN_COUNT);
-        set_rgb_range(b + RGB_PANEL_START + i, 1, is_logo ? panel_logo_color : panel_color, is_logo ? LOGO_BRIGHTNESS : PANEL_BRIGHTNESS);
-    }
+    set_panel(b);
     return true;
 }

@@ -51,6 +51,12 @@ extern const ledmap ledmaps[];
 typedef uint8_t dpadmap[RGB_DPAD_COUNT * 2][3];
 extern const dpadmap dpadmaps[];
 
+// the wing's led panel, per layer (layers.json's panelLeds, 5.28.0): each half's logo and the logo's surround, left half
+// first
+enum { PANEL_LOGO = 0, PANEL_SURROUND = 1, PANEL_PARTS = 2 };
+typedef uint8_t panelmap[2][PANEL_PARTS][3];
+extern const panelmap panelmaps[];
+
 void set_rgb_ledmap(uint16_t start, uint16_t count, uint8_t val);
 void set_rgb_dpadmap(uint16_t start, uint16_t count, uint8_t val);
 void set_rgb_range(uint16_t start, uint16_t count, hsv_t hsv, uint8_t val);

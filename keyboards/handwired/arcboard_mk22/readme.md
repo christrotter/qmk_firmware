@@ -330,7 +330,7 @@ Each half has its own WS2812 chain of 133 leds, in this order:
 | Wing insert w. logo        | 60    | 73-132  | 206-265 |
 
 The right half's leds follow the left's in the global numbering, so right = left + 133.
-The logo is two runs of 10 inside the wing insert, at panel offsets 17-26 and 33-42 (0-based).
+The logo is two runs of 10 inside the wing insert, at panel offsets 17-26 and 33-42 (0-based). From 5.28.0 the logo and the rest of the panel (its surround) take each layer's colours from `layers.json`'s `panelLeds`, compiled in or from `layers.bin`, down the layer stack like a key led (`rgb_ledmaps.c`'s `panel_colour`); with nothing set they're cyan and white, which shows the base effect.
 
 This is all defined once in `config.h`: `RGB_<SEGMENT>_START` / `RGB_<SEGMENT>_COUNT`, `RGB_LEDS_PER_HALF`, and the `RGB_PANEL_LOGO_*` offsets.
 Each start is derived from the previous segment, so changing a count shifts everything after it.

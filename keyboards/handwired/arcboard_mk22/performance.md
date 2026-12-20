@@ -123,7 +123,7 @@ Quantum Painter's SPI writes block the main loop, so draw time is scan time lost
 
 `rgb_matrix_indicators_user` runs once per RGB frame (`RGB_MATRIX_LED_FLUSH_LIMIT`, 16 ms). Each run does at most about 60 `hsv_to_rgb()` calls on its half, fewer when keys are uncoloured: an LED whose colour is hue 0 + sat 0 (white, or transparent all the way down) returns before converting.
 
-- 20 of them are for the wing panel's logo LEDs; its 40 white LEDs skip the conversion. The logo is one colour: compute its RGB once, then loop `rgb_matrix_set_color`.
+- The wing panel converts once per part, the logo and its surround (2), since 5.28.0 (`set_panel`, which also walks the layer stack once per part a frame for `panelLeds`); it was 20, one per logo LED. Estimated ~+0 scans (RGB frames are off the scan path's critical work), not measured.
 - 29 key/thumb + 4 dpad LEDs walk the layer stack (`layer_stack_color`) every frame, but only change when `layer_state` does: cache their `rgb_t`s and rebuild on layer change.
 - The ring and both encoders convert once per range (3), and the fins once per fin (4).
 - The fins must stay per-frame (oneshot / auto-mouse fades).

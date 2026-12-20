@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.29.0 | 2026-12-20 | the wing panel in app profiles | minor | yes | yes | an app profile can set the wing panel's colours, the logo and its surround on each half (slots `0xF6`-`0xF9`), shown while `_APP` is on, as a key's colour is |
+| 5.28.0 | 2026-12-20 | the wing panel by layer | minor | no | yes | the wing's led panel, the logo and its surround on each half, takes each layer's colours from `layers.json`'s `panelLeds`, compiled in or from `layers.bin` (entry kind 8), down the layer stack like a key led; nothing set is cyan and the base effect, as before |
 | 5.27.4 | 2026-12-20 | DO NOT is the big word | patch | no | no | the flashing screen's big, blinking words are DO NOT, with UNPLUG THE CABLE smaller under it, instead of UNPLUG between DO NOT and THE CABLE, which at a glance read as an order to unplug |
 | 5.27.3 | 2026-12-19 | template 1.1.0 | patch | no | no | built from board template arcboard-mk22 1.1.0 (the user's release test): `KC_YAY` with a GOLD led on `_QWERTY`'s top row, 4th key |
 | 5.27.2 | 2026-12-19 | the defaults are a board template | patch | no | no | the image is built from `board-templates/arcboard-mk22/template.json` (board-templates.md phases 1 and 2): its factory `layers.json` names the template and version, and the keymap's colour names and the encoders' default colours are the template's, generated, not `keymap.h`'s and `config.h`'s; `layer-names.json` gains the encoders' defaults. Every key and encoder should look as before |
@@ -114,6 +116,14 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.29.0 (2026-12-20, the wing panel in app profiles)
+
+minor: an app profile can colour the wing panel (the user's ask). Four new slots, colour only (the keycode means nothing, the host sends `KC_TRNS`): `0xF6 + half * 2 + part`, the left half's logo and surround, then the right's (`app-profiles.md`, "Positions and slot IDs"). The master keeps all four (`app_profile_t.panel`) and sends the slave its half's two with its encoder colours (`app_enc_sync_t`, now 24 bytes); `rgb_ledmaps.c`'s `panel_colour` takes `_APP`'s from the profile, as `layer_stack_color` does for a key, and a part the profile doesn't set goes on down the layers. Older firmware counts the slots as ignored in its ack; the pedals keep only their own. `_IDENT`'s profiles byte is 4. **Host:** qmk-hid-host from 2026-12-20 (`PANEL_SLOTS`). Nothing saved changes, no `EE_CLR`. **Flash both:** `app_enc_sync_t`, synced to the slave, is 4 bytes longer (the build's split link check says so).
+
+### 5.28.0 (2026-12-20, the wing panel by layer)
+
+minor: the wing's led panel follows the layers (the user's ask; `improvements.md`'s "panel colours by layer"). Each layer in `layers.json` can carry `panelLeds`, a row per half, left then right, each the logo and the logo's surround (the rest of the panel), as leds take them; `gen-layers.py` compiles them into `layers.c` (`panelmaps`, all `___t___` for a layer without them). `rgb_ledmaps.c`'s `panel_colour` finds each part's colour down the layer stack as a key led does (`___t___` goes on down, `___o___` off, `___b___` the base effect), once a frame per part rather than per led, and with nothing set on any layer it's the panel's usual colours, the logo cyan and the surround white, which shows the base effect, so a board without `panelLeds` looks as before. `layers.bin` takes a new entry kind, read only from a file built for this firmware: 8, a panel part's colour (index half * 2 + part, h, s). `_IDENT`'s layers byte is 8. **Host:** qmk-hid-host from 2026-12-20 sends kind 8 only to a keyboard whose layers byte is 8; an older keyboard would take the file as damaged. Nothing saved changes, no `EE_CLR`. Flash both: each half lights its own panel from its own copy of the file.
 
 ### 5.27.4 (2026-12-20, DO NOT is the big word)
 

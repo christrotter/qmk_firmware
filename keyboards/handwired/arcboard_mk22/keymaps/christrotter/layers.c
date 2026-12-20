@@ -256,6 +256,18 @@ const hsv_t encoder_default_colours[2][3][3] = {
     },
 };
 
+// the wing's led panel, per layer: each half's logo, then the logo's surround, left half first (rgb_ledmaps.c);
+// ___t___ is the layer below's, and below the bottom one the panel's usual colours (rgb_ledmaps.c)
+const panelmap panelmaps[] = {
+    [_QWERTY]  = {{___t___, ___t___}, {___t___, ___t___}},
+    [_MOUSE]   = {{___t___, ___t___}, {___t___, ___t___}},
+    [_SYMBOLS] = {{___t___, ___t___}, {___t___, ___t___}},
+    [_NAV]     = {{___t___, ___t___}, {___t___, ___t___}},
+    [_RECT]    = {{___t___, ___t___}, {___t___, ___t___}},
+    [_APP]     = {{___t___, ___t___}, {___t___, ___t___}},
+    [_MGMT]    = {{___t___, ___t___}, {___t___, ___t___}},
+};
+
 const ledmap ledmaps[] = {
     [_QWERTY] = LEDMAP(
         CYAN,    CYAN,    ___o___, GOLD,    ___o___, ___o___,     ORANGE,  ___o___, ___o___, PINK,    CYAN,     CYAN,
