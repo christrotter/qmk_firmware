@@ -84,6 +84,7 @@ void led_anim_demo_stop(void) {
     demo_on = false;
 #if defined(RAW_ENABLE)
     send_wled_layer(layer_state); // WLED back to the layer's own
+    send_layer_state_again();     // and the pedals (R6)
 #endif
 }
 
@@ -102,6 +103,7 @@ void led_anim_demo_task(void) {
         sent = now;
 #if defined(RAW_ENABLE)
         send_wled_layer(layer_state); // WLED runs the preset too
+        send_layer_state_again();     // and the pedals (R6)
 #endif
     }
 }

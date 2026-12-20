@@ -21,6 +21,7 @@
 #include "raw_hid.h"
 #include "hid_functionality.h"
 #include "ident.h"
+#include "led_anims.h"
 
 #ifndef APP_PROFILE_SYNC_MS
 #    define APP_PROFILE_SYNC_MS 1000 // master resends the profile's colours to the slave this often, even if unchanged
@@ -36,7 +37,14 @@
 #define PROTOCOL_VERSION 1
 enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04 };
 enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 }; // the mk22's
-enum { ENTRY_KEYCODE = 1 };
+enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4 };
+// led animations (1.6.0, the mk22's led-animations.md R6, its app-profiles.md): the profile's table, an entry's effect,
+// depth, flags and period (ENTRY_ANIM) and its colours (ENTRY_ANIM_COLOURS) on SLOT_ANIM_TABLE with the entry in byte
+// 2; a pedal slot's animation (ENTRY_ANIM_USE, the entry in byte 2), or the profile's own on SLOT_PROFILE_ANIM (its
+// targets in byte 3). the same entries the mk22 reads: the table is shared
+#define SLOT_ANIM_TABLE 0xFA
+#define SLOT_PROFILE_ANIM 0xFB
+#define APP_ANIMS_MAX 8
 #define ENTRY_SIZE 8
 #define ENTRIES_PER_PACKET 3
 #define NO_COLOUR 255 // h and s both 255: no override
@@ -59,9 +67,26 @@ typedef struct PACKED {
 } app_view_t;
 _Static_assert(sizeof(app_view_t) <= RPC_M2S_BUFFER_SIZE, "app_view_t doesn't fit the split rpc buffer");
 
+// the profile's animations, both feet: the master sends the other foot them in parts (ANIMS_RPC_PROFILE)
+typedef struct { // not packed: its entries are pointed at
+    led_anim_t table[APP_ANIMS_MAX]; // effect 0 unused
+    uint8_t    keys[PEDAL_SLOTS];    // an entry + 1, 0 none, in slot order
+    uint8_t    own[2];               // the profile's own: an entry + 1 (0 none), its targets
+} app_anims_t;
+#define ANIM_SYNC_BYTES 27
+#define ANIM_SYNCS ((sizeof(app_anims_t) + ANIM_SYNC_BYTES - 1) / ANIM_SYNC_BYTES)
+typedef struct PACKED {
+    uint8_t  op; // ANIMS_RPC_PROFILE
+    uint16_t generation;
+    uint8_t  part;
+    uint8_t  data[ANIM_SYNC_BYTES];
+} app_anim_sync_t;
+_Static_assert(sizeof(app_anim_sync_t) <= RPC_M2S_BUFFER_SIZE, "app_anim_sync_t doesn't fit the split rpc buffer");
+
 typedef struct {
-    uint16_t   keys[PEDAL_SLOTS];
-    app_view_t view;
+    uint16_t    keys[PEDAL_SLOTS];
+    app_view_t  view;
+    app_anims_t anims;
 } app_profile_t;
 
 static app_profile_t live;   // both halves; the slave only fills in view
@@ -77,6 +102,8 @@ static struct {
 
 static app_view_t    incoming; // slave: the master's latest, copied in on the serial thread
 static volatile bool incoming_ready;
+static app_anim_sync_t incoming_anims[ANIM_SYNCS];
+static volatile bool   incoming_anims_ready[ANIM_SYNCS];
 
 static void clear_profile(app_profile_t *p) {
     for (uint8_t i = 0; i < PEDAL_SLOTS; i++) {
@@ -85,6 +112,7 @@ static void clear_profile(app_profile_t *p) {
     memset(&p->view, 0, sizeof(p->view));
     memset(p->view.colour, NO_COLOUR, sizeof(p->view.colour));
     memset(p->view.keys, NO_COLOUR, sizeof(p->view.keys));
+    memset(&p->anims, 0, sizeof(p->anims));
 }
 
 // master: the matrix holds both feet
@@ -97,8 +125,46 @@ static bool any_key_down(void) {
     return false;
 }
 
+// an animation entry into the staged profile: the table's, the profile's own, a pedal slot's; the rest are the mk22's
+static void stage_anim(const uint8_t *e) {
+    const uint8_t slot = e[0], entry = e[2];
+    if (entry >= APP_ANIMS_MAX) {
+        return;
+    }
+    if (e[1] == ENTRY_ANIM || e[1] == ENTRY_ANIM_COLOURS) {
+        if (slot != SLOT_ANIM_TABLE) {
+            return;
+        }
+        led_anim_t *a = &staged.anims.table[entry];
+        if (e[1] == ENTRY_ANIM_COLOURS) {
+            a->h = e[3], a->s = e[4], a->h2 = e[5], a->s2 = e[6];
+            return;
+        }
+        const uint16_t period = (uint16_t)e[6] << 8 | e[7];
+        if (e[3] < LED_ANIM_BREATHE || e[3] >= LED_ANIM_EFFECTS || e[4] > 100 || period == 0) {
+            return;
+        }
+        a->effect = e[3], a->depth = e[4], a->flags = e[5], a->period = period;
+        return;
+    }
+    if (slot == SLOT_PROFILE_ANIM) {
+        if (e[3] != 0 && e[3] <= LED_ANIM_TARGETS) {
+            staged.anims.own[0] = entry + 1;
+            staged.anims.own[1] = e[3];
+        }
+        return;
+    }
+    if (slot >= PEDAL_SLOT_FIRST && slot < PEDAL_SLOT_FIRST + PEDAL_SLOTS) {
+        staged.anims.keys[slot - PEDAL_SLOT_FIRST] = entry + 1;
+    }
+}
+
 // one 8-byte entry into the staged profile. anything that isn't a pedal slot is the mk22's, and skipped
 static void stage_entry(const uint8_t *e) {
+    if (e[1] == ENTRY_ANIM || e[1] == ENTRY_ANIM_COLOURS || e[1] == ENTRY_ANIM_USE) {
+        stage_anim(e);
+        return;
+    }
     if (e[1] != ENTRY_KEYCODE || e[0] < PEDAL_SLOT_FIRST || e[0] >= PEDAL_SLOT_FIRST + PEDAL_SLOTS) {
         return;
     }
@@ -220,6 +286,45 @@ static void app_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_le
     }
 }
 
+void app_profile_anims_rpc(const uint8_t *in, uint8_t len) {
+    if (len != sizeof(app_anim_sync_t)) {
+        return;
+    }
+    const uint8_t part = ((const app_anim_sync_t *)in)->part;
+    if (part < ANIM_SYNCS) {
+        memcpy(&incoming_anims[part], in, sizeof(app_anim_sync_t));
+        incoming_anims_ready[part] = true;
+    }
+}
+
+static bool has_anims(void) {
+    for (uint8_t i = 0; i < APP_ANIMS_MAX; i++) {
+        if (live.anims.table[i].effect) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// master: the view, then (when the profile has any, or it just changed) its animations; false if any didn't go
+static bool send_sync(bool changed) {
+    if (!transaction_rpc_send(RPC_ID_USER_APP_SYNC, sizeof(live.view), &live.view)) {
+        return false;
+    }
+    if (!changed && !has_anims()) {
+        return true;
+    }
+    for (uint8_t part = 0; part < ANIM_SYNCS; part++) {
+        app_anim_sync_t msg = {.op = ANIMS_RPC_PROFILE, .generation = live.view.generation, .part = part};
+        const uint16_t  at  = part * ANIM_SYNC_BYTES;
+        memcpy(msg.data, (const uint8_t *)&live.anims + at, MIN(ANIM_SYNC_BYTES, sizeof(live.anims) - at));
+        if (!transaction_rpc_send(RPC_ID_USER_ANIMS, sizeof(msg), &msg)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // master: sends the view on a change, and again every APP_PROFILE_SYNC_MS in case the slave missed it or restarted
 static void sync_task(void) {
     static uint16_t sent_generation;
@@ -236,7 +341,7 @@ static void sync_task(void) {
         return;
     }
     last_try = timer_read32();
-    failed   = !transaction_rpc_send(RPC_ID_USER_APP_SYNC, sizeof(live.view), &live.view);
+    failed   = !send_sync(changed);
     if (!failed) {
         sent_generation = live.view.generation;
         sent            = true;
@@ -252,9 +357,19 @@ void app_profile_task(void) {
     if (is_keyboard_master()) {
         try_apply();
         sync_task();
-    } else if (incoming_ready) {
-        incoming_ready = false;
-        memcpy(&live.view, &incoming, sizeof(live.view));
+    } else {
+        if (incoming_ready) {
+            incoming_ready = false;
+            memcpy(&live.view, &incoming, sizeof(live.view));
+        }
+        for (uint8_t part = 0; part < ANIM_SYNCS; part++) {
+            if (!incoming_anims_ready[part]) {
+                continue;
+            }
+            incoming_anims_ready[part] = false;
+            const uint16_t at          = part * ANIM_SYNC_BYTES;
+            memcpy((uint8_t *)&live.anims + at, incoming_anims[part].data, MIN(ANIM_SYNC_BYTES, sizeof(live.anims) - at));
+        }
     }
 }
 
@@ -282,6 +397,34 @@ bool app_profile_key_colour(uint8_t led, uint8_t *h, uint8_t *s) {
     *h = live.view.keys[slot][0];
     *s = live.view.keys[slot][1];
     return !(*h == NO_COLOUR && *s == NO_COLOUR);
+}
+
+// a pedal led's slot (0-3 left, 8-11 right), or PEDAL_SLOTS for a led that isn't a pedal's
+static uint8_t slot_of_led(uint8_t led) {
+    if (led < MATRIX_COLS) {
+        return led;
+    }
+    if (led >= RIGHT_KEY_LED_FIRST && led < RIGHT_KEY_LED_FIRST + MATRIX_COLS) {
+        return MATRIX_COLS + led - RIGHT_KEY_LED_FIRST;
+    }
+    return PEDAL_SLOTS;
+}
+
+static const led_anim_t *anim_entry(uint8_t entry_plus_one) {
+    if (!live.view.active || entry_plus_one == 0 || entry_plus_one > APP_ANIMS_MAX) {
+        return NULL;
+    }
+    const led_anim_t *a = &live.anims.table[entry_plus_one - 1];
+    return led_anim_valid(a) ? a : NULL;
+}
+
+const led_anim_t *app_profile_led_anim(uint8_t led) {
+    const uint8_t slot = slot_of_led(led);
+    return slot < PEDAL_SLOTS ? anim_entry(live.anims.keys[slot]) : NULL;
+}
+
+const led_anim_t *app_profile_anim(uint8_t target) {
+    return live.anims.own[1] & target ? anim_entry(live.anims.own[0]) : NULL;
 }
 
 // _APP's keycodes come from the live profile; every other layer from the layer block if there is one, then as qmk core

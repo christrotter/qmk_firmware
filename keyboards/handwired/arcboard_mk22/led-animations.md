@@ -5,7 +5,7 @@ adds a second channel, which works under bright light, for colour-blind eyes and
 looks good. This doc keeps the design, the decisions as they're made, what's open and the releases. It spans this firmware,
 qmk-hid-host (the host, the menu-bar app, `devices/`) and wled-pipeline.
 
-Status: R5 (demo mode) built 2026-12-20 (firmware 5.34.0, the host, the app), not yet flashed. R4 on the board 2026-12-20 (firmware 5.33.0 on both halves, the host, the app; the user: "works"). R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
+Status: all releases done. R6 (pedals) on the board 2026-12-20 (keyboard 5.35.0, pedals 1.6.1, the host, the app; the user: working). R5 (demo mode) committed 2026-12-20 (firmware 5.34.0, the host, the app; the user: commit it). R4 on the board 2026-12-20 (firmware 5.33.0 on both halves, the host, the app; the user: "works"). R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
 
 ## Where it starts from
 
@@ -38,6 +38,9 @@ Status: R5 (demo mode) built 2026-12-20 (firmware 5.34.0, the host, the app), no
 | 2026-12-20 | An encoder's still colour can take an animation, as a key's led does | the user |
 | 2026-12-20 | Demo mode cycles every preset across the board (keys, dpad, encoders, fin, WLED); a key press ends it; sleep stays as it is for now (open questions 2 and 3) | the user |
 | 2026-12-20 | Demo mode is a state set from the app's config, separate from sleep. Sleep is in effect a board-wide, cross-device (keyboard and WLED) animation | the user |
+| 2026-12-20 | The pedals animate in step with the keyboard: the keyboard's clock rides its layer state to them (R6) | the user |
+| 2026-12-20 | The pedals' indicator posts take a layer's or profile's own animation by its Fin target, the pedal leds that fall through by Keys; no Pedals target (R6) | the user |
+| 2026-12-20 | Demo mode reaches the pedals, ending with the keyboard's (R6) | the user |
 | 2026-12-20 | QMK's single-mode system isn't the engine; its effect maths is reused per led in the keymap's renderer | proposed, not rejected |
 | 2026-12-20 | Positions come from qmk-hid-host's device definition (`devices/arcboard_mk22.json`, the board as the app draws it), written into `keyboard.json` by `tools/led-positions.py` there, so the app's drawing and QMK's positions have one source | R0 |
 | 2026-12-20 | A key's tuning is kept on its cell: a preset's name, or the name with the fields it changes (`{"preset": "breathe", "period": 4000}`), not a new named preset | the user |
@@ -125,6 +128,31 @@ compares pixels, so it draws at a fixed time).
   which is worked out from `g_rgb_timer` (in step on both halves) and the led's x. The meeting keys, the startup charge
   and sleep still draw over it. `scans` measures it before R1 is done.
 
+## R6: pedals
+
+- `layers.json`: each layer's optional `pedalAnims` (a row per foot, left, toe, ball, right, as `pedalLeds`; cells as
+  `ledAnims`'), the last of a layer's parts. The pedals' leds animate from the layer their colour comes from, as a key's.
+  A layer's own `animation` reaches the pedals too: its `leds` target the pedal leds that fall through it, its `fin`
+  target the indicator posts (the pedals' fin). Not compiled into the pedals' firmware: the pedals animate from the
+  host's layer block only.
+- The layer block, format 2 (`_IDENT` pedal layers 3, pedals 1.6.0; the pedals' `layers-on-pedals.md`): after the
+  header, the block's own animation table (a count, at most 8, then each entry's effect, depth, period (2), colour,
+  colour2 and flags, 9 bytes), then per layer a flag byte (1 pedal cells, 2 animations) with the cells as format 1 when
+  1, then when 2 each pedal led's table entry (8, 255 none) and the layer's own (entry, targets). The datablock grows
+  to 512 bytes (wiping the old block once; the host sends it again). The host builds format 1 for older pedals.
+- App profiles: a `PEDAL_*` slot's `anim` (entry type 4 on its slot, `0xE0`-`0xE7`) and the profile's own `animation`,
+  from the same push and table the keyboard reads (`_IDENT` profiles 5 on the pedals). The master sends the other foot
+  its animations over a new rpc.
+- In step: the keyboard's `_LAYER_STATE` (`_IDENT` layer state 2, keyboard 5.35.0) adds byte 9 (1: the clock follows, 2:
+  demo on), bytes 10-13 its `g_rgb_timer`, and in a demo 14-22 the preset running (as a table entry). The pedals keep
+  the largest keyboard-minus-own difference of the last 8 (the one that came quickest through the host's relay) as
+  their offset and animate on their `g_rgb_timer` plus it; the other foot gets it over the rpc. The keyboard sends its
+  layer state at once when a demo starts, steps on or ends, so the pedals follow it within the relay's delay.
+- Demo: every pedal led and indicator runs the keyboard's current preset, construction as stripes. A pedal press
+  doesn't end it (the keyboard doesn't see the pedals); the keyboard's next key press does.
+- The app: the key editor's Animate on a pedal (base layer or profile slot); the board animates the pedals as it does
+  the keys, and their indicators with the layer's or profile's own when its Fin target is on.
+
 ## R5: demo mode
 
 - Started from the app: Settings' Keyboard section has Demo: Start Demo and Stop. The app writes `demo-request.json`
@@ -137,7 +165,7 @@ compares pixels, so it draws at a fixed time).
   animation, so WLED's layer segment follows. The ui sync carries the demo's state and start to the slave half.
 - A key press (the matrix, not the trackball or the encoders) ends it, and the key still does what it does; the keyboard
   sleeping ends it too (the screen timeout or `UI_SLEEP`: the sleep look takes over). WLED goes back to the layer's.
-- Not in it: the panel, the pedals (R6), sleep (stays as it is).
+- Not in it: the panel, sleep (stays as it is). The pedals follow it from R6.
 
 ## R4: encoders
 
@@ -267,3 +295,10 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
   (5.33.0), the host and the app deployed, flashed on both halves. The user: works; commit and keep moving.
 - 2026-12-20: R5's questions (the user): demo cycles every preset, a key press ends it, sleep stays as it is. R5 built
   (5.34.0), the host and the app deployed; to flash and try.
+- 2026-12-20: R5 committed (the user: commit it). R6's questions (the user): the pedals in step with the keyboard, the
+  indicators as the fin, and demo mode on the pedals too. R6 built (keyboard 5.35.0, pedals 1.6.0, the host 124 tests,
+  the app), the host and app deployed; to flash and try.
+- 2026-12-20: R6 flashed (keyboard 5.35.0, pedals 1.6.0). The user: pedal key and layer animations work, breathing in
+  step, the demo starts; but every pedal showed red with an app profile on (1.6.0 read the profile's no-colour value
+  into the led's colour; fixed in 1.6.1), and the Demo button became one button that follows the keyboard's demo
+  (`demo-status.json`). Flashed 1.6.1; the user: working. R6 done.

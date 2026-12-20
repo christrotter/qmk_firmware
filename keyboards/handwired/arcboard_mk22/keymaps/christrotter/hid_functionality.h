@@ -29,7 +29,7 @@
         _FIRMWARE   = 0x11, // build & flash, both ways: type_id 1 info, 2 settings schema, 3/4 settings read/write, 5 reboot, 6 bootloader, 7 the other half's rom bootloader, 8 flashing it (rom_link.c), 9 a flash run under way (host to keyboard, no reply); firmware.c, build-and-flash.md
         _IDENT      = 0x12, // both ways: type_id 1, the device's version and a version per host feature; ident.c, ident.md
         _PEDAL_LAYERS = 0x13, // reserved: the foot pedals' layer block, host and pedals only (the pedals' layers-on-pedals.md); the keyboard never sees it
-        _LAYER_STATE = 0x14, // keyboard to host, relayed to the pedals: payload[0..3] the layer state big-endian, without the automouse layer; payload[4] the default layer. send_layer_state
+        _LAYER_STATE = 0x14, // keyboard to host, relayed to the pedals: payload[0..3] the layer state big-endian, without the automouse layer; payload[4] the default layer; payload[5] 1 the clock, 2 a demo, [6..9] g_rgb_timer, [10..18] the demo's preset (5.35.0). send_layer_state
         _TELEMETRY  = 0x15, // keyboard to host, once a second while the host's heartbeat is there: scans and where the main loop's time went; telemetry.c
         _DEMO       = 0x16, // host to keyboard: type_id 1 starts demo mode, 0 ends it (a key press ends it too); led_anims.c, led-animations.md R5
         _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
@@ -66,6 +66,7 @@ void cycle_pedal_layer(void);
 void send_wled_layer(layer_state_t layer);
 void send_layer_state(layer_state_t state);
 void layer_state_host_task(void);
+void send_layer_state_again(void); // master: at once, for the demo (led_anims.c)
 void wled_mouse_task(void);
 void wled_dragscroll_task(void);
 void send_host_screensaver(void);

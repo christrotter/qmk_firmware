@@ -76,6 +76,8 @@ a board, layers.json:
     encoderAnims, encoderTurns: optional (R4, 5.33.0): a row of six in the encoders' order, each encoder's still colour's
               animation (a cell as ledAnims'), and its turn style: ___t___, "sides" or "meter". The highest active
               layer that sets one wins, whichever layer the colour comes from (encoder_leds.c)
+    pedalAnims: optional (R6): shaped as pedalLeds, each pedal led's animation, a cell as ledAnims'. The pedals take
+              them from qmk-hid-host's layer block; neither layers.c uses them
     ledAnims, dpadAnims: optional, no animations without them. shaped as leds and dpad: each cell ___t___ (none), a
               preset's name, or {"preset": name, ...} with the preset's fields it changes, not effect (5.30.0). A
               cell matters only where its layer gives the led its colour (rgb_ledmaps.c)
@@ -137,6 +139,9 @@ ANIM_PARTS = {"ledAnims": LED_ROWS, "dpadAnims": [DPAD_HALF, DPAD_HALF], "encode
 # each encoder's turn style (R4, 5.33.0): one row in the encoders' order, ___t___ (the layer below's), sides (the side
 # the turn heads towards lights) or meter (a bar that grows the way it turns, as far as the turning is fast)
 TURN_PARTS = {"encoderTurns": [ENCODERS]}
+# the pedals' led animations (R6): shaped as pedalLeds, cells as ledAnims'. the pedals take them from the host's layer
+# block (qmk-hid-host's pedal_layers.rs), not compiled in; the keyboard ignores them
+PEDAL_ANIM_PARTS = {"pedalAnims": PEDAL_ROWS}
 TURN_STYLES = {"sides": 1, "meter": 2}
 # each effect: its number in led_anims.h, and its defaults (period ms, depth %, colour, colour2)
 ANIM_EFFECTS = {"breathe": (1, 3000, 60, None, None), "pulse": (2, 1500, 60, None, None), "blink": (3, 1000, 60, None, None),
@@ -423,7 +428,7 @@ def check_animations(data):
             name = cell.get("preset") if isinstance(cell, dict) else cell
             if not isinstance(name, str) or name not in presets:
                 raise BadSource(f"{where}: {name!r} isn't one of the animations")
-        for part, lengths in ANIM_PARTS.items():
+        for part, lengths in {**ANIM_PARTS, **PEDAL_ANIM_PARTS}.items():
             if part not in layer:
                 continue
             if layer.get("host"):
@@ -1053,7 +1058,8 @@ def canonical_json(data, head=None, tail=()):
             if field in layer:
                 fields.append(f'"{field}": {json.dumps(layer[field], sort_keys=True)}')
         if not layer.get("host"):
-            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS, *TURN_PARTS):
+            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS, *TURN_PARTS,
+                          *PEDAL_ANIM_PARTS):
                 if field not in layer:
                     continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])

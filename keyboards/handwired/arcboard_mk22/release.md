@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.35.0 | 2026-12-20 | the pedals in step | minor | no | yes | `_LAYER_STATE` carries the keyboard's clock and the demo's preset, so the pedals animate in step with it (led-animations.md R6); sent at once when a demo starts, steps on or ends; `_IDENT` byte 15 (layer state) 2 |
 | 5.34.0 | 2026-12-20 | demo mode | minor | yes | yes | demo mode (led-animations.md R5): from the host's `_DEMO` packet every key, dpad and encoder led, the layer fin and WLED run each of the board's presets in turn until a key is pressed; the ui sync carries it to the other half; `_IDENT` byte 17 |
 | 5.33.0 | 2026-12-20 | encoder animations | minor | yes | yes | the encoders' still colour can animate and a turn can show as a meter that fills with turn speed (led-animations.md R4), per layer (entry kinds 9 sub 2 and 12) and per app profile (entry types 4 and 5 on the encoder's led slot); `_IDENT` layers 11, profiles 6 |
 | 5.32.0 | 2026-12-20 | app profile animations | minor | yes | yes | an app profile can animate its slots and itself (led-animations.md R3), as a layer does: entry types 2-4 on the push, `_APP`'s leds, fall-through keys, fin and WLED; the key colours' split rpc carries them to the other half; `_IDENT` profiles 5 |
@@ -122,6 +123,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.35.0 (2026-12-20, the pedals in step)
+
+- minor; one half is enough (only the master sends it); host: none needed (the relay passes it on as before), but the
+  pedals need 1.6.0 to use it.
+- `_LAYER_STATE` (`0x14`) adds byte 9 (1: the clock follows; 2: a demo is on), bytes 10-13 the master's `g_rgb_timer`
+  big-endian, and in a demo bytes 14-22 the preset running (effect, depth, period (2), colour, colour2, flags). The
+  pedals (1.6.0) animate on it, in step with the keyboard (led-animations.md R6). Older pedals read only bytes 4-8.
+- Sent at once (`send_layer_state_again`) when a demo starts, steps to its next preset or ends, besides on a layer
+  change and every 2 s.
+- `_IDENT` byte 15 (the layer state) 2.
 
 ### 5.34.0 (2026-12-20, demo mode)
 

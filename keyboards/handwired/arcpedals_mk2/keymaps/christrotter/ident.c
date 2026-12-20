@@ -25,13 +25,13 @@
 enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 
 #    if defined(APP_PROFILE_ENABLE)
-#        define FEATURE_PROFILES 3 // reads the 5.10.0 push (key colours), keeps the pedal slots, acks the commit
+#        define FEATURE_PROFILES 5 // reads the push, keeps the pedal slots, acks the commit; 5: their animations (1.6.0)
 #    else
 #        define FEATURE_PROFILES 0
 #    endif
 
 #if defined(PEDAL_LAYERS_ENABLE)
-#    define FEATURE_PEDAL_LAYERS 2
+#    define FEATURE_PEDAL_LAYERS 3 // 3: the block's format 2, with animations (1.6.0)
 #else
 #    define FEATURE_PEDAL_LAYERS 1
 #endif
@@ -51,7 +51,7 @@ static const uint8_t features[] = {
     0,                // 11 wled layer, mouse and dragscroll
     0,                // 12 wled sleep
     0,                // 13 the flash run look
-    FEATURE_PEDAL_LAYERS, // 14 the pedals' layers: 1 follows the keyboard's _LAYER_STATE, sends layer keys to it (1.4.0); 2 the layer block (1.5.0)
+    FEATURE_PEDAL_LAYERS, // 14 the pedals' layers: 1 follows the keyboard's _LAYER_STATE, sends layer keys to it (1.4.0); 2 the layer block (1.5.0); 3 format 2, animations (1.6.0)
     0,                // 15 the layer state: the keyboard's
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");

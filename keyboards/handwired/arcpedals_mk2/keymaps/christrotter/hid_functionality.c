@@ -8,6 +8,7 @@
 #include "hid_functionality.h"
 #include "ident.h"
 #include "firmware.h"
+#include "led_anims.h"
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 #endif
@@ -64,12 +65,14 @@ static void layer_state_receive(const uint8_t *data) {
     keyboard_heard  = timer_read32();
     following       = true;
     set_layers(keyboard_layers);
+    led_anims_keyboard_state(data); // its clock and demo (1.6.0, the mk22's 5.35.0)
 }
 
 void follow_keyboard_layers_task(void) {
     if (following && timer_elapsed32(keyboard_heard) > FOLLOW_TIMEOUT_MS) {
         following = false;
         set_layers(0); // _QWERTY, and _APP if a profile has it on
+        led_anims_keyboard_gone();
     }
 }
 

@@ -17,6 +17,7 @@
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
     #include "rgb_ledmaps.h"
 #endif
+#include "led_anims.h"
 
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
@@ -41,6 +42,7 @@ void keyboard_post_init_user(void) {
 #if defined(PEDAL_LAYERS_ENABLE)
     layer_block_post_init();
 #endif
+    led_anims_post_init();
 }
 
 // only calls each subsystem's task, for the same reason
@@ -54,6 +56,7 @@ void housekeeping_task_user(void) {
 #if defined(PEDAL_LAYERS_ENABLE)
     layer_block_task();
 #endif
+    led_anims_task();
 }
 
 void pedal_layer_move(uint8_t layer) {

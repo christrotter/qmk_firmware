@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "led_anims.h"
 
 // both halves: registers the slave sync rpc
 void app_profile_post_init(void);
@@ -21,3 +22,7 @@ void app_profile_receive(const uint8_t *data);
 bool app_profile_colour(uint8_t *h, uint8_t *s);
 // a pedal led's override, by its led index (0-3 left, 8-11 right); false when it has none
 bool app_profile_key_colour(uint8_t led, uint8_t *h, uint8_t *s);
+// both halves, while _APP is on: a pedal led's animation (led index as above), the profile's own if it runs on target
+// (a LED_ANIM_TARGET_*); NULL for none (1.6.0)
+const led_anim_t *app_profile_led_anim(uint8_t led);
+const led_anim_t *app_profile_anim(uint8_t target);

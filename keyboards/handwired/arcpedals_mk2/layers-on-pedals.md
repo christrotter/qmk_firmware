@@ -53,7 +53,7 @@ The host compiles the pedal cells of every layer into a block and sends it to th
 | Bytes | Field |
 |---|---|
 | 0-1 | `PL`, the magic |
-| 2 | format, 1 |
+| 2 | format, 1; 2 from 1.6.0 (animations, below) |
 | 3 | layer count (the keyboard's, `_APP` included, so a layer's index is the keyboard's layer number) |
 | 4-7 | the keyboard's layout id (as its `_LAYERS` info reports it), so a block built for other keyboard numbering isn't used |
 | 8-11 | the pedals' layout id: an FNV-1a hash of the pedals' numbering (the format, their matrix and led counts, `SAFE_RANGE` and their custom keycode names, a few QMK keycode range bases) |
@@ -61,6 +61,8 @@ The host compiles the pedal cells of every layer into a block and sends it to th
 | 16- | per layer: a flag byte (1 = the layer has pedal cells), then if set 8 keycodes (2 bytes each, `KC_TRNS` for transparent) and 8 leds (`h`, `s`; `255, 255` transparent, `255, 0` off, the mk22's values) |
 
 Seven keyboard layers at most 16 + 7 × 33 = 247 bytes, so `EECONFIG_USER_DATA_SIZE` of 256, written through QMK's `eeconfig_update_user_datablock`.
+
+**Format 2** (1.6.0, the mk22's `led-animations.md` R6): byte 16 is the block's animation table, a count (8 at most) then each entry's 9 bytes (effect, depth, period (2), h, s, h2, s2, flags, as the mk22's `led_anim_t`); the layers follow it. A layer's flag has 2 when it has animations, which come after its cells (or straight after the flag when it has none): each pedal led's table entry (8, 255 none; `pedalAnims` in `layers.json`) and the layer's own animation's entry and targets (1 the leds that fall through it, 2 the indicators). Seven layers at most 16 + 73 + 7 × 43 = 390 bytes, so the datablock is 512 from 1.6.0 (the size change clears the old block once, and the host sends it again). The host builds format 2 for pedals whose info says 2, format 1 otherwise.
 
 - **The datablock and the EEPROM:** turning on a 256-byte user datablock doesn't touch what QMK keeps (checked in QMK's `eeconfig.c` / `nvm_eeconfig.c`, 2026-12-17). The datablock has its own version word (`EECONFIG_USER_DATA_VERSION`, the size by default), and `eeconfig_prepare_datablocks` zeroes just the datablock when that doesn't match. So the first boot starts with no block, and handedness and the RGB mode are kept. A later size change wipes the block the same way, and the host sends it again.
 - **`EE_CLR`** wipes the block with the rest of the EEPROM; the host sends it again on the next connect.

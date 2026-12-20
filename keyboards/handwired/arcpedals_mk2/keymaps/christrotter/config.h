@@ -21,9 +21,10 @@
     #define ROTATIONAL_TRANSFORM_ANGLE 90
 #endif
 
-// split rpcs: the app profile's colours from the master to the slave (app_profile.c); the layer block (layer_block.c)
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_APP_SYNC, RPC_ID_USER_LAYERS
+// split rpcs: the app profile's colours from the master to the slave (app_profile.c); the layer block (layer_block.c);
+// the keyboard's clock and demo, and the app profile's animations (led_anims.c, app_profile.c; 1.6.0)
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_APP_SYNC, RPC_ID_USER_LAYERS, RPC_ID_USER_ANIMS
 
 // the layer block's eeprom: qmk's user datablock, with its own version word, so turning it on or resizing it clears
-// only the block (layers-on-pedals.md)
-#define EECONFIG_USER_DATA_SIZE 256
+// only the block (layers-on-pedals.md). 512 from 1.6.0, for format 2's animations: the old block is cleared once
+#define EECONFIG_USER_DATA_SIZE 512

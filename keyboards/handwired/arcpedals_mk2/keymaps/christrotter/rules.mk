@@ -1,4 +1,7 @@
 
+# led animations (led_anims.c, the mk22's led-animations.md R6): the effects, the keyboard's clock and its rpc
+SRC += keymaps/christrotter/led_anims.c
+
 ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	SRC += keymaps/christrotter/rgb_ledmaps.c
 	OPT_DEFS += -DRGB_MATRIX_LEDMAPS_ENABLED

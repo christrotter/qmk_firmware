@@ -93,7 +93,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
     }
 
     // the keyboard's layer state for the foot pedals, which follow it (the pedals' layers-on-pedals.md, phase 2):
-    // [id][_LAYER_STATE][0][the state, 4 bytes big-endian][the default layer]. The automouse layer is left out, as for
+    // [id][_LAYER_STATE][0][the state, 4 bytes big-endian][the default layer], then the clock (below). The automouse layer is left out, as for
     // wled, so the pedals don't change when the trackball moves. Sent from layer_state_set_user on a change of what
     // the pedals see, and every LAYER_STATE_RESEND_MS while the host is there (layer_state_host_task), so pedals that
     // connect later, or lose one, catch up; the pedals drop back to their own layers when it stops. Master only.
@@ -122,6 +122,25 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[6] = (uint8_t)((uint32_t)state >> 8);
         data[7] = (uint8_t)state;
         data[8] = get_highest_layer(default_layer_state);
+        // the clock and the demo, so the pedals animate in step (led-animations.md, R6, 5.35.0): [9] 1 the clock, 2 a
+        // demo; [10..13] g_rgb_timer; in a demo [14..22] its preset running now
+        const led_anim_t *demo = led_anim_demo();
+        data[9]  = 1 | (demo ? 2 : 0);
+        data[10] = (uint8_t)(g_rgb_timer >> 24);
+        data[11] = (uint8_t)(g_rgb_timer >> 16);
+        data[12] = (uint8_t)(g_rgb_timer >> 8);
+        data[13] = (uint8_t)g_rgb_timer;
+        if (demo) {
+            data[14] = demo->effect;
+            data[15] = demo->depth;
+            data[16] = demo->period >> 8;
+            data[17] = demo->period & 0xFF;
+            data[18] = demo->h;
+            data[19] = demo->s;
+            data[20] = demo->h2;
+            data[21] = demo->s2;
+            data[22] = demo->flags;
+        }
         raw_hid_send(data, 32);
         layer_state_sent  = state;
         layer_state_timer = timer_read32();
@@ -137,6 +156,13 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             return;
         }
         send_layer_state_now(state);
+    }
+
+    // master: sends it now, whatever it was: the demo started, stepped on or ended (led_anims.c)
+    void send_layer_state_again(void) {
+        if (is_keyboard_master()) {
+            send_layer_state_now(layer_state_for_pedals(layer_state));
+        }
     }
 
     // master: the resend; call every loop

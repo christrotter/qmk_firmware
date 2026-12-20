@@ -13,9 +13,12 @@
 //   4-7   the keyboard's layout id it was built for (the host's to check; kept and reported)
 //   8-11  the pedals' layout id (layout_id below): a block built for other numbering isn't used
 //   12-15 crc-32 (zlib's) of bytes 16 on
-//   16-   per layer: a flag byte (1: the layer has pedal cells), then if set the 8 pedals' keycodes (2 bytes each, the
-//         left foot's left, toe, ball, right, then the right foot's) and their 8 leds (h, s: 255 255 transparent,
-//         255 0 off)
+//   16    format 2 (1.6.0, the mk22's led-animations.md R6): the block's animation table, a count (BLOCK_ANIMS_MAX at
+//         most), then each entry's LED_ANIM_BYTES (led_anims.h)
+//   then  per layer: a flag byte, 1 the layer has pedal cells, 2 it has animations; with 1 the 8 pedals' keycodes (2
+//         bytes each, the left foot's left, toe, ball, right, then the right foot's) and their 8 leds (h, s: 255 255
+//         transparent, 255 0 off); then with 2 each pedal led's table entry (8, LED_ANIM_NONE for none) and the
+//         layer's own animation, an entry and its LED_ANIM_TARGET_*s
 
 #include QMK_KEYBOARD_H
 #include <string.h>
@@ -26,19 +29,24 @@
 #include "ident.h"
 #include "keymap.h"
 #include "layer_block.h"
+#include "led_anims.h"
 
 #define BLOCK_MAX EECONFIG_USER_DATA_SIZE
-#define BLOCK_FORMAT 1
+#define BLOCK_FORMAT 2
 #define HEADER 16
 #define CELLS (MATRIX_ROWS * MATRIX_COLS)
-#define LAYER_BYTES (1 + CELLS * 2 + CELLS * 2)
-#define MAX_LAYERS ((BLOCK_MAX - HEADER) / LAYER_BYTES)
+#define CELL_BYTES (CELLS * 2 + CELLS * 2)
+#define ANIM_BYTES (CELLS + 2)
+#define LAYER_BYTES (1 + CELL_BYTES + ANIM_BYTES)
+#define BLOCK_ANIMS_MAX 8
+#define TABLE_BYTES (1 + BLOCK_ANIMS_MAX * LED_ANIM_BYTES)
+#define MAX_LAYERS 32 // a layer state's bits
 #define CHUNK_MAX 20      // bytes of block in one write chunk from the host
 #define SLAVE_CHUNK 24    // and in one rpc to the slave (RPC_M2S_BUFFER_SIZE 32, less 4 bytes of header)
 #define SLAVE_CHECK_MS 3000
 #define SAFE_START_COL 3  // safe start: the right pedal of the foot with usb, held while plugging in
 
-_Static_assert(HEADER + PEDAL_LAYER_COUNT * LAYER_BYTES <= BLOCK_MAX, "layer block: the keyboard's layers don't fit");
+_Static_assert(HEADER + TABLE_BYTES + PEDAL_LAYER_COUNT * LAYER_BYTES <= BLOCK_MAX, "layer block: the keyboard's layers don't fit");
 _Static_assert(4 + SLAVE_CHUNK <= RPC_M2S_BUFFER_SIZE, "layer block: a slave chunk doesn't fit an rpc");
 
 // _PEDAL_LAYERS subtypes; host to pedals [BA CE][0x13][sub][id 2][args], the reply echoing type, sub and id
@@ -53,6 +61,9 @@ enum { RPC_QUERY = 0, RPC_CHUNK = 1, RPC_COMMIT = 2, RPC_CLEAR = 3 };
 static uint8_t  block[BLOCK_MAX];    // the block in use (or, in safe start, kept but not used)
 static uint16_t block_len;           // 0: none
 static uint16_t offsets[MAX_LAYERS]; // where each layer's cells start in block; 0: the layer has none
+static uint16_t anim_offsets[MAX_LAYERS]; // and its animations; 0: none
+static led_anim_t anims[BLOCK_ANIMS_MAX]; // the block's animation table, read out
+static uint8_t    anim_count;
 static uint8_t  layer_count;
 static bool     live;     // block parsed and is to be used
 static bool     safe;     // safe start (master), or the master said not to use it (slave)
@@ -122,7 +133,7 @@ static uint32_t compute_layout_id(void) {
 
 // checks a block and finds its layers; ST_APPLIED when it can be used. n is how many bytes there may be: a block
 // that ends before n is fine (the eeprom holds BLOCK_MAX), one that runs past it isn't
-static uint8_t parse(const uint8_t *b, uint16_t n, uint16_t *len, uint16_t offs[MAX_LAYERS], uint8_t *count) {
+static uint8_t parse(const uint8_t *b, uint16_t n, uint16_t *len, uint16_t offs[MAX_LAYERS], uint16_t anim_offs[MAX_LAYERS], uint8_t *count) {
     if (n < HEADER || b[0] != 'P' || b[1] != 'L') {
         return ST_NONE;
     }
@@ -132,19 +143,30 @@ static uint8_t parse(const uint8_t *b, uint16_t n, uint16_t *len, uint16_t offs[
     if (b[3] > MAX_LAYERS) {
         return ST_DAMAGED;
     }
-    uint16_t pos = HEADER;
+    if (HEADER >= n || b[HEADER] > BLOCK_ANIMS_MAX) {
+        return ST_DAMAGED;
+    }
+    uint16_t pos = HEADER + 1 + b[HEADER] * LED_ANIM_BYTES;
     for (uint8_t l = 0; l < b[3]; l++) {
         if (pos >= n) {
             return ST_DAMAGED;
         }
         const uint8_t flag = b[pos++];
         offs[l]            = 0;
+        anim_offs[l]       = 0;
         if (flag & 1) {
-            if (pos + CELLS * 4 > n) {
+            if (pos + CELL_BYTES > n) {
                 return ST_DAMAGED;
             }
             offs[l] = pos;
-            pos += CELLS * 4;
+            pos += CELL_BYTES;
+        }
+        if (flag & 2) {
+            if (pos + ANIM_BYTES > n) {
+                return ST_DAMAGED;
+            }
+            anim_offs[l] = pos;
+            pos += ANIM_BYTES;
         }
     }
     if (crc32(&b[HEADER], pos - HEADER) != get32(&b[12])) {
@@ -159,10 +181,18 @@ static uint8_t parse(const uint8_t *b, uint16_t n, uint16_t *len, uint16_t offs[
 static void take_block(void) {
     uint16_t len   = 0;
     uint8_t  count = 0;
-    status         = parse(block, BLOCK_MAX, &len, offsets, &count);
+    status         = parse(block, BLOCK_MAX, &len, offsets, anim_offsets, &count);
     live           = status == ST_APPLIED;
     block_len      = live ? len : 0;
     layer_count    = live ? count : 0;
+    anim_count     = live ? block[HEADER] : 0;
+    for (uint8_t i = 0; i < BLOCK_ANIMS_MAX; i++) {
+        if (i < anim_count) {
+            led_anim_read(&block[HEADER + 1 + i * LED_ANIM_BYTES], &anims[i]);
+        } else {
+            memset(&anims[i], 0, sizeof(anims[i]));
+        }
+    }
     if (live && safe && is_keyboard_master()) {
         status = ST_SAFE_START;
     }
@@ -208,6 +238,25 @@ bool layer_block_led(uint8_t layer, uint8_t cell, uint8_t *h, uint8_t *s, uint8_
     }
     *h = led[0], *s = led[1], *how = PEDAL_LED_COLOUR;
     return true;
+}
+
+static const led_anim_t *table_entry(uint8_t entry) {
+    return entry < anim_count && led_anim_valid(&anims[entry]) ? &anims[entry] : NULL;
+}
+
+const led_anim_t *layer_block_led_anim(uint8_t layer, uint8_t cell) {
+    if (!using_block() || layer >= layer_count || cell >= CELLS || !anim_offsets[layer]) {
+        return NULL;
+    }
+    return table_entry(block[anim_offsets[layer] + cell]);
+}
+
+const led_anim_t *layer_block_layer_anim(uint8_t layer, uint8_t target) {
+    if (!using_block() || layer >= layer_count || !anim_offsets[layer]) {
+        return NULL;
+    }
+    const uint8_t *own = &block[anim_offsets[layer] + CELLS];
+    return own[1] & target ? table_entry(own[0]) : NULL;
 }
 
 // ---- the slave's copy
@@ -364,9 +413,9 @@ static uint8_t commit(void) {
     if (crc32(staging, staging_len) != staging_crc) {
         return R_DAMAGED;
     }
-    uint16_t len, offs[MAX_LAYERS];
+    uint16_t len, offs[MAX_LAYERS], anim_offs[MAX_LAYERS];
     uint8_t  count;
-    switch (parse(staging, staging_len, &len, offs, &count)) {
+    switch (parse(staging, staging_len, &len, offs, anim_offs, &count)) {
         case ST_APPLIED:
             break;
         case ST_OTHER_FIRMWARE:

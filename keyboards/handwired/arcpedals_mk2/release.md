@@ -24,12 +24,34 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.6.1 | 2026-12-20 | the pedals' colours on _APP | patch | no | no | with an app profile on, a pedal the profile leaves alone showed red (1.6.0's lookup kept the profile's no-colour value); it shows the layer's colour again |
+| 1.6.0 | 2026-12-20 | led animations | minor | yes | yes | the pedals' leds animate (the mk22's led-animations.md R6): per layer from the host's layer block (format 2), per app profile slot, a layer's or profile's own on the leds that fall through and the indicators, the keyboard's demo; in step with the keyboard's clock |
 | 1.5.0 | 2026-12-17 | the layer block | minor | yes | yes | the pedals keep a layer block from the host (`_PEDAL_LAYERS`, `0x13`) in eeprom and use it over the compiled layers, so a pedal's keys and leds change without a flash; safe start: hold the usb foot's right pedal while plugging in |
 | 1.4.0 | 2026-12-17 | following the keyboard's layers | minor | no | no | with the mk22 5.19.0 the pedals follow the keyboard's layers (not its automouse), and a layer key on a pedal (the ball's `MO(_MGMT)`) changes the keyboard's layer; without it, as 1.3.0 |
 | 1.3.0 | 2026-12-17 | the keyboard's layers | minor | yes | no | the pedals' layers are the mk22's (`_QWERTY` ... `_MGMT`, its numbers), generated from its `layers.json`; the ball pedals hold `_MGMT` instead of cycling `_SCROLL` / `_MOUSE` / `_MGMT`; the indicators show the layer's colour |
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.6.1 (2026-12-20)
+
+- With `_APP` on (an app profile in use), every pedal the profile doesn't colour showed red: 1.6.0 asked `app_profile_key_colour` straight into the led's colour, and it writes its no-colour value (255, 255, red at full saturation) even when it answers no. It answers into its own now, as before 1.6.0 (`rgb_ledmaps.c`). Seen by the user on the pedals 2026-12-20.
+- **Both halves:** each foot draws its own leds, so both. **EEPROM:** nothing.
+
+## 1.6.0 (2026-12-20)
+
+The pedals' part of the mk22's [`led-animations.md`](../arcboard_mk22/led-animations.md), R6.
+
+- **The engine** (`led_anims.c`): the mk22's effects (breathe, pulse, blink, construction, rainbow; stagger, colour, colour2), the same maths, drawn in `rgb_ledmaps.c` on the pedal leds and the indicators.
+- **The layer block, format 2** (`layer_block.c`): the block's animation table (up to 8) after the header, and per layer (flag 2) each pedal led's animation and the layer's own with its targets. A pedal led animates as the layer its colour comes from has it; a layer's own runs on the pedal leds that fall through it (`leds`, construction as stripes) and on the indicators (`fin`). The datablock grows to 512 bytes, which clears the old block once; the host sends it again (format 1 is no longer read, and the layout id changes with the format).
+- **App profiles:** the push's animation entries (types 2-4: the table on `0xFA`, a pedal slot's, the profile's own on `0xFB`), as the mk22 reads them; `_APP` animates its pedal slots, the leds that fall through it and the indicators.
+- **In step with the keyboard:** the mk22's `_LAYER_STATE` (5.35.0) carries its `g_rgb_timer`; the master keeps the largest lead of the last 8 (the quickest through the host's relay) and the animations run on `g_rgb_timer` plus it. Without it (an older keyboard, or none) they run on the pedals' own clock.
+- **Demo:** while the keyboard's demo runs, its preset (in `_LAYER_STATE`) runs on every pedal led and indicator; it ends with the keyboard's (a keyboard key press; a pedal press doesn't end it).
+- **The other foot:** a new RPC (`RPC_ID_USER_ANIMS`) carries the clock and demo, and the profile's animations in parts.
+- **`_IDENT`:** byte 0 (profiles) 5, byte 14 (the pedals' layers) 3.
+- **Both halves:** yes (the new RPC, the block's format). **Host:** qmk-hid-host's R6 builds format 2 and the pedal slots' animations; the keyboard 5.35.0 for the clock and the demo.
+- **EEPROM:** no `EE_CLR` needed: the datablock's own version word changes with its size, which clears only the block.
+- **Check on the pedals:** a `pedalAnims` cell on `_QWERTY` (the app's key editor, Animate on a pedal) breathes in step with a key on the same preset; a layer's own animation with Fin on shows on the indicators; Settings' Start Demo runs on the pedals too, and a key on the keyboard ends it.
 
 ## 1.5.0 (2026-12-17)
 
