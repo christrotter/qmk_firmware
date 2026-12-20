@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.27.4 | 2026-12-20 | DO NOT is the big word | patch | no | no | the flashing screen's big, blinking words are DO NOT, with UNPLUG THE CABLE smaller under it, instead of UNPLUG between DO NOT and THE CABLE, which at a glance read as an order to unplug |
 | 5.27.3 | 2026-12-19 | template 1.1.0 | patch | no | no | built from board template arcboard-mk22 1.1.0 (the user's release test): `KC_YAY` with a GOLD led on `_QWERTY`'s top row, 4th key |
 | 5.27.2 | 2026-12-19 | the defaults are a board template | patch | no | no | the image is built from `board-templates/arcboard-mk22/template.json` (board-templates.md phases 1 and 2): its factory `layers.json` names the template and version, and the keymap's colour names and the encoders' default colours are the template's, generated, not `keymap.h`'s and `config.h`'s; `layer-names.json` gains the encoders' defaults. Every key and encoder should look as before |
 | 5.27.1 | 2026-12-19 | a tap / hold's tap no longer follows its hold | patch | no | no | a tap / hold held past the term (or interrupted) also sent its tap on release: qmk's tap dance calls the release callback after the dance has finished, and it decided again |
@@ -113,6 +114,10 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.27.4 (2026-12-20, DO NOT is the big word)
+
+patch: the flashing screen (`ui.c`) is DO NOT in the big font, blinking white and black on the other half as UNPLUG did, and UNPLUG THE CABLE on one line under it in the small font (the user, 2026-12-19, improvements.md). The host app's band stays as it is, at the user's word. Not yet flashed.
 
 ### 5.27.3 (2026-12-19, template 1.1.0)
 

@@ -362,23 +362,23 @@ static void draw_startup(void) {
     draw_static_screen(logo, UI_KEYBOARD_NAME, NULL);
 }
 
-// the flashing screen: the version, then a red band like the mismatch one, DO NOT / UNPLUG / THE CABLE, in place of the
-// logo, and "Flashing" under it. the slave shows it while the master's in its bootloader, the big word blinking white
+// the flashing screen: the version, then a red band like the mismatch one, DO NOT (big) / UNPLUG THE CABLE, in place of
+// the logo, and "Flashing" under it. the big, blinking words are DO NOT, so a glance doesn't read as an order to unplug. the slave shows it while the master's in its bootloader, the big word blinking white
 // and black (ui_task), as the host app's band does: unplugging then would cut the copy short (build-and-flash.md). the
 // half being flashed shows it, unblinking, until it resets
 #define FLASHING_MID_Y (ROW_A_H + BORDER)
 #define FLASHING_MID_H (ROW_C_Y - BORDER - FLASHING_MID_Y)
 
 static uint16_t flashing_top(void) {
-    return FLASHING_MID_Y + (FLASHING_MID_H - (font->line_height + layer_font->line_height + font->line_height)) / 2;
+    return FLASHING_MID_Y + (FLASHING_MID_H - (layer_font->line_height + font->line_height)) / 2;
 }
 
 static void draw_flashing_word(bool lit) {
     const uint16_t top = flashing_top();
     if (lit) {
-        text_centred_font(layer_font, 0, top + font->line_height, LCD_WIDTH, layer_font->line_height, "UNPLUG", 0, HSV_WHITE, HSV_RED);
+        text_centred_font(layer_font, 0, top, LCD_WIDTH, layer_font->line_height, "DO NOT", 0, HSV_WHITE, HSV_RED);
     } else {
-        text_centred_font(layer_font, 0, top + font->line_height, LCD_WIDTH, layer_font->line_height, "UNPLUG", 0, HSV_BLACK, HSV_RED);
+        text_centred_font(layer_font, 0, top, LCD_WIDTH, layer_font->line_height, "DO NOT", 0, HSV_BLACK, HSV_RED);
     }
 }
 
@@ -387,9 +387,8 @@ static void draw_flashing(void) {
     draw_static_frame();
     draw_version(0, ROW_A_H);
     fill(0, FLASHING_MID_Y, LCD_WIDTH, FLASHING_MID_H, HSV_RED);
-    text_centred(0, top, LCD_WIDTH, font->line_height, "DO NOT", 0, HSV_WHITE, HSV_RED);
     draw_flashing_word(true);
-    text_centred(0, top + font->line_height + layer_font->line_height, LCD_WIDTH, font->line_height, "THE CABLE", 0, HSV_WHITE, HSV_RED);
+    text_centred(0, top + layer_font->line_height, LCD_WIDTH, font->line_height, "UNPLUG THE CABLE", 0, HSV_WHITE, HSV_RED);
     text_centred(0, ROW_C_Y, LCD_WIDTH, ROW_C_H, "Flashing", 0, UI_FG, UI_BG);
 }
 

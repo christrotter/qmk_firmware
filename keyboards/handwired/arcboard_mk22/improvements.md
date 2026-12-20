@@ -79,7 +79,7 @@ Detail in `readme.md`, "display".
 - clock on the slave, overlaid on the middle of the sparkle panel (hidden on bongocat), white with a 3px black outline, in Avenir Next Bold at 52px (moved from the appsense cell 2026-12-07): `HH:MM` 24h from each half's RTC (LSE + CR2032), set from qmk-hid-host's time and synced master to slave; bold (2026-12-06, both repos)
 - no-connection panel when the split link is down (2026-11-29, animation improved 2026-12-05)
 - config screen (`UI_CONFIG`): this half's EEPROM decoded; since 5.0.0 on tabs (`GENERAL`, `HAPTIC`, `MOUSE`) along the top row, chosen with left/right on the strip; since 4.3.1 an `EE` line with the settings store's boot playback and write checks (issue 35's diagnostic, to come out once it's solved); since 4.5.0 the right dpad on `_MGMT` moves an inverted highlight over its lines and left/right step the highlighted setting (the sparkle palette; since 4.6.0 the three trackball CPIs, with the screen scrolling), and only `UI_CONFIG` or leaving `_MGMT` closes it
-- flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05); a red DO NOT UNPLUG THE CABLE band since 5.12.1, blinking on the other half (2026-12-13)
+- flashing screen on `QK_BOOT`, mirrored on the other half, with boot gradient on the fins (2026-12-05); a red DO NOT UNPLUG THE CABLE band since 5.12.1, blinking on the other half (2026-12-13); DO NOT the big, blinking words, UNPLUG THE CABLE smaller under it, since 5.27.4 (2026-12-20)
 - the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
 - `SCANS` scan-rate label (`DEBUG_MATRIX_SCAN_RATE`)
@@ -235,7 +235,6 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 | Idea | Source | Added |
 |---|---|---|
-| the flashing screen's DO NOT UNPLUG THE CABLE (`ui.c`, `draw_flashing_word`) blinks and enlarges only UNPLUG, so at a glance it reads as an order to unplug; the emphasis belongs on DO NOT (the big, blinking word), with UNPLUG THE CABLE smaller under it. The host app's band (qmk-hid-host `FlashRun.danger`) is worth checking for the same | user | 2026-12-19 |
 | config screen: more lines adjustable with left/right (the haptic effects done in 5.0.0); candidates: haptics on/off and feedback timing on the `HAPTIC` tab | conversation | 2026-12-09 |
 | haptic effects per half for the encoders (left ring vs right ring), if one shared setting per kind turns out not to be enough | conversation | 2026-12-09 |
 | `_MGMT`'s dpad LEDs lit while the config screen is up, so it's clear the dpad drives it | conversation | 2026-12-09 |
