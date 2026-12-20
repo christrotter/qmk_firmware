@@ -36,7 +36,7 @@ template.json:
 
 a board, layers.json:
     {"version": 1, "template"?: {"id", "version"}, "homeBase"?: {"name", "id"}, "layers": [ {layer}, ... ],
-     "keycodes"?: {name: {entry}}}    the layers in the order the arrays list them; template names the template and
+     "keycodes"?: {name: {entry}}, "animations"?: {name: {preset}}}    the layers in the order the arrays list them; template names the template and
     version the board came from; homeBase (optional) names the Mac whose qmk-hid-host keeps this file, and isn't used
     here; keycodes (optional) are the custom keycodes the menu-bar app's Keycodes tab makes (custom-keycodes.md): the
     single ones (combo, modTap, layerTap, layer, oneShot, alias) become factory_keycodes.h's #defines, the behaviours
@@ -70,6 +70,12 @@ a board, layers.json:
               each the logo, then the logo's surround (the rest of the panel; config.h's RGB_PANEL_*), as leds take
               them (5.28.0, rgb_ledmaps.c's panel_colour). ___t___ is the layer below's, and below the bottom layer the
               panel's usual colours (rgb_ledmaps.c: cyan, and the base effect)
+    animations: optional, the led animation presets by name (led-animations.md, R1): {"effect": "breathe", "pulse",
+              "blink", "construction" or "rainbow", "period"?: ms, 200-20000, "depth"?: 0-100, "colour"?: a colour
+              as a led takes one, "colour2"?: another, "stagger"?: true or false}. Defaults in ANIM_EFFECTS
+    ledAnims, dpadAnims: optional, no animations without them. shaped as leds and dpad: each cell ___t___ (none), a
+              preset's name, or {"preset": name, ...} with the preset's fields it changes, not effect (5.30.0). A
+              cell matters only where its layer gives the led its colour (rgb_ledmaps.c)
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer the template's colours.encoders; ___b___ stops there at the
@@ -119,6 +125,15 @@ PEDAL_ROWS = [4, 4] # a foot each, left then right: left, toe, ball, right
 PEDAL_PARTS = ["pedalKeys", "pedalLeds"]
 PANEL_ROWS = [2, 2] # a half each, left then right: the logo, the logo's surround
 PANEL_PARTS = ["panelLeds"]
+# a layer's led animations (led-animations.md, R1): shaped as leds and dpad
+ANIM_PARTS = {"ledAnims": LED_ROWS, "dpadAnims": [DPAD_HALF, DPAD_HALF]}
+# each effect: its number in led_anims.h, and its defaults (period ms, depth %, colour, colour2)
+ANIM_EFFECTS = {"breathe": (1, 3000, 60, None, None), "pulse": (2, 1500, 60, None, None), "blink": (3, 1000, 60, None, None),
+                "construction": (4, 800, 100, "YELLOW", None), "rainbow": (5, 4000, 100, None, None)}
+ANIM_FIELDS = ["effect", "period", "depth", "colour", "colour2", "stagger"]
+ANIM_PERIOD = (200, 20000)
+ANIM_TABLE_MAX = 32 # led_anims.h's LED_ANIMS_MAX
+ANIM_NONE = 255
 # the parts whose cells are colours: a name, or [hue, sat] for one without
 LED_PARTS = ["leds", "dpad", "encoderLeds", "pedalLeds", "panelLeds"]
 # what ___t___ and ___o___ are (rgb_ledmaps.h): a led [h, s] can't be either, or it would mean them
@@ -289,8 +304,9 @@ def as_board(template):
     """The template as a board's layers.json holds it: what the image carries as layers-factory.json, and seeds a board
     from. template names where it came from."""
     board = {"version": 1, "template": {"id": template["id"], "version": template["version"]}, "layers": template["layers"]}
-    if "keycodes" in template:
-        board["keycodes"] = template["keycodes"]
+    for section in ("keycodes", "animations"):
+        if section in template:
+            board[section] = template[section]
     return board
 
 
@@ -331,6 +347,67 @@ def check_layers(data):
             if part in layer:
                 check_rows(name, part, layer[part], PANEL_ROWS)
     check_keycodes(data.get("keycodes", {}))
+    check_animations(data)
+
+
+def check_anim_fields(where, entry, preset):
+    """A preset's fields (preset: it is one, so effect is needed), or a cell's tuning of one."""
+    for key, value in entry.items():
+        if key == "effect":
+            if not preset:
+                raise BadSource(f"{where}: a cell can't change effect")
+            if value not in ANIM_EFFECTS:
+                raise BadSource(f"{where}: effect {value!r} isn't one of {', '.join(ANIM_EFFECTS)}")
+        elif key == "period":
+            if type(value) is not int or not ANIM_PERIOD[0] <= value <= ANIM_PERIOD[1]:
+                raise BadSource(f"{where}: period is ms, {ANIM_PERIOD[0]}-{ANIM_PERIOD[1]}")
+        elif key == "depth":
+            if type(value) is not int or not 0 <= value <= 100:
+                raise BadSource(f"{where}: depth is 0-100")
+        elif key in ("colour", "colour2"):
+            if is_hue_sat(value):
+                if tuple(value) in RESERVED_LEDS:
+                    raise BadSource(f"{where}: {key} is {RESERVED_LEDS[tuple(value)]}: give a colour")
+            elif not isinstance(value, str) or not C_NAME.fullmatch(value) or value in SPECIAL_LEDS:
+                raise BadSource(f"{where}: {key} is a colour name or [hue, sat]")
+        elif key == "stagger":
+            if type(value) is not bool:
+                raise BadSource(f"{where}: stagger is true or false")
+        elif not (key == "preset" and not preset):
+            raise BadSource(f"{where}: unknown field {key!r}")
+    if preset and "effect" not in entry:
+        raise BadSource(f"{where}: no effect")
+
+
+def check_animations(data):
+    presets = data.get("animations", {})
+    if not isinstance(presets, dict):
+        raise BadSource('"animations" must be {name: {preset}}')
+    for name, entry in presets.items():
+        if not C_NAME.fullmatch(name.replace("-", "_")) or name == TRANSPARENT_LED or not isinstance(entry, dict):
+            raise BadSource(f"animations.{name}: a name (letters, digits, - and _) and an object")
+        check_anim_fields(f"animations.{name}", entry, True)
+    for layer in data["layers"]:
+        for part, lengths in ANIM_PARTS.items():
+            if part not in layer:
+                continue
+            if layer.get("host"):
+                raise BadSource(f"{layer['name']}: a host layer has no {part}")
+            rows = layer[part]
+            if not isinstance(rows, list) or [len(r) if isinstance(r, list) else -1 for r in rows] != lengths:
+                raise BadSource(f"{layer['name']}: {part} must be rows of {lengths}")
+            for row in rows:
+                for cell in row:
+                    where = f"{layer['name']}: {part}"
+                    if cell == TRANSPARENT_LED:
+                        continue
+                    if isinstance(cell, dict):
+                        check_anim_fields(where, cell, False)
+                        name = cell.get("preset")
+                    else:
+                        name = cell
+                    if not isinstance(name, str) or name not in presets:
+                        raise BadSource(f"{where}: {name!r} isn't one of the animations")
 
 
 KEYCODE_KINDS = {"combo", "modTap", "layerTap", "layer", "oneShot", "alias", "text", "macro", "tapHold", "action", "qmk"}
@@ -657,6 +734,97 @@ def widths_for(layers, field):
     return widths
 
 
+def anim_colour(defines, where, cell):
+    """An animation's colour as [h, s]."""
+    values = list(cell) if isinstance(cell, list) else [int(v) for v in expand(defines, cell)]
+    if len(values) < 2:
+        raise BadSource(f"{where}: {cell} isn't a colour")
+    return [int(values[0]), int(values[1])]
+
+
+def anim_tables(data, defines):
+    """The led animations as the keyboard holds them (led_anims.h): each distinct one resolved (a preset, a cell's tuning
+    over it, the effect's defaults under both) as (effect, period, depth, colour, colour2, stagger, where), and per layer
+    each led part's cells as entry numbers (ANIM_NONE for none). Entries in the order first used, layer by layer."""
+    presets = data.get("animations", {})
+    table, maps = [], {}
+    for layer in data["layers"]:
+        if layer.get("host"):
+            continue
+        for part, lengths in ANIM_PARTS.items():
+            rows = layer.get(part)
+            if not rows:
+                continue
+            out = []
+            for row in rows:
+                cells = []
+                for cell in row:
+                    if cell == TRANSPARENT_LED:
+                        cells.append(ANIM_NONE)
+                        continue
+                    name = cell["preset"] if isinstance(cell, dict) else cell
+                    fields = {**presets[name], **({k: v for k, v in cell.items() if k != "preset"} if isinstance(cell, dict) else {})}
+                    number, period, depth, colour, colour2 = ANIM_EFFECTS[fields["effect"]]
+                    where = f"{layer['name']}: {part}: {name}"
+                    colour = fields.get("colour", colour)
+                    colour2 = fields.get("colour2", colour2)
+                    entry = (number, fields.get("period", period), fields.get("depth", depth),
+                             anim_colour(defines, where, colour) if colour is not None else None,
+                             anim_colour(defines, where, colour2) if colour2 is not None else None,
+                             bool(fields.get("stagger", False)))
+                    match = next((i for i, (e, _) in enumerate(table) if e == entry), None)
+                    if match is None:
+                        if len(table) == ANIM_TABLE_MAX:
+                            raise BadSource(f"more than {ANIM_TABLE_MAX} different animations")
+                        table.append((entry, name if not isinstance(cell, dict) else f"{name}, tuned"))
+                        match = len(table) - 1
+                    cells.append(match)
+                out.append(cells)
+            maps[(layer["name"], part)] = out
+    return table, maps
+
+
+def anim_c(data, defines):
+    """layers.c's led animation tables (led_anims.c)."""
+    table, maps = anim_tables(data, defines)
+    effect_names = {number: name.upper() for name, (number, *_) in ANIM_EFFECTS.items()}
+    out = ["// the led animations (led-animations.md): each different one the layers use, its preset with any cell's tuning",
+           "// resolved, then per layer each key led's (LEDMAP's order) and dpad led's (DPADMAP's) entry, A_NONE for none.",
+           "// a layer file with animations of its own replaces all of these (layers_overlay.c)",
+           "#define A_NONE LED_ANIM_NONE",
+           "const led_anim_t led_anim_table[LED_ANIMS_MAX] = {"]
+    for i, ((number, period, depth, colour, colour2, stagger), where) in enumerate(table):
+        flags = (1 if stagger else 0) | (2 if colour else 0) | (4 if colour2 else 0)
+        h, s_ = colour or [0, 0]
+        h2, s2 = colour2 or [0, 0]
+        out.append(f"    [{i}] = {{LED_ANIM_{effect_names[number]}, {depth}, {period}, {h}, {s_}, {h2}, {s2}, {flags}}}, // {where}")
+    out += ["};", f"const uint8_t led_anim_count = {len(table)};", "",
+            "const key_animmap key_animmaps[] = {"]
+    names = [l["name"] for l in data["layers"]]
+    width = max(len(n) for n in names) + 2
+    for name in names:
+        rows = maps.get((name, "ledAnims"))
+        label = f"[{name}]".ljust(width)
+        if not rows:
+            out.append(f"    {label} = {{[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE}},")
+            continue
+        text = [[("A_NONE" if c == ANIM_NONE else str(c)) for c in row] for row in rows]
+        out.append(f"    {label} = LEDMAP(")
+        out += grid(text, widths_for([{"r": text}], "r"))
+        out.append("    ),")
+    out += ["};", "const uint8_t led_animmap_layers = ARRAY_SIZE(key_animmaps);", "const dpad_animmap dpad_animmaps[] = {"]
+    for name in names:
+        rows = maps.get((name, "dpadAnims"))
+        label = f"[{name}]".ljust(width)
+        if not rows:
+            out.append(f"    {label} = {{[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE}},")
+            continue
+        cells = [("A_NONE" if c == ANIM_NONE else str(c)) for half in rows for c in half]
+        out.append(f"    {label} = DPADMAP({', '.join(cells)}),")
+    out += ["};", "#undef A_NONE", ""]
+    return out
+
+
 HOST_NOTES = {
     "keys": "all transparent here: app_profile.c's keymap_key_to_keycode fills it from the live profile",
     "dpad": "from the profile, in rgb_ledmaps.c",
@@ -777,6 +945,7 @@ def generate(data, defines, encoder_defaults):
         out += grid(layer["leds"], widths)
         out.append("    ),")
     out += ["};", ""]
+    out += anim_c(data, defines)
     out += keycode_section(data)
     return "\n".join(line.rstrip() for line in out)
 
@@ -799,7 +968,7 @@ def canonical_json(data, head=None, tail=()):
     """layers.json as written: one row per line, so a change to a key is a one-line diff. head: the lines before the
     layers instead of a board's (canonical_template)."""
     def row(cells):
-        return "[" + ", ".join(json.dumps(c) for c in cells) + "]"
+        return "[" + ", ".join(json.dumps(c, sort_keys=True) for c in cells) + "]"
 
     lines = ["{"]
     if head is not None:
@@ -824,7 +993,7 @@ def canonical_json(data, head=None, tail=()):
             if field in layer:
                 fields.append(f'"{field}": {json.dumps(layer[field])}')
         if not layer.get("host"):
-            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS):
+            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS):
                 if field not in layer:
                     continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])
@@ -833,17 +1002,19 @@ def canonical_json(data, head=None, tail=()):
         lines.append("    {\n      " + body + "\n    }" + ("," if i < len(data["layers"]) - 1 else ""))
     # the custom keycodes (custom-keycodes.md), one a line by name, each entry's fields sorted; qmk-hid-host's
     # layer_file.rs and the menu-bar app's LayerFile.swift write them the same way
-    if isinstance(data.get("keycodes"), dict):
-        lines.append("  ],")
-        if data["keycodes"]:
-            lines.append('  "keycodes": {')
-            lines.append(",\n".join(f"    {json.dumps(name)}: {json.dumps(data['keycodes'][name], sort_keys=True)}"
-                                    for name in sorted(data["keycodes"])))
+    # then the animation presets (led-animations.md), the same way
+    lines.append("  ]")
+    for section in ("keycodes", "animations"):
+        if not isinstance(data.get(section), dict):
+            continue
+        lines[-1] += ","
+        if data[section]:
+            lines.append(f'  "{section}": {{')
+            lines.append(",\n".join(f"    {json.dumps(name)}: {json.dumps(data[section][name], sort_keys=True)}"
+                                    for name in sorted(data[section])))
             lines.append("  }")
         else:
-            lines.append('  "keycodes": {}')
-    else:
-        lines.append("  ]")
+            lines.append(f'  "{section}": {{}}')
     if tail:
         lines[-1] += ","
         lines += tail

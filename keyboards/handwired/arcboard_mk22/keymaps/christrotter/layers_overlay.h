@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include "quantum.h"
 #include "keycode_section.h"
+#include "led_anims.h"
 
 // what the overlay is doing, as reported to the host (LAYERS_INFO)
 typedef enum {
@@ -44,6 +45,12 @@ bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which
 // both halves: a wing panel part's colour from the layer file (half 0 left, part rgb_ledmaps.h's PANEL_*); false when
 // it doesn't set it (5.28.0)
 bool layers_overlay_panel_colour(uint8_t layer, uint8_t half, uint8_t part, uint8_t *h, uint8_t *s);
+// both halves: the layer file's led animation table (led_anims.h, 5.30.0), which replaces the compiled one and its cells;
+// false when the file in use has none
+bool layers_overlay_anims(const led_anim_t **table);
+// both halves, with layers_overlay_anims: a key (index as layers_overlay_colour's) or dpad led's table entry on a layer,
+// LED_ANIM_NONE for none
+uint8_t layers_overlay_anim(uint8_t layer, bool dpad, uint16_t index);
 // both halves: a layer's own colour (layer_colour) from the layer file; false when it doesn't set one (5.20.0)
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)

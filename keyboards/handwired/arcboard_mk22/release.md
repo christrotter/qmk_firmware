@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.30.0 | 2026-12-20 | led animations | minor | no | yes | key and dpad leds can animate (led-animations.md R1): breathe, pulse, blink, construction, rainbow, in step or staggered across the board, as set on the layer the colour comes from; presets from the template (1.2.0), compiled in or from `layers.bin` (entry kinds 9, 10); `_IDENT` layers 9 |
+| 5.29.1 | 2026-12-20 | led positions | patch | no | no | every led has its real place in `keyboard.json`'s rgb matrix layout (led-animations.md R0), written by qmk-hid-host's `tools/led-positions.py` from its device definition; nothing reads them yet, so the keyboard looks and acts as before |
 | 5.29.0 | 2026-12-20 | the wing panel in app profiles | minor | yes | yes | an app profile can set the wing panel's colours, the logo and its surround on each half (slots `0xF6`-`0xF9`), shown while `_APP` is on, as a key's colour is |
 | 5.28.0 | 2026-12-20 | the wing panel by layer | minor | no | yes | the wing's led panel, the logo and its surround on each half, takes each layer's colours from `layers.json`'s `panelLeds`, compiled in or from `layers.bin` (entry kind 8), down the layer stack like a key led; nothing set is cyan and the base effect, as before |
 | 5.27.4 | 2026-12-20 | DO NOT is the big word | patch | no | no | the flashing screen's big, blinking words are DO NOT, with UNPLUG THE CABLE smaller under it, instead of UNPLUG between DO NOT and THE CABLE, which at a glance read as an order to unplug |
@@ -116,6 +118,22 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.30.0 (2026-12-20, led animations)
+
+- minor; not both halves (each draws its own leds; a half left on 5.29 just doesn't animate); host: the layer file's animations need
+  qmk-hid-host's side of R1, without which only the compiled ones show (none: the template animates no key yet).
+- `led_anims.c`: a key or dpad led animates as the layer its colour comes from sets it (`ledAnims`, `dpadAnims` in
+  `layers.json`), from a table of resolved presets (`animations`, top level). Effects: breathe, pulse, blink,
+  construction (yellow and black), rainbow; timed off `g_rgb_timer`, so both halves are in step; `stagger` offsets each
+  led by its x (5.29.1's positions). The meeting keys, the startup charge and sleep still draw over them.
+- `layers.bin`: entry kinds 9 (a led's animation) and 10 (a table entry's field); a file with any kind 10 replaces the
+  compiled table and cells. `_IDENT` layers byte 9.
+- The template's presets (template 1.2.0): breathe, breathe-wave, pulse, blink, construction, rainbow.
+
+### 5.29.1 (2026-12-20, led positions)
+
+patch: `keyboard.json`'s `rgb_matrix.layout` gives each of the 266 leds its real x and y, where every one sat at 4, 0 (led animations R0, [`led-animations.md`](led-animations.md); improvements.md's "real LED x/y positions"). Worked out by qmk-hid-host's `tools/led-positions.py` from its device definition (`devices/arcboard_mk22.json`, the board the menu-bar app draws), the ring and top encoders from their KiCad pcbs, scaled evenly into QMK's 224 x 64; only x and y change, not the flags. Nothing reads positions yet (the enabled effects don't), so nothing looks or acts differently; they're for the led animations to come and QMK's positional effects. The ring's and fins' direction and the panel's led order are assumed until checked on the board (`led-animations.md`, "Checking the positions"). **Host:** none. Nothing saved changes, no `EE_CLR`. Halves on different builds show FIRMWARE MISMATCH as always, but the link isn't affected.
 
 ### 5.29.0 (2026-12-20, the wing panel in app profiles)
 

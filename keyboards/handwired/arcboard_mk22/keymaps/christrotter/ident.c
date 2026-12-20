@@ -35,11 +35,12 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 #    define FEATURE_FILES 0
 #endif
 #if defined(LAYERS_OVERLAY_ENABLE)
-#    define FEATURE_LAYERS 8 // 2: encoder leds (5.17.0); 3: the factory layers on the flash, layers.bin format 2 (5.18.0);
+#    define FEATURE_LAYERS 9 // 2: encoder leds (5.17.0); 3: the factory layers on the flash, layers.bin format 2 (5.18.0);
                              // 4: each layer's label and colour in layers.bin (5.20.0); 5: live edits, _LAYERS 0x03-0x05
                              // (5.21.0); 6: layers.bin format 3, the cells that differ from the factory file (5.22.0);
                              // 7: layers.bin format 4, the keycode section: text, macros, tap / holds (5.27.0); 8: the
-                             // wing panel's colours, entry kind 8 (5.28.0)
+                             // wing panel's colours, entry kind 8 (5.28.0); 9: led animations, entry kinds 9 and 10
+                             // (5.30.0)
 #else
 #    define FEATURE_LAYERS 0
 #endif

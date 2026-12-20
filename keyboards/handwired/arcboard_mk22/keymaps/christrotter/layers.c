@@ -320,6 +320,35 @@ const ledmap ledmaps[] = {
     ),
 };
 
+// the led animations (led-animations.md): each different one the layers use, its preset with any cell's tuning
+// resolved, then per layer each key led's (LEDMAP's order) and dpad led's (DPADMAP's) entry, A_NONE for none.
+// a layer file with animations of its own replaces all of these (layers_overlay.c)
+#define A_NONE LED_ANIM_NONE
+const led_anim_t led_anim_table[LED_ANIMS_MAX] = {
+};
+const uint8_t led_anim_count = 0;
+
+const key_animmap key_animmaps[] = {
+    [_QWERTY]  = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+    [_MOUSE]   = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+    [_SYMBOLS] = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+    [_NAV]     = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+    [_RECT]    = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+    [_APP]     = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+    [_MGMT]    = {[0 ... RGB_LEDMAP_PER_HALF * 2 - 1] = A_NONE},
+};
+const uint8_t led_animmap_layers = ARRAY_SIZE(key_animmaps);
+const dpad_animmap dpad_animmaps[] = {
+    [_QWERTY]  = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+    [_MOUSE]   = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+    [_SYMBOLS] = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+    [_NAV]     = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+    [_RECT]    = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+    [_APP]     = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+    [_MGMT]    = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
+};
+#undef A_NONE
+
 // the factory behaviours (the template's text, macro and tapHold keycodes) and the mod-taps and layer-taps with
 // a hold mode of their own, in layers.bin's keycode section format (layers-overlay.md, format 4): custom_keycodes.c
 // reads it, and a layers.bin's section over it

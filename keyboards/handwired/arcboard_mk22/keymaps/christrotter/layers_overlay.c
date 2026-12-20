@@ -52,8 +52,12 @@
 static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 // 5: 5.17.0. 6, 7 (5.20.0): a layer's colour (index 0, then h and s) and its label (index n: characters 2n and 2n + 1,
 // 0 past the end), which _APP takes too: the app profile's own label and colour still come first. 8 (5.28.0): a wing
-// panel part's colour (index half * 2 + part, rgb_ledmaps.h's PANEL_*; then h and s)
-enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8 };
+// panel part's colour (index half * 2 + part, rgb_ledmaps.h's PANEL_*; then h and s). 9, 10 (5.30.0, led-animations.md):
+// a led's animation (index as kind 2's with sub 0, a dpad led's as kind 3's with sub 1; the value its table entry,
+// LED_ANIM_NONE for none) and a table entry's field (layer 0, index the entry, sub an ANIM_FIELD_*). a file with any
+// kind 10 replaces the compiled table and every compiled cell, so it carries every animated led
+enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8, KIND_ANIM = 9, KIND_ANIM_FIELD = 10 };
+enum { ANIM_FIELD_EFFECT = 0, ANIM_FIELD_PERIOD = 1, ANIM_FIELD_DEPTH = 2, ANIM_FIELD_COLOUR = 3, ANIM_FIELD_COLOUR2 = 4, ANIM_FIELD_FLAGS = 5 };
 #define PANEL_LEDS (2 * PANEL_PARTS) // both halves
 #define LABEL_LEN 8 // the screens' layer cell, as an app profile's label
 
@@ -93,6 +97,9 @@ typedef struct {
     uint32_t encoder_led_set[LAYERS_OVERLAY_MAX_LAYERS];
     uint8_t  panel_leds[LAYERS_OVERLAY_MAX_LAYERS][PANEL_LEDS][2]; // h, s; half * 2 + part
     uint8_t  panel_led_set[LAYERS_OVERLAY_MAX_LAYERS];             // a bit per panel led
+    uint8_t  anims[LAYERS_OVERLAY_MAX_LAYERS][KEY_LEDS + DPAD_LEDS]; // a table entry + 1, 0 none; the dpad's after the keys'
+    led_anim_t anim_table[LED_ANIMS_MAX];
+    bool       has_anims; // any kind 10: the table above replaces the compiled one, and these cells the compiled ones
     uint8_t  layer_colour[LAYERS_OVERLAY_MAX_LAYERS][2]; // h, s
     char     label[LAYERS_OVERLAY_MAX_LAYERS][LABEL_LEN + 1];
     uint8_t  layer_colour_set; // a bit per layer
@@ -280,6 +287,39 @@ static bool take_entry(overlay_t *o, const uint8_t *e) {
             o->panel_leds[layer][index][1] = e[5];
             o->panel_led_set[layer] |= 1U << index;
             return true;
+        case KIND_ANIM: {
+            if (sub > 1 || (e[4] >= LED_ANIMS_MAX && e[4] != LED_ANIM_NONE) || e[5] != 0) return false;
+            uint16_t at = KEY_LEDS + index; // the dpad's
+            if (sub == 0) {
+                if (index >= KEY_LEDS) return false;
+                for (at = 0; at < KEY_LEDS && ledmap_arg[at] != index; at++) {
+                }
+                if (at == KEY_LEDS) return false;
+            } else if (index >= DPAD_LEDS) {
+                return false;
+            }
+            if (!o) return true;
+            o->anims[layer][at] = e[4] == LED_ANIM_NONE ? 0 : e[4] + 1;
+            return true;
+        }
+        case KIND_ANIM_FIELD: {
+            if (layer != 0 || index >= LED_ANIMS_MAX || sub > ANIM_FIELD_FLAGS) return false;
+            if (sub == ANIM_FIELD_EFFECT && (value < LED_ANIM_BREATHE || value >= LED_ANIM_EFFECTS)) return false;
+            if (sub == ANIM_FIELD_PERIOD && value == 0) return false;
+            if (sub == ANIM_FIELD_DEPTH && value > 100) return false;
+            if (!o) return true;
+            led_anim_t *a = &o->anim_table[index];
+            switch (sub) {
+                case ANIM_FIELD_EFFECT: a->effect = value; break;
+                case ANIM_FIELD_PERIOD: a->period = value; break;
+                case ANIM_FIELD_DEPTH: a->depth = value; break;
+                case ANIM_FIELD_COLOUR: a->h = e[4], a->s = e[5]; break;
+                case ANIM_FIELD_COLOUR2: a->h2 = e[4], a->s2 = e[5]; break;
+                default: a->flags = value; break;
+            }
+            o->has_anims = true;
+            return true;
+        }
         case KIND_LAYER_COLOUR:
             if (index != 0 || sub != 0) return false;
             if (!o) return true;
@@ -858,6 +898,18 @@ bool layers_overlay_colour(uint8_t layer, bool dpad, uint16_t index, uint8_t *h,
     *h = live.leds[layer][at][0];
     *s = live.leds[layer][at][1];
     return true;
+}
+
+bool layers_overlay_anims(const led_anim_t **table) {
+    if (!live_has_cells() || !live.has_anims) return false;
+    *table = live.anim_table;
+    return true;
+}
+
+uint8_t layers_overlay_anim(uint8_t layer, bool dpad, uint16_t index) {
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || (dpad ? index >= DPAD_LEDS : index >= KEY_LEDS)) return LED_ANIM_NONE;
+    const uint8_t cell = live.anims[layer][dpad ? KEY_LEDS + index : index];
+    return cell ? cell - 1 : LED_ANIM_NONE;
 }
 
 bool layers_overlay_encoder_colour(uint8_t layer, uint8_t encoder, uint8_t which, uint8_t *h, uint8_t *s) {

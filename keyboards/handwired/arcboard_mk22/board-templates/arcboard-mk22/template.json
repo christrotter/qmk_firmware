@@ -2,7 +2,7 @@
   "format": 1,
   "id": "arcboard-mk22",
   "name": "arcboard mk22",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "device": "arcboard_mk22",
   "layers": [
     {
@@ -328,6 +328,14 @@
     "ZOOM_MUTE": {"detail": "zoom: mute", "key": "KC_COMM", "kind": "combo", "mods": ["shift", "cmd"]},
     "ZOOM_OUT": {"detail": "zoom out", "key": "KC_MINUS", "kind": "combo", "mods": ["cmd"]},
     "ZOOM_VID": {"detail": "zoom: camera", "key": "KC_DOT", "kind": "combo", "mods": ["shift", "cmd"]}
+  },
+  "animations": {
+    "blink": {"effect": "blink"},
+    "breathe": {"effect": "breathe"},
+    "breathe-wave": {"effect": "breathe", "stagger": true},
+    "construction": {"effect": "construction"},
+    "pulse": {"effect": "pulse"},
+    "rainbow": {"effect": "rainbow", "stagger": true}
   },
   "colours": {
     "names": {

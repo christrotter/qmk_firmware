@@ -5,7 +5,7 @@
 static const char layers_factory_json[] = {
     "{\012"
     "  \042version\042: 1,\012"
-    "  \042template\042: {\042id\042: \042arcboard-mk22\042, \042version\042: \0421.1.0\042},\012"
+    "  \042template\042: {\042id\042: \042arcboard-mk22\042, \042version\042: \0421.2.0\042},\012"
     "  \042layers\042: [\012"
     "    {\012"
     "      \042name\042: \042_QWERTY\042,\012"
@@ -330,6 +330,14 @@ static const char layers_factory_json[] = {
     "    \042ZOOM_MUTE\042: {\042detail\042: \042zoom: mute\042, \042key\042: \042KC_COMM\042, \042kind\042: \042combo\042, \042mods\042: [\042shift\042, \042cmd\042]},\012"
     "    \042ZOOM_OUT\042: {\042detail\042: \042zoom out\042, \042key\042: \042KC_MINUS\042, \042kind\042: \042combo\042, \042mods\042: [\042cmd\042]},\012"
     "    \042ZOOM_VID\042: {\042detail\042: \042zoom: camera\042, \042key\042: \042KC_DOT\042, \042kind\042: \042combo\042, \042mods\042: [\042shift\042, \042cmd\042]}\012"
+    "  },\012"
+    "  \042animations\042: {\012"
+    "    \042blink\042: {\042effect\042: \042blink\042},\012"
+    "    \042breathe\042: {\042effect\042: \042breathe\042},\012"
+    "    \042breathe-wave\042: {\042effect\042: \042breathe\042, \042stagger\042: true},\012"
+    "    \042construction\042: {\042effect\042: \042construction\042},\012"
+    "    \042pulse\042: {\042effect\042: \042pulse\042},\012"
+    "    \042rainbow\042: {\042effect\042: \042rainbow\042, \042stagger\042: true}\012"
     "  }\012"
     "}\012"
 };

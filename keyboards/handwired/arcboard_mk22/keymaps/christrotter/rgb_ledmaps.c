@@ -6,6 +6,7 @@
 #include "arcboard_mk22.h"
 #include "keymap.h"
 #include "encoder_leds.h"
+#include "led_anims.h"
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 #endif
@@ -34,8 +35,9 @@ static uint16_t half_base(void) {
 
 // Get color from the layer stack; map is a per-layer table of {h, s, unused} entries, layer_entries long per layer.
 // _APP's entries come from the app profile instead, and the layers overlay's over the others; dpad: map is dpadmaps[],
-// else ledmaps[]
-static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, uint16_t map_index, bool dpad) {
+// else ledmaps[]. *found: the layer the colour came from, -1 for none
+static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, uint16_t map_index, bool dpad, int8_t *found) {
+    *found = -1;
     const uint8_t highest_layer = get_highest_layer(layer_state | default_layer_state);
 
     // Start from highest active layer and work down
@@ -58,6 +60,7 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
 
         // If this key has a defined color on this layer (not transparent)
         if (!is_transparent_color(h, s)) {
+            *found = layer;
             return (hsv_t){h, s, 0}; // Brightness will be set later
         }
     }
@@ -67,12 +70,18 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
     return (hsv_t){0, 0, 0};
 }
 
-static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val) {
+// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c; not _APP's yet)
+static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_t layer, bool dpad, uint16_t map_index) {
     if (is_off_color(hsv.h, hsv.s)) {
         rgb_matrix_set_color(led, 0, 0, 0);
         return;
     }
     hsv.v = val;
+    const led_anim_t *anim = layer >= 0 && layer != _APP ? led_anim_for(layer, dpad, map_index) : NULL;
+    if (anim) {
+        led_anim_draw(led, hsv, anim);
+        return;
+    }
 
     if (hsv.h || hsv.s) { // Only set if the color isn't black/off
         rgb_t rgb = hsv_to_rgb(hsv);
@@ -85,7 +94,10 @@ void set_rgb_ledmap(uint16_t start, uint16_t count, uint8_t val) {
     const uint16_t half_offset = is_keyboard_left() ? 0 : RGB_LEDMAP_PER_HALF;
 
     for (uint16_t i = start; i < start + count; i++) {
-        set_rgb_from_layer_stack(i, layer_stack_color(&ledmaps[0][0], RGB_MATRIX_LED_COUNT, half_offset + (i - half_base()), false), val);
+        const uint16_t index = half_offset + (i - half_base());
+        int8_t         layer;
+        const hsv_t    hsv = layer_stack_color(&ledmaps[0][0], RGB_MATRIX_LED_COUNT, index, false, &layer);
+        set_rgb_from_layer_stack(i, hsv, val, layer, false, index);
     }
 }
 
@@ -94,7 +106,10 @@ void set_rgb_dpadmap(uint16_t start, uint16_t count, uint8_t val) {
     const uint16_t half_offset = is_keyboard_left() ? 0 : RGB_DPAD_COUNT;
 
     for (uint16_t i = start; i < start + count; i++) {
-        set_rgb_from_layer_stack(i, layer_stack_color(&dpadmaps[0][0], RGB_DPAD_COUNT * 2, half_offset + (i - start), true), val);
+        const uint16_t index = half_offset + (i - start);
+        int8_t         layer;
+        const hsv_t    hsv = layer_stack_color(&dpadmaps[0][0], RGB_DPAD_COUNT * 2, index, true, &layer);
+        set_rgb_from_layer_stack(i, hsv, val, layer, true, index);
     }
 }
 

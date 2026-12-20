@@ -6,6 +6,11 @@ records the version it came from (its `layers.json`'s `template`). Newest first,
 Versions: major when the layers or the layout change (a layer added, removed or reordered, the device's LAYOUT), minor
 when keys or keycodes change, patch for leds, colours and labels only.
 
+## 1.2.0 (2026-12-20)
+
+- The led animation presets (led-animations.md, R1): breathe, breathe-wave, pulse, blink, construction, rainbow. No key
+  is animated yet.
+
 ## 1.1.0 (2026-12-19)
 
 - testing a key change

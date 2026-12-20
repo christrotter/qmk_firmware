@@ -112,6 +112,7 @@ void housekeeping_task_user(void) {
 // runs it); edit layers.json, not layers.c
 #include "encoder_leds.h"
 #include "rgb_ledmaps.h"
+#include "led_anims.h"
 #include "layers.c"
 
 #if defined(TAP_DANCE_ENABLE)

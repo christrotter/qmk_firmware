@@ -97,10 +97,14 @@ Each entry is `[layer, kind, index, direction, a, b]`:
 | 6 layer colour (5.20.0) | 0; 0 | h, s |
 | 7 layer label (5.20.0) | n, 0-3; 0 | characters 2n and 2n + 1 (printable ASCII, 0 past the end) |
 | 8 wing panel led (5.28.0) | half * 2 + part (0 the logo, 1 its surround), 0-3; 0 | h, s |
+| 9 led animation (5.30.0) | a key led as kind 2 with 0, a dpad led as kind 3 with 1 | its table entry (0-31, 255 none), 0 |
+| 10 animation field (5.30.0, layer 0) | the table entry, 0-31; the field: 0 effect, 1 period, 2 depth, 3 colour, 4 colour2, 5 flags (1 stagger, 2 colour, 4 colour2) | the value (big-endian), or h, s for a colour |
 
 Kind 5 didn't change the format or the layout id, so a file built for 5.16.0 still applies. An older keyboard takes a file with a kind 5 entry as damaged, so the host sends kind 5 only to a keyboard whose `_IDENT` layers byte is 2 or more, and lists the cells it left out otherwise.
 
 Kinds 6 and 7 are a layer's own fields, `layers.json`'s `colour` and `label` (5.20.0), and may be on `_APP` too, unlike the others. The host sends all four of a label's entries, so a shorter label leaves nothing of a longer one, and only to a keyboard whose `_IDENT` layers byte is 4, with one line in `layers-status.json`'s errors otherwise. `layer_colour()` (the layer fin, `send_wled_layer`) and `ui.c`'s layer cell take them over the compiled `layer_colours[]` and `layer_labels[]`, an app profile's own colour and label still first on `_APP`; a new file redraws the cell and resends `_WLED`.
+
+Kinds 9 and 10 are the led animations (5.30.0, `led-animations.md`): `layers.json`'s presets (`animations`) and each layer's `ledAnims` and `dpadAnims`, resolved by the host into a table of up to 32 entries (kind 10) and each animated led's entry (kind 9). A file with any kind 10 replaces the compiled table and every compiled animation, so the host sends them all whenever this Mac's animations differ from the factory file's, and none when they're the same; only to a keyboard whose `_IDENT` layers byte is 9, with one line in errors otherwise. They go as live edits like other cells, but taking one away waits for the file.
 
 Kind 8 is `layers.json`'s `panelLeds` (5.28.0), the wing's led panel per layer, which `rgb_ledmaps.c`'s `panel_colour` reads over the compiled `panelmaps[]`, down the layer stack like a key led. The host sends it only to a keyboard whose `_IDENT` layers byte is 8, with one line in `layers-status.json`'s errors otherwise.
 
