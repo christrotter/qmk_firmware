@@ -141,7 +141,7 @@ The board's template and version are shown where its device is: Settings' Host d
 - The change dots, Use Default and Reset Layer, and the Keycodes tab's dots, compare with the template at the board's version (`BoardTemplates.boardDefaults`), falling back to the keyboard's `layers-factory.json`, then the repo's template.
 - Add Device asks for the new row's template and version (newest by default, or None for pedals and devices without one), kept in its config entry as `"template": {"id", "version"}`.
 - The keys an upgrade brought in are marked on the Keyboard tab's board with an orange diamond (a hollow square in the 8-bit looks; the change dot is the other corner), each while it keeps the value it came in with: `board-marks.json` next to the config (`{reason, at, cells}`), which Apply writes and its undo puts back. The tab's band says "2 keys came in with the upgrade to arcboard mk22 1.1.0" with Clear Marks. Bring Them In can mark its keys the same way.
-- Not yet: seeding a new device's board from the version it asked for (the host doesn't read the entry's `template` yet).
+- Deferred to the Ideas list (the user, 2026-12-19): seeding a new device's board from the version it asked for (the host doesn't read the entry's `template` yet), until there's a new board; and upgrading across a major version.
 
 ## Open questions (all decided 2026-12-19: the recommendations)
 
