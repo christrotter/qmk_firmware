@@ -260,7 +260,17 @@ case "put":
             put24(&p, 6, UInt32(offset)); p[9] = UInt8(len)
             for k in 0..<len { p[10 + k] = bytes[offset + k] }
         }
-        if r[5] == 8 { offset = Int(get24(r, 6)); continue } // out of order: resume where the keyboard says
+        if r[5] == 8 { // out of order: resume where the keyboard says, but only forward
+            let resume = Int(get24(r, 6))
+            // every packet before `offset` was acked, so a resume at or below it means the keyboard lost this write:
+            // something else's BEGIN replaced it (one write slot), or it timed out. resuming from there would loop
+            // forever with no write open (qmk-hid-host #48, mk22 #42), so stop and let the caller start again
+            if resume <= offset {
+                fail("data at \(offset): the keyboard lost the write (it expects \(resume)); another writer may have taken it", 4)
+            }
+            offset = resume
+            continue
+        }
         check(r, "data at \(offset)")
         offset = Int(get24(r, 6))
     }
