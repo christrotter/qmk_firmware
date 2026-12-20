@@ -129,7 +129,7 @@ PANEL_PARTS = ["panelLeds"]
 ANIM_PARTS = {"ledAnims": LED_ROWS, "dpadAnims": [DPAD_HALF, DPAD_HALF]}
 # each effect: its number in led_anims.h, and its defaults (period ms, depth %, colour, colour2)
 ANIM_EFFECTS = {"breathe": (1, 3000, 60, None, None), "pulse": (2, 1500, 60, None, None), "blink": (3, 1000, 60, None, None),
-                "construction": (4, 800, 100, "YELLOW", None), "rainbow": (5, 4000, 100, None, None)}
+                "construction": (4, 1500, 100, "YELLOW", None), "rainbow": (5, 4000, 100, None, None)}
 ANIM_FIELDS = ["effect", "period", "depth", "colour", "colour2", "stagger"]
 ANIM_PERIOD = (200, 20000)
 ANIM_TABLE_MAX = 32 # led_anims.h's LED_ANIMS_MAX

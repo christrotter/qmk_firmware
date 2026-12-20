@@ -99,7 +99,7 @@ compares pixels, so it draws at a fixed time).
   `animations.NAME`, as `keycodes.NAME`). The template ships a set; a board changes or adds to it.
   - `effect`: `breathe` (a raised cosine), `pulse` (a quick rise, a slow fall), `blink` (on and off), `construction`
     (blink in `colour` and `colour2`, yellow and black by default), `rainbow` (the hue turning).
-  - `period`: ms for one cycle, 200-20000 (defaults: breathe 3000, pulse 1500, blink 1000, construction 800, rainbow 4000).
+  - `period`: ms for one cycle, 200-20000 (defaults: breathe 3000, pulse 1500, blink 1000, construction 1500 (750 ms each colour, the user, 2026-12-20), rainbow 4000). Every preset and cell can set its own.
   - `depth`: 0-100, how far it goes towards `colour2` (or dark without one); 60 by default, construction 100.
   - `colour`, `colour2`: a colour as a led takes one (a name or `[h, s]`). `colour` replaces the key's own (construction's
     yellow); `colour2` is where it goes to, black without one. Rainbow ignores both.
