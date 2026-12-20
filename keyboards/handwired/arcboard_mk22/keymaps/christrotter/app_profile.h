@@ -47,3 +47,6 @@ bool app_profile_panel_colour(uint8_t half, uint8_t part, uint8_t *h, uint8_t *s
 const led_anim_t *app_profile_led_anim(bool dpad, uint16_t index);
 // both halves: the profile's own animation if it runs on target (a LED_ANIM_TARGET_*), NULL for none
 const led_anim_t *app_profile_anim(uint8_t target);
+// both halves: an encoder's (global index) still animation in the live profile, NULL for none; *turn its turn style,
+// 0 for none (5.33.0, R4)
+const led_anim_t *app_profile_encoder_anim(uint8_t encoder, uint8_t *turn);

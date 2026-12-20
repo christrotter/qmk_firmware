@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.33.0 | 2026-12-20 | encoder animations | minor | yes | yes | the encoders' still colour can animate and a turn can show as a meter that fills with turn speed (led-animations.md R4), per layer (entry kinds 9 sub 2 and 12) and per app profile (entry types 4 and 5 on the encoder's led slot); `_IDENT` layers 11, profiles 6 |
 | 5.32.0 | 2026-12-20 | app profile animations | minor | yes | yes | an app profile can animate its slots and itself (led-animations.md R3), as a layer does: entry types 2-4 on the push, `_APP`'s leds, fall-through keys, fin and WLED; the key colours' split rpc carries them to the other half; `_IDENT` profiles 5 |
 | 5.31.0 | 2026-12-20 | layer animations | minor | no | yes | a layer can have its own animation (led-animations.md R2), on the leds that fall through it to a lower layer (construction as moving stripes), its fin and WLED's layer segment, by its targets; entry kind 11, `_WLED` carries it; `_IDENT` layers 10 |
 | 5.30.0 | 2026-12-20 | led animations | minor | no | yes | key and dpad leds can animate (led-animations.md R1): breathe, pulse, blink, construction, rainbow, in step or staggered across the board, as set on the layer the colour comes from; presets from the template (1.2.0), compiled in or from `layers.bin` (entry kinds 9, 10); `_IDENT` layers 9 |
@@ -120,6 +121,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.33.0 (2026-12-20, encoder animations)
+
+- minor; both halves (each half draws its own encoders, and the profile's encoder part rides the 5.32.0 animation rpc,
+  which grows by one message); host: needs qmk-hid-host's side of R4 (older firmware counts the entries as ignored).
+- An encoder's still colour can take an animation as a key's led does, set on any layer (`encoderAnims`, entry kind 9
+  sub 2) or app profile slot (entry type 4 on its led slot `0xF0 + encoder`); the highest active layer that sets one
+  wins, whichever layer the colour comes from. The turn colours still fade over it.
+- A turn style per encoder and layer (`encoderTurns`: `sides`, the old fade on the side it heads to, or `meter`;
+  entry kind 12, profile entry type 5): the meter fills `ENCODER_METER_STEPS` (6) steps from empty to full in the turn
+  colour, growing towards the side the turn heads to, holds `ENCODER_METER_HOLD_MS` (150) and empties over
+  `ENCODER_METER_DECAY_MS` (700), so turning faster fills it further. Keyboard only, no host packet.
+- `_IDENT` layers 11, profiles 6.
 
 ### 5.32.0 (2026-12-20, app profile animations)
 

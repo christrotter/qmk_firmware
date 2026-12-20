@@ -5,7 +5,7 @@ adds a second channel, which works under bright light, for colour-blind eyes and
 looks good. This doc keeps the design, the decisions as they're made, what's open and the releases. It spans this firmware,
 qmk-hid-host (the host, the menu-bar app, `devices/`) and wled-pipeline.
 
-Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
+Status: R4 on the board 2026-12-20 (firmware 5.33.0 on both halves, the host, the app; the user: "works"). R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
 
 ## Where it starts from
 
@@ -34,6 +34,8 @@ Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, check
 | 2026-12-20 | Breathing is in step across leds by default; stagger is a checkbox | the user |
 | 2026-12-20 | Encoders: a clean cross-fade between the still animation and turning; a VU meter sweeping in the turn's direction is the kind of thing wanted | the user |
 | 2026-12-20 | The fins can animate, as a layer's target | the user |
+| 2026-12-20 | The VU meter is driven by how fast the encoder turns (rising with each step, decaying when it stops), on the keyboard alone, no host packet (open question 4) | the user |
+| 2026-12-20 | An encoder's still colour can take an animation, as a key's led does | the user |
 | 2026-12-20 | Demo mode is a state set from the app's config, separate from sleep. Sleep is in effect a board-wide, cross-device (keyboard and WLED) animation | the user |
 | 2026-12-20 | QMK's single-mode system isn't the engine; its effect maths is reused per led in the keymap's renderer | proposed, not rejected |
 | 2026-12-20 | Positions come from qmk-hid-host's device definition (`devices/arcboard_mk22.json`, the board as the app draws it), written into `keyboard.json` by `tools/led-positions.py` there, so the app's drawing and QMK's positions have one source | R0 |
@@ -63,8 +65,7 @@ Asked 2026-12-20 (the second round), not yet answered; none blocks R1's key anim
    Twinklefox), or stay as it is? (R5)
 3. Demo mode: one board-wide preset, a cycle through every preset, or a showcase of the layers' own? How does it end (a
    key, the app, a timeout)? (R5)
-4. The VU meter: driven by how fast the encoder turns (rising and decaying), or by a real value (e.g. the Mac's volume
-   on the volume ring, sent by the host)? (R4)
+4. ~~The VU meter: driven by how fast the encoder turns, or by a real value?~~ Turn speed (the user, 2026-12-20; R4).
 5. Release order (below): is it right?
 
 To settle in the design, not questions for the user yet: what wins over an animation where something already draws over
@@ -123,6 +124,26 @@ compares pixels, so it draws at a fixed time).
 - Each frame, `layer_stack_color` also says which layer the colour came from; that layer's cell picks the animation,
   which is worked out from `g_rgb_timer` (in step on both halves) and the led's x. The meeting keys, the startup charge
   and sleep still draw over it. `scans` measures it before R1 is done.
+
+## R4: encoders
+
+- `layers.json`: each layer's optional `encoderAnims` (one row of six, the encoders' order, cells as `ledAnims`') and
+  `encoderTurns` (one row of six: `___t___`, `sides`, `meter`), after `dpadAnims`. `layers.bin` entry kind 9 sub 2
+  (index the encoder) and kind 12 (`[layer, 12, encoder, 0, 0, style]`); `_IDENT` layers 11, firmware 5.33.0. Compiled
+  in as `encoder_animmaps[]` (`gen-layers.py`).
+- App profiles: an encoder slot's `anim` (entry type 4 on its led slot `0xF0 + encoder`) and `turn` (entry type 5 on the
+  same slot, the style in byte 2); `_IDENT` profiles 6. Its part rides the 5.32.0 animation rpc.
+- The keyboard (`encoder_leds.c`): the still colour comes down the stack as before; its animation and the turn style
+  are each the highest active layer's that sets one (`_APP`'s from the profile), whichever layer the colour came from;
+  `sides` without a style. The animation runs per led (`led_anim_rgb`, staggered by the led's x), and the turn colours
+  still fade over it.
+- **sides**: the old fade on the side the turn heads to. **meter**: a bar in the turn colour that grows with each step
+  (`ENCODER_METER_STEPS`, 6, from empty to full), from the far end towards the side the turn heads to (the ring from
+  one end of its arc, a wheel's far pair then its near pair, the lit led's edge blended), holds `ENCODER_METER_HOLD_MS`
+  (150) after the last step, then empties over `ENCODER_METER_DECAY_MS` (700) from full; a step the other way starts it
+  again that way. So turning fast fills it, slowly barely lifts it.
+- The app: the key editor's Animate on an encoder (base layer or profile slot) with a Turn row (Sides / Meter /
+  Transparent); the board animates the still colour (not the meter: the board doesn't turn).
 
 ## R3: app profiles
 
@@ -228,3 +249,5 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
   the stripes look "interesting", to come back to later; commit and keep moving.
 - 2026-12-20: R3 built (5.32.0: app profiles animate, their slots and themselves) and flashed on both halves. The user:
   works; commit and keep moving.
+- 2026-12-20: R4's questions: the meter by turn speed, and still animations on the encoders (the user). R4 built
+  (5.33.0), the host and the app deployed, flashed on both halves. The user: works; commit and keep moving.

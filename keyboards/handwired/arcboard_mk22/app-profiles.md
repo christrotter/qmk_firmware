@@ -774,12 +774,14 @@ to 8 animations, resolved by the host from the board's presets (`layers.json`'s 
 |---|---|---|
 | 2 animation | `0xFA` | the table entry (0-7), effect, depth, flags (1 stagger, 2 colour, 4 colour2), period (ms, big-endian) |
 | 3 animation colours | `0xFA` | the table entry, colour h, s, colour2 h, s, 0 |
-| 4 animate | a key or dpad slot, or `0xFB` for the profile's own | the table entry, then on `0xFB` its targets (1 the leds that fall through it, 2 the fin, 4 WLED), else 0; then 0s |
+| 4 animate | a key or dpad slot, an encoder's led slot `0xF0 + encoder` (5.33.0), or `0xFB` for the profile's own | the table entry, then on `0xFB` its targets (1 the leds that fall through it, 2 the fin, 4 WLED), else 0; then 0s |
+| 5 encoder turn (5.33.0) | an encoder's led slot `0xF0 + encoder` | its style (1 sides, 2 meter), then 0s |
 
 In the file a slot's `anim` and the profile's `animation` are cells as `layers.json`'s (a preset's name, or `{"preset",
 ...tuning}`, the profile's with `targets`). A slot's animation runs on its led whatever colour it shows (the profile's,
-or a lower layer's when it sets none, unless that layer animates it itself). Older firmware counts the entries as
-ignored.
+or a lower layer's when it sets none, unless that layer animates it itself). An encoder slot's `anim` animates its
+still colour and its `turn` (`sides` or `meter`) is how a turn shows (5.33.0, R4). Older firmware counts the entries
+as ignored.
 
 **Rules:**
 - **Empty profile:** count 0 and no label. `_APP` turns off, and the board behaves exactly like the base layer. That's what the host sends for an app with no profile.

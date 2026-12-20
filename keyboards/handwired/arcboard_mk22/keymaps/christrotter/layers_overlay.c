@@ -57,7 +57,9 @@ static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 // LED_ANIM_NONE for none) and a table entry's field (layer 0, index the entry, sub an ANIM_FIELD_*). a file with any
 // kind 10 replaces the compiled table and every compiled cell, so it carries every animated led. 11 (5.31.0, R2): a
 // layer's own animation (index 0, sub 0; the value its table entry, LED_ANIM_NONE for none, then its LED_ANIM_TARGET_*s)
-enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8, KIND_ANIM = 9, KIND_ANIM_FIELD = 10, KIND_LAYER_ANIM = 11 };
+// 9 with sub 2 (5.33.0, R4): an encoder's still animation, index the encoder. 12 (5.33.0): an encoder's turn style
+// (index the encoder, sub 0; the value LED_ANIM_TURN_*, 0 for the layer below's)
+enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8, KIND_ANIM = 9, KIND_ANIM_FIELD = 10, KIND_LAYER_ANIM = 11, KIND_ENCODER_TURN = 12 };
 enum { ANIM_FIELD_EFFECT = 0, ANIM_FIELD_PERIOD = 1, ANIM_FIELD_DEPTH = 2, ANIM_FIELD_COLOUR = 3, ANIM_FIELD_COLOUR2 = 4, ANIM_FIELD_FLAGS = 5 };
 #define PANEL_LEDS (2 * PANEL_PARTS) // both halves
 #define LABEL_LEN 8 // the screens' layer cell, as an app profile's label
@@ -98,7 +100,8 @@ typedef struct {
     uint32_t encoder_led_set[LAYERS_OVERLAY_MAX_LAYERS];
     uint8_t  panel_leds[LAYERS_OVERLAY_MAX_LAYERS][PANEL_LEDS][2]; // h, s; half * 2 + part
     uint8_t  panel_led_set[LAYERS_OVERLAY_MAX_LAYERS];             // a bit per panel led
-    uint8_t  anims[LAYERS_OVERLAY_MAX_LAYERS][KEY_LEDS + DPAD_LEDS]; // a table entry + 1, 0 none; the dpad's after the keys'
+    uint8_t  anims[LAYERS_OVERLAY_MAX_LAYERS][KEY_LEDS + DPAD_LEDS + NUM_ENCODERS]; // a table entry + 1, 0 none; the dpad's after the keys', the encoders' last
+    uint8_t  encoder_turns[LAYERS_OVERLAY_MAX_LAYERS][NUM_ENCODERS];                // LED_ANIM_TURN_*, 0 none
     led_anim_t anim_table[LED_ANIMS_MAX];
     uint8_t    layer_anims[LAYERS_OVERLAY_MAX_LAYERS][2]; // a layer's own: its table entry + 1 (0 none), its targets
     bool       has_anims; // any kind 10: the table above replaces the compiled one, and these cells the compiled ones
@@ -290,9 +293,12 @@ static bool take_entry(overlay_t *o, const uint8_t *e) {
             o->panel_led_set[layer] |= 1U << index;
             return true;
         case KIND_ANIM: {
-            if (sub > 1 || (e[4] >= LED_ANIMS_MAX && e[4] != LED_ANIM_NONE) || e[5] != 0) return false;
+            if (sub > 2 || (e[4] >= LED_ANIMS_MAX && e[4] != LED_ANIM_NONE) || e[5] != 0) return false;
             uint16_t at = KEY_LEDS + index; // the dpad's
-            if (sub == 0) {
+            if (sub == 2) {
+                if (index >= NUM_ENCODERS) return false;
+                at = KEY_LEDS + DPAD_LEDS + index;
+            } else if (sub == 0) {
                 if (index >= KEY_LEDS) return false;
                 for (at = 0; at < KEY_LEDS && ledmap_arg[at] != index; at++) {
                 }
@@ -304,6 +310,11 @@ static bool take_entry(overlay_t *o, const uint8_t *e) {
             o->anims[layer][at] = e[4] == LED_ANIM_NONE ? 0 : e[4] + 1;
             return true;
         }
+        case KIND_ENCODER_TURN:
+            if (index >= NUM_ENCODERS || sub != 0 || e[4] != 0 || e[5] > LED_ANIM_TURN_METER) return false;
+            if (!o) return true;
+            o->encoder_turns[layer][index] = e[5];
+            return true;
         case KIND_LAYER_ANIM:
             if (index != 0 || sub != 0 || (e[4] >= LED_ANIMS_MAX && e[4] != LED_ANIM_NONE) || e[5] > LED_ANIM_TARGETS) return false;
             if (!o) return true;
@@ -917,6 +928,14 @@ bool layers_overlay_anims(const led_anim_t **table) {
 uint8_t layers_overlay_anim(uint8_t layer, bool dpad, uint16_t index) {
     if (layer >= LAYERS_OVERLAY_MAX_LAYERS || (dpad ? index >= DPAD_LEDS : index >= KEY_LEDS)) return LED_ANIM_NONE;
     const uint8_t cell = live.anims[layer][dpad ? KEY_LEDS + index : index];
+    return cell ? cell - 1 : LED_ANIM_NONE;
+}
+
+uint8_t layers_overlay_encoder_anim(uint8_t layer, uint8_t encoder, uint8_t *turn) {
+    *turn = 0;
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || encoder >= NUM_ENCODERS) return LED_ANIM_NONE;
+    *turn              = live.encoder_turns[layer][encoder];
+    const uint8_t cell = live.anims[layer][KEY_LEDS + DPAD_LEDS + encoder];
     return cell ? cell - 1 : LED_ANIM_NONE;
 }
 

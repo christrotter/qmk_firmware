@@ -233,6 +233,11 @@ extern const bool custom_keycodes_runtime;
     #define ENCODER_TURN_LED_MS 300            // ms from the last step until the fade out starts; the fade in runs within it
     #define ENCODER_TURN_FADE_IN_MS 60         // ms to fade from the still colour to the turn colour; 0 = instant
     #define ENCODER_TURN_FADE_OUT_MS 300       // ms to fade back; 0 = instant. turning the other way crossfades the two
+    // the meter turn style (led-animations.md R4, 5.33.0): each step fills this share of the leds, the bar holds
+    // ENCODER_METER_HOLD_MS after the last step, then empties over ENCODER_METER_DECAY_MS from full
+    #define ENCODER_METER_STEPS 6              // steps from empty to full
+    #define ENCODER_METER_HOLD_MS 150
+    #define ENCODER_METER_DECAY_MS 700
     #define LOGO_BRIGHTNESS 50
     #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
     // sleep-mode.md explains each of these, lists the effects, and says which half needs flashing

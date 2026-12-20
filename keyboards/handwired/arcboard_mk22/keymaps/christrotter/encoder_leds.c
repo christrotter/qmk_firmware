@@ -4,6 +4,7 @@
 #include "encoder_leds.h"
 #include "arcboard_mk22.h"
 #include "keymap.h"
+#include "led_anims.h"
 #if defined(APP_PROFILE_ENABLE)
 #    include "app_profile.h"
 _Static_assert((int)APP_ENC_LED_STILL == (int)ENCODER_LED_OWN && (int)APP_ENC_LED_CCW == (int)ENCODER_LED_CCW && (int)APP_ENC_LED_CW == (int)ENCODER_LED_CW,
@@ -37,6 +38,9 @@ static uint32_t enc_turn_at[ENC_LED_ENCODERS]; // the last step
 // how far each side has faded from the still colour to its turn colour, 0 to UINT16_MAX. the up and down sides fade
 // apart, so a reversal crossfades: one side fades out as the other fades in
 static uint16_t enc_level[ENC_LED_ENCODERS][2];
+// the meter turn style (R4): how full each encoder's bar is, 0 to UINT16_MAX, and the way it last turned
+static uint16_t enc_meter[ENC_LED_ENCODERS];
+static uint8_t  enc_meter_turn[ENC_LED_ENCODERS];
 
 #if defined(ENCODER_ENABLE)
 _Static_assert(NUM_ENCODERS_LEFT == ENC_LED_ENCODERS && NUM_ENCODERS_RIGHT == ENC_LED_ENCODERS, "encoder_leds.c expects three encoders per half");
@@ -72,20 +76,20 @@ static void enc_leds_read_turns(uint32_t now) {
         const bool    up   = (bool)event.clockwise == (bool)(up_cw & (1 << enc));
         enc_turn[enc]      = up ? TURN_UP : TURN_DOWN;
         enc_turn_at[enc]   = now;
+        // the meter: a step the other way starts the bar again that way
+        if (enc_meter_turn[enc] != enc_turn[enc]) enc_meter[enc] = 0;
+        enc_meter_turn[enc] = enc_turn[enc];
+        enc_meter[enc]      = MIN((uint32_t)enc_meter[enc] + UINT16_MAX / ENCODER_METER_STEPS + 1, UINT16_MAX);
     }
 }
 #endif
-
-static rgb_t enc_leds_rgb(hsv_t hsv, uint8_t brightness) {
-    hsv.v = brightness;
-    return hsv_to_rgb(hsv);
-}
 
 // an encoder's colour for a turn state, from the layer stack as a key led's (rgb_ledmaps.c's layer_stack_color): the
 // highest active layer that sets it wins, _APP's from the app profile, every other's from the layers overlay or the
 // compiled encoder_ledmaps[]. ___t___ goes on down; ___b___, or nothing set on any layer, is config.h's colour;
 // ___o___ is off. colours are named by direction (ccw, cw), so up is whichever direction is this encoder's turn up
-static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw, uint8_t brightness) {
+// as hsv, its v the brightness; false for off
+static bool enc_leds_hsv(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw, uint8_t brightness, hsv_t *out) {
 #if defined(ENCODER_ENABLE)
     const uint8_t which   = turn == TURN_STILL ? ENCODER_LED_OWN : ((turn == TURN_UP) == up_is_cw ? ENCODER_LED_CW : ENCODER_LED_CCW);
     const uint8_t encoder = (half ? NUM_ENCODERS_LEFT : 0) + enc;
@@ -97,7 +101,8 @@ static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is
         if (layer == _APP) {
             hsv_t hsv;
             if (app_profile_encoder_colour(encoder, which, &hsv)) {
-                return enc_leds_rgb(hsv, brightness);
+                *out = (hsv_t){hsv.h, hsv.s, brightness};
+                return true;
             }
             continue; // the profile leaves it to the layers below
         }
@@ -111,15 +116,54 @@ static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is
             continue; // ___t___
         }
         if (h == 254 && s == 255) {
-            return (rgb_t){0, 0, 0}; // ___o___
+            return false; // ___o___
         }
         if (h == 0 && s == 0) {
             break; // ___b___: config.h's
         }
-        return enc_leds_rgb((hsv_t){h, s, 0}, brightness);
+        *out = (hsv_t){h, s, brightness};
+        return true;
     }
 #endif
-    return enc_leds_rgb(encoder_default_colours[half][enc][turn], brightness);
+    *out   = encoder_default_colours[half][enc][turn];
+    out->v = brightness;
+    return true;
+}
+
+static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw, uint8_t brightness) {
+    hsv_t hsv;
+    return enc_leds_hsv(half, enc, turn, up_is_cw, brightness, &hsv) ? hsv_to_rgb(hsv) : (rgb_t){0, 0, 0};
+}
+
+// an encoder's still animation and turn style down the layer stack (R4): the highest active layer that sets each,
+// whichever layer the colour comes from; sides without one
+static const led_anim_t *enc_leds_anim(uint8_t encoder, uint8_t *style) {
+    const led_anim_t *anim = NULL;
+    *style                 = 0;
+    for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer >= 0 && !(anim && *style); layer--) {
+        if (!layer_state_is(layer) && layer != 0) continue;
+        uint8_t           turn;
+        const led_anim_t *a = encoder_anim_for(layer, encoder, &turn);
+        if (!anim) anim = a;
+        if (!*style) *style = turn;
+    }
+    if (!*style) *style = LED_ANIM_TURN_SIDES;
+    return anim;
+}
+
+// the meter's chain offset for its k-th led from the start of the bar: the bar starts at the far end from the side the
+// turn heads towards and grows towards it. the ring is an arc chained end to end; a top encoder's four leds are two
+// on each side of its roll, so the far side's two fill first
+static uint8_t enc_meter_led(const enc_leds_t *leds, uint16_t heading, uint8_t k) {
+    if (leds->count > 4) return heading & 1 ? leds->count - 1 - k : k;
+    uint8_t n = 0;
+    for (uint8_t pass = 0; pass < 2; pass++) {
+        for (uint8_t i = 0; i < leds->count; i++) {
+            if (((heading >> i) & 1) != pass) continue;
+            if (n++ == k) return i;
+        }
+    }
+    return k;
 }
 
 // one frame of a side's fade towards its turn colour (on) or back to the still colour; dt is ms since the last frame,
@@ -161,19 +205,48 @@ void encoder_leds_draw(uint16_t base) {
         const bool     top_is_a = top_a & (1 << enc);
         const uint16_t sides[2] = {top_is_a ? leds->side_a : leds->side_b, top_is_a ? leds->side_b : leds->side_a}; // up, down
         const bool     up_is_cw = up_cw & (1 << enc);
-        const rgb_t    still    = enc_leds_colour(half, enc, TURN_STILL, up_is_cw, leds->brightness);
-        rgb_t          side_rgb[2];
+        hsv_t             still_hsv;
+        const bool        lit      = enc_leds_hsv(half, enc, TURN_STILL, up_is_cw, leds->brightness, &still_hsv);
+        const rgb_t       still    = lit ? hsv_to_rgb(still_hsv) : (rgb_t){0, 0, 0};
+        uint8_t           style;
+        const led_anim_t *anim     = enc_leds_anim(half * NUM_ENCODERS_LEFT + enc, &style);
+        rgb_t             side_rgb[2]; // each side's turn colour, blended over each led's still colour below
         for (uint8_t side = 0; side < 2; side++) {
-            const uint8_t turn     = side ? TURN_DOWN : TURN_UP;
-            enc_level[enc][side]   = enc_leds_fade(enc_level[enc][side], enc_turn[enc] == turn, dt);
-            side_rgb[side]         = still;
-            if (enc_level[enc][side]) {
-                side_rgb[side] = enc_leds_blend(still, enc_leds_colour(half, enc, turn, up_is_cw, leds->brightness), enc_level[enc][side]);
-            }
+            const uint8_t turn   = side ? TURN_DOWN : TURN_UP;
+            enc_level[enc][side] = enc_leds_fade(enc_level[enc][side], enc_turn[enc] == turn, dt);
+            side_rgb[side]       = enc_level[enc][side] ? enc_leds_colour(half, enc, turn, up_is_cw, leds->brightness) : still;
         }
+        // the meter: holds, then empties
+        if (enc_meter[enc] && now - enc_turn_at[enc] >= ENCODER_METER_HOLD_MS) {
+            const uint32_t step = ENCODER_METER_DECAY_MS ? dt * UINT16_MAX / ENCODER_METER_DECAY_MS : UINT16_MAX;
+            enc_meter[enc]      = enc_meter[enc] > step ? enc_meter[enc] - step : 0;
+        }
+        const bool  meter  = style == LED_ANIM_TURN_METER;
+        const bool  m_up   = enc_meter_turn[enc] == TURN_UP;
+        const rgb_t m_rgb  = meter && enc_meter[enc] ? enc_leds_colour(half, enc, m_up ? TURN_UP : TURN_DOWN, up_is_cw, leds->brightness) : still;
+        const uint32_t fill = (uint32_t)enc_meter[enc] * leds->count * 256 / UINT16_MAX; // leds lit, in 256ths
         for (uint8_t i = 0; i < leds->count; i++) {
-            const rgb_t rgb = (sides[0] & (1 << i)) ? side_rgb[0] : (sides[1] & (1 << i)) ? side_rgb[1] : still;
-            rgb_matrix_set_color(base + leds->start + i, rgb.r, rgb.g, rgb.b);
+            const uint16_t led = base + leds->start + i;
+            rgb_t          own = still;
+            if (anim && lit) led_anim_rgb(led, still_hsv, anim, false, &own); // white leaves it as it is
+            rgb_t rgb;
+            if (meter) {
+                rgb = own;
+                for (uint8_t k = 0; k < leds->count; k++) {
+                    if (enc_meter_led(leds, sides[m_up ? 0 : 1], k) != i) continue;
+                    const uint32_t lit_here = fill > (uint32_t)k * 256 ? MIN(fill - (uint32_t)k * 256, 256) : 0;
+                    rgb                     = enc_leds_blend(own, m_rgb, lit_here * UINT16_MAX / 256);
+                    break;
+                }
+            } else {
+                rgb = own;
+                for (uint8_t side = 0; side < 2; side++) {
+                    if ((sides[side] & (1 << i)) && enc_level[enc][side]) {
+                        rgb = enc_leds_blend(own, side_rgb[side], enc_level[enc][side]);
+                    }
+                }
+            }
+            rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
         }
     }
 }

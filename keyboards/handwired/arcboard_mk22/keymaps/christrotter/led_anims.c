@@ -21,6 +21,8 @@ extern const uint8_t      led_anim_count;
 extern const key_animmap  key_animmaps[];
 extern const dpad_animmap dpad_animmaps[];
 extern const uint8_t      led_animmap_layers;
+extern const encoder_animmap encoder_animmaps[];
+extern const uint8_t         encoder_animmap_layers;
 extern const layer_anim_t layer_anims[];
 extern const uint8_t      layer_anim_layers;
 
@@ -45,6 +47,29 @@ const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index) {
 #endif
         if (layer < led_animmap_layers) {
         entry = dpad ? dpad_animmaps[layer][index] : key_animmaps[layer][index];
+    }
+    if (entry >= count || !led_anim_valid(&table[entry])) return NULL;
+    return &table[entry];
+}
+
+const led_anim_t *encoder_anim_for(uint8_t layer, uint8_t encoder, uint8_t *turn) {
+    *turn = 0;
+    if (encoder >= NUM_ENCODERS) return NULL;
+#if defined(APP_PROFILE_ENABLE)
+    if (layer == _APP) return app_profile_encoder_anim(encoder, turn);
+#endif
+    const led_anim_t *table = led_anim_table;
+    uint8_t           count = led_anim_count;
+    uint8_t           entry = LED_ANIM_NONE;
+#if defined(LAYERS_OVERLAY_ENABLE)
+    if (layers_overlay_anims(&table)) {
+        count = LED_ANIMS_MAX;
+        entry = layers_overlay_encoder_anim(layer, encoder, turn);
+    } else
+#endif
+        if (layer < encoder_animmap_layers) {
+        entry = encoder_animmaps[layer].anims[encoder];
+        *turn = encoder_animmaps[layer].turns[encoder];
     }
     if (entry >= count || !led_anim_valid(&table[entry])) return NULL;
     return &table[entry];

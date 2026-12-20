@@ -54,6 +54,9 @@ uint8_t layers_overlay_anim(uint8_t layer, bool dpad, uint16_t index);
 // both halves, with layers_overlay_anims: a layer's own animation (5.31.0, R2), its table entry (LED_ANIM_NONE for none)
 // and its LED_ANIM_TARGET_*s
 uint8_t layers_overlay_layer_anim(uint8_t layer, uint8_t *targets);
+// both halves, with layers_overlay_anims: an encoder's still animation's table entry on a layer (LED_ANIM_NONE for
+// none) and its turn style (LED_ANIM_TURN_*, 0 for none) (5.33.0, R4)
+uint8_t layers_overlay_encoder_anim(uint8_t layer, uint8_t encoder, uint8_t *turn);
 // both halves: a layer's own colour (layer_colour) from the layer file; false when it doesn't set one (5.20.0)
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)

@@ -73,6 +73,9 @@ a board, layers.json:
     animations: optional, the led animation presets by name (led-animations.md, R1): {"effect": "breathe", "pulse",
               "blink", "construction" or "rainbow", "period"?: ms, 200-20000, "depth"?: 0-100, "colour"?: a colour
               as a led takes one, "colour2"?: another, "stagger"?: true or false}. Defaults in ANIM_EFFECTS
+    encoderAnims, encoderTurns: optional (R4, 5.33.0): a row of six in the encoders' order, each encoder's still colour's
+              animation (a cell as ledAnims'), and its turn style: ___t___, "sides" or "meter". The highest active
+              layer that sets one wins, whichever layer the colour comes from (encoder_leds.c)
     ledAnims, dpadAnims: optional, no animations without them. shaped as leds and dpad: each cell ___t___ (none), a
               preset's name, or {"preset": name, ...} with the preset's fields it changes, not effect (5.30.0). A
               cell matters only where its layer gives the led its colour (rgb_ledmaps.c)
@@ -130,7 +133,11 @@ PEDAL_PARTS = ["pedalKeys", "pedalLeds"]
 PANEL_ROWS = [2, 2] # a half each, left then right: the logo, the logo's surround
 PANEL_PARTS = ["panelLeds"]
 # a layer's led animations (led-animations.md, R1): shaped as leds and dpad
-ANIM_PARTS = {"ledAnims": LED_ROWS, "dpadAnims": [DPAD_HALF, DPAD_HALF]}
+ANIM_PARTS = {"ledAnims": LED_ROWS, "dpadAnims": [DPAD_HALF, DPAD_HALF], "encoderAnims": [ENCODERS]}
+# each encoder's turn style (R4, 5.33.0): one row in the encoders' order, ___t___ (the layer below's), sides (the side
+# the turn heads towards lights) or meter (a bar that grows the way it turns, as far as the turning is fast)
+TURN_PARTS = {"encoderTurns": [ENCODERS]}
+TURN_STYLES = {"sides": 1, "meter": 2}
 # each effect: its number in led_anims.h, and its defaults (period ms, depth %, colour, colour2)
 ANIM_EFFECTS = {"breathe": (1, 3000, 60, None, None), "pulse": (2, 1500, 60, None, None), "blink": (3, 1000, 60, None, None),
                 "construction": (4, 1500, 100, "YELLOW", None), "rainbow": (5, 4000, 100, None, None)}
@@ -353,6 +360,12 @@ def check_layers(data):
         for part in PANEL_PARTS:
             if part in layer:
                 check_rows(name, part, layer[part], PANEL_ROWS)
+        for part, lengths in TURN_PARTS.items():
+            if part in layer:
+                check_rows(name, part, layer[part], lengths)
+                for cell in layer[part][0]:
+                    if cell != TRANSPARENT_LED and cell not in TURN_STYLES:
+                        raise BadSource(f"{name}: {part}: {cell!r} is ___t___, {' or '.join(TURN_STYLES)}")
     check_keycodes(data.get("keycodes", {}))
     check_animations(data)
 
@@ -853,7 +866,17 @@ def anim_c(data, defines):
             continue
         cells = [("A_NONE" if c == ANIM_NONE else str(c)) for half in rows for c in half]
         out.append(f"    {label} = DPADMAP({', '.join(cells)}),")
-    out += ["};", "", "// each layer's own animation (R2): its entry and its LED_ANIM_TARGET_*s", "const layer_anim_t layer_anims[] = {"]
+    out += ["};", "", "// each encoder's still animation and turn style (R4), per layer in the encoders' order; 0 for ___t___",
+            "const encoder_animmap encoder_animmaps[] = {"]
+    turn_rows = {l["name"]: l.get("encoderTurns", [[TRANSPARENT_LED] * ENCODERS])[0] for l in data["layers"]}
+    for name in names:
+        rows = maps.get((name, "encoderAnims"))
+        label = f"[{name}]".ljust(width)
+        cells = [("A_NONE" if c == ANIM_NONE else str(c)) for c in rows[0]] if rows else ["A_NONE"] * ENCODERS
+        turns = [str(TURN_STYLES.get(t, 0)) for t in turn_rows[name]]
+        out.append(f"    {label} = {{{{{', '.join(cells)}}}, {{{', '.join(turns)}}}}},")
+    out += ["};", "const uint8_t encoder_animmap_layers = ARRAY_SIZE(encoder_animmaps);",
+            "", "// each layer's own animation (R2): its entry and its LED_ANIM_TARGET_*s", "const layer_anim_t layer_anims[] = {"]
     for name in names:
         entry, targets = maps.get((name, "animation"), (None, 0))
         label = f"[{name}]".ljust(width)
@@ -1030,7 +1053,7 @@ def canonical_json(data, head=None, tail=()):
             if field in layer:
                 fields.append(f'"{field}": {json.dumps(layer[field], sort_keys=True)}')
         if not layer.get("host"):
-            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS):
+            for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS, *TURN_PARTS):
                 if field not in layer:
                     continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])

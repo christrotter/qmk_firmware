@@ -38,7 +38,9 @@
 #define PROTOCOL_VERSION 1
 enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04, PROFILE_KEYCODE = 0x06 };
 enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 };
-enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4 };
+enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4, ENTRY_ENCODER_TURN = 5 };
+// an encoder's still animation is ENTRY_ANIM_USE on its led slot (0xF0 + encoder), its turn style ENTRY_ENCODER_TURN
+// there with LED_ANIM_TURN_* in byte 2 (5.33.0, R4)
 // led animations (5.32.0, led-animations.md R3): the profile's own table, an entry's effect, depth, flags and period
 // (ENTRY_ANIM) and its colours (ENTRY_ANIM_COLOURS) on slot SLOT_ANIM_TABLE with the entry in byte 2; a key or dpad
 // slot's animation (ENTRY_ANIM_USE, the entry in byte 2), or the profile's own on SLOT_PROFILE_ANIM (its targets in
@@ -141,6 +143,8 @@ typedef struct {
     uint8_t    key_anims[KEY_LEDS];                         // an entry + 1, 0 none, chain order; the slave only its half's
     uint8_t    dpad_anims[RGB_DPAD_COUNT * 2];              // likewise, DPADMAP's order
     uint8_t    layer_anim[2];                               // the profile's own: an entry + 1 (0 none), its targets
+    uint8_t    enc_anims[NUM_ENCODERS];                     // each encoder's still animation, an entry + 1 (5.33.0)
+    uint8_t    enc_turns[NUM_ENCODERS];                     // its turn style, LED_ANIM_TURN_*, 0 none
     app_view_t view;
 } app_profile_t;
 
@@ -150,6 +154,8 @@ typedef struct PACKED {
     uint8_t    keys[RGB_LEDMAP_PER_HALF];
     uint8_t    dpad[RGB_DPAD_COUNT];
     uint8_t    layer[2];
+    uint8_t    enc_anims[NUM_ENCODERS]; // all of them: small enough
+    uint8_t    enc_turns[NUM_ENCODERS];
 } app_anim_blob_t;
 #define ANIM_SYNC_BYTES 27 // one less than fits, so the message is a size app_key_sync_t isn't: both go on RPC_ID_USER_APP_KEY_SYNC (qmk's 32 transaction ids are all used)
 #define ANIM_SYNCS ((sizeof(app_anim_blob_t) + ANIM_SYNC_BYTES - 1) / ANIM_SYNC_BYTES)
@@ -199,6 +205,8 @@ static void clear_profile(app_profile_t *p) {
     memset(p->key_anims, 0, sizeof(p->key_anims));
     memset(p->dpad_anims, 0, sizeof(p->dpad_anims));
     memset(p->layer_anim, 0, sizeof(p->layer_anim));
+    memset(p->enc_anims, 0, sizeof(p->enc_anims));
+    memset(p->enc_turns, 0, sizeof(p->enc_turns));
 }
 
 static uint8_t key_led_for_slot(uint8_t slot);
@@ -206,7 +214,17 @@ static uint8_t key_led_for_slot(uint8_t slot);
 // an animation entry (ENTRY_ANIM, ENTRY_ANIM_COLOURS, ENTRY_ANIM_USE) into the staged profile; false if it can't be used
 static bool stage_anim(const uint8_t *e) {
     const uint8_t slot = e[0], entry = e[2];
+    const bool    encoder_slot = slot >= SLOT_ENCODER_LED_FIRST && slot < SLOT_ENCODER_LED_END;
+    if (e[1] == ENTRY_ENCODER_TURN) {
+        if (!encoder_slot || entry == 0 || entry > LED_ANIM_TURN_METER) return false;
+        staged.enc_turns[slot - SLOT_ENCODER_LED_FIRST] = entry;
+        return true;
+    }
     if (entry >= APP_ANIMS_MAX) return false;
+    if (e[1] == ENTRY_ANIM_USE && encoder_slot) {
+        staged.enc_anims[slot - SLOT_ENCODER_LED_FIRST] = entry + 1;
+        return true;
+    }
     if (e[1] == ENTRY_ANIM || e[1] == ENTRY_ANIM_COLOURS) {
         if (slot != SLOT_ANIM_TABLE) return false;
         led_anim_t *a = &staged.anim_table[entry];
@@ -280,7 +298,7 @@ static bool any_key_down(void) {
 static bool stage_entry(const uint8_t *e) {
     const uint8_t  slot    = e[0];
     const uint16_t keycode = (uint16_t)e[2] << 8 | e[3];
-    if (e[1] == ENTRY_ANIM || e[1] == ENTRY_ANIM_COLOURS || e[1] == ENTRY_ANIM_USE) {
+    if (e[1] == ENTRY_ANIM || e[1] == ENTRY_ANIM_COLOURS || e[1] == ENTRY_ANIM_USE || e[1] == ENTRY_ENCODER_TURN) {
         return stage_anim(e);
     }
     if (e[1] != ENTRY_KEYCODE) {
@@ -540,6 +558,8 @@ static bool send_sync(bool changed) {
     memcpy(blob.keys, &live.key_anims[first], sizeof(blob.keys));
     memcpy(blob.dpad, &live.dpad_anims[is_keyboard_left() ? RGB_DPAD_COUNT : 0], sizeof(blob.dpad));
     memcpy(blob.layer, live.layer_anim, sizeof(blob.layer));
+    memcpy(blob.enc_anims, live.enc_anims, sizeof(blob.enc_anims));
+    memcpy(blob.enc_turns, live.enc_turns, sizeof(blob.enc_turns));
     for (uint8_t part = 0; part < ANIM_SYNCS; part++) {
         app_anim_sync_t msg = {.generation = live.view.generation, .part = part};
         const uint16_t  at  = part * ANIM_SYNC_BYTES;
@@ -622,6 +642,8 @@ void app_profile_task(void) {
             memcpy(&live.key_anims[first], blob.keys, sizeof(blob.keys));
             memcpy(&live.dpad_anims[is_keyboard_left() ? 0 : RGB_DPAD_COUNT], blob.dpad, sizeof(blob.dpad));
             memcpy(live.layer_anim, blob.layer, sizeof(blob.layer));
+            memcpy(live.enc_anims, blob.enc_anims, sizeof(blob.enc_anims));
+            memcpy(live.enc_turns, blob.enc_turns, sizeof(blob.enc_turns));
         }
     }
 }
@@ -635,6 +657,13 @@ static const led_anim_t *app_anim(uint8_t cell) {
 const led_anim_t *app_profile_led_anim(bool dpad, uint16_t index) {
     if (dpad ? index >= RGB_DPAD_COUNT * 2 : index >= KEY_LEDS) return NULL;
     return app_anim(dpad ? live.dpad_anims[index] : live.key_anims[index]);
+}
+
+const led_anim_t *app_profile_encoder_anim(uint8_t encoder, uint8_t *turn) {
+    *turn = 0;
+    if (!live.view.active || encoder >= NUM_ENCODERS) return NULL;
+    *turn = live.enc_turns[encoder];
+    return app_anim(live.enc_anims[encoder]);
 }
 
 const led_anim_t *app_profile_anim(uint8_t target) {

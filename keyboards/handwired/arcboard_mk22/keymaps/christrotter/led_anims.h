@@ -38,6 +38,17 @@ typedef uint8_t dpad_animmap[RGB_DPAD_COUNT * 2];
 // both halves: a key led's (index as ledmaps[]': LEDMAP's order over both halves) or a dpad led's (DPADMAP's) animation
 // on a layer; NULL for none
 const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index);
+// an encoder's turn style (R4): the side it heads towards lights (as before 5.33.0), or a meter
+enum { LED_ANIM_TURN_SIDES = 1, LED_ANIM_TURN_METER = 2 };
+// per layer, each encoder's still animation (a table entry) and turn style, in the encoders' order (layers.c)
+typedef struct {
+    uint8_t anims[NUM_ENCODERS];
+    uint8_t turns[NUM_ENCODERS];
+} encoder_animmap;
+// both halves: an encoder's (global index) still animation on a layer, NULL for none; *turn its turn style there, 0
+// for none
+const led_anim_t *encoder_anim_for(uint8_t layer, uint8_t encoder, uint8_t *turn);
+
 // per layer, its own animation (R2): the table entry (LED_ANIM_NONE for none) and its LED_ANIM_TARGET_*s (layers.c)
 typedef struct {
     uint8_t entry, targets;
