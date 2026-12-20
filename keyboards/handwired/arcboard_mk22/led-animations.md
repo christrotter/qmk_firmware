@@ -5,7 +5,7 @@ adds a second channel, which works under bright light, for colour-blind eyes and
 looks good. This doc keeps the design, the decisions as they're made, what's open and the releases. It spans this firmware,
 qmk-hid-host (the host, the menu-bar app, `devices/`) and wled-pipeline.
 
-Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R1 in progress: the firmware (5.30.0, template 1.2.0's presets) and the host (`layers.json`, `layers.bin`, the app keeping the new fields) built 2026-12-20, not yet on the board; the app's editor and the board animating are next.
+Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset). R2 next.
 
 ## Where it starts from
 
@@ -181,3 +181,9 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
 - 2026-12-20: the overlay reviewed (above); the left's ring and wheels placed as the same pcbs, `keyboard.json` rewritten;
   thumbs and the left dpad checked by colour. R0 done; the check build trashed. Test builds that carry their instructions
   went into `improvements.md`'s ideas. The user: "let's get going" on R1, with the release order as it stands.
+- 2026-12-20: R1 built and flashed (5.30.0 on both halves); `_QWERTY` given a breathe, a construction, a pulse and the
+  right dpad's rainbow wave to try. The user: they look good, construction too fast (750 ms each colour now, and every
+  speed and length configurable: `period` per preset and per cell); rainbow mostly even, with a mild flicker, maybe the
+  leds being close together. Then the app: the key editor's Animate section (preset, cycle, depth, stagger, the tuning
+  kept on the cell) and the board animating each led as the firmware does (not in step with the keyboard's clock); the
+  user: "it works". R1 done.
