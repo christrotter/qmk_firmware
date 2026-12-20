@@ -273,6 +273,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | haptic keycodes on `_MGMT`; continuous mode untested | `haptics.md` | 2026-12-01 |
 | a chime when appsense disconnects (the host's heartbeat stops) | user | 2026-12-12 |
 | a chime when a host config sync finishes successfully (a sound to go with the fins' progress bar ending) | user | 2026-12-12 |
+| haptics set up in the menu-bar app: global, per layer and per key (which effect, or none), instead of only the config screen's `HAPTIC` tab and `config.h`'s `HAPTIC_*_EFFECT` defaults; would take in the quiet groups / per-key rules row above (qmk-hid-host and firmware) | user | 2026-12-20 |
 
 ### Split link and performance
 
@@ -294,6 +295,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | Idea | Source | Added |
 |---|---|---|
 | trackball "oil change light": a "bearings need cleaning" warning. Dust, dirt and hair build up in the trackball's bearings over time and make the ball harder to move, which causes the user physical pain. It shows as the pointer stopping short of targets (rather than the usual overshoot, a separate problem), then a lot more slow, fine movement to creep up on the target. Two ways to trigger it: (1) watch for the trend: the time from starting a move to the click getting longer, or more of the movement being slow fine adjustment, against this user's own baseline; (2) a service interval, as for an oil change: by distance rolled (motion counts added up) or by days since the last clean, reset when the bearings are cleaned. The warning would be an icon on the keyboard's screen and/or the menu-bar app. Needs the firmware to count motion (and, for (1), to time moves and clicks); the host or app could keep the history. Grows into **diagnostics and insights** (the user, 2026-12-18), perhaps a tab or page of its own in the menu-bar app: a mathematical analysis of each trackball flick's curve (the pointer's speed over the move: how fast it accelerates, peaks and settles, and the slow corrections after it), and a trend over time of overshoot vs undershoot (how far moves land past or short of their target before the click), which is the oil change light's signal and also shows the usual overshoot problem on its own (firmware and qmk-hid-host) | user | 2026-12-18 |
+| the trackball clickable on the menu-bar app's board, to set its config per layer and per app profile: CPI, x/y flips, and the rest of what the pointing code takes (scroll, drag-scroll, automouse); the trackballs' defaults set in the app too, not only `config.h` and the config screen's CPI lines. Builds on the Host and WLED row "trackball per app layer" (qmk-hid-host and firmware) | user | 2026-12-20 |
 
 ### Host and WLED
 
