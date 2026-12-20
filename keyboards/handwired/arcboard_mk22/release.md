@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.32.0 | 2026-12-20 | app profile animations | minor | yes | yes | an app profile can animate its slots and itself (led-animations.md R3), as a layer does: entry types 2-4 on the push, `_APP`'s leds, fall-through keys, fin and WLED; the key colours' split rpc carries them to the other half; `_IDENT` profiles 5 |
 | 5.31.0 | 2026-12-20 | layer animations | minor | no | yes | a layer can have its own animation (led-animations.md R2), on the leds that fall through it to a lower layer (construction as moving stripes), its fin and WLED's layer segment, by its targets; entry kind 11, `_WLED` carries it; `_IDENT` layers 10 |
 | 5.30.0 | 2026-12-20 | led animations | minor | no | yes | key and dpad leds can animate (led-animations.md R1): breathe, pulse, blink, construction, rainbow, in step or staggered across the board, as set on the layer the colour comes from; presets from the template (1.2.0), compiled in or from `layers.bin` (entry kinds 9, 10); `_IDENT` layers 9 |
 | 5.29.1 | 2026-12-20 | led positions | patch | no | no | every led has its real place in `keyboard.json`'s rgb matrix layout (led-animations.md R0), written by qmk-hid-host's `tools/led-positions.py` from its device definition; nothing reads them yet, so the keyboard looks and acts as before |
@@ -119,6 +120,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.32.0 (2026-12-20, app profile animations)
+
+- minor; both halves (the other half animates only with this firmware: its part goes over `RPC_ID_USER_APP_KEY_SYNC`,
+  told from the key colours by its size, as qmk's 32 transaction ids are all used; an older half ignores it); host:
+  needs qmk-hid-host's side of R3, which sends the entries (older firmware counts them as ignored).
+- The profile push carries a table of up to 8 animations (entry type 2 its effect, depth, flags and period, type 3 its
+  colours, both on slot `0xFA`), each key or dpad slot's (type 4 on the slot) and the profile's own with its targets
+  (type 4 on slot `0xFB`). `_APP` then animates as a layer: its leds, the keys that fall through it, the fin and WLED.
+- The master sends the slave half's part of them in 5 rpcs with the view's generation, only while the profile has any
+  (and once after a change). `_IDENT` profiles byte 5.
 
 ### 5.31.0 (2026-12-20, layer animations)
 

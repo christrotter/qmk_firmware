@@ -11,6 +11,9 @@
 #if defined(LAYERS_OVERLAY_ENABLE)
 #    include "layers_overlay.h"
 #endif
+#if defined(APP_PROFILE_ENABLE)
+#    include "app_profile.h"
+#endif
 
 // layers.c (generated from the template's animations and the layers' ledAnims and dpadAnims)
 extern const led_anim_t   led_anim_table[LED_ANIMS_MAX];
@@ -26,6 +29,9 @@ bool led_anim_valid(const led_anim_t *anim) {
 }
 
 const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index) {
+#if defined(APP_PROFILE_ENABLE)
+    if (layer == _APP) return app_profile_led_anim(dpad, index); // the app profile's (R3)
+#endif
     if (dpad ? index >= RGB_DPAD_COUNT * 2 : index >= RGB_LEDMAP_PER_HALF * 2) return NULL;
     const led_anim_t *table = led_anim_table;
     uint8_t           count = led_anim_count;
@@ -45,6 +51,9 @@ const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index) {
 }
 
 const led_anim_t *layer_anim_for(uint8_t layer, uint8_t target) {
+#if defined(APP_PROFILE_ENABLE)
+    if (layer == _APP) return app_profile_anim(target);
+#endif
     const led_anim_t *table = led_anim_table;
     uint8_t           count = led_anim_count;
     uint8_t           entry = LED_ANIM_NONE, targets = 0;

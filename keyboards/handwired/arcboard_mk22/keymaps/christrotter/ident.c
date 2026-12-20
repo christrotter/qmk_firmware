@@ -23,7 +23,8 @@
 enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 
 #if defined(APP_PROFILE_ENABLE)
-#    define FEATURE_PROFILES 4 // 3: key and thumb colours (5.10.0); 4: the wing panel's colours, slots 0xf6-0xf9 (5.29.0)
+#    define FEATURE_PROFILES 5 // 3: key and thumb colours (5.10.0); 4: the wing panel's colours, slots 0xf6-0xf9 (5.29.0);
+                              // 5: led animations, entry types 2-4, slots 0xfa and 0xfb (5.32.0)
 #    define FEATURE_KEYCODES 1
 #else
 #    define FEATURE_PROFILES 0

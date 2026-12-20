@@ -70,19 +70,22 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
     return (hsv_t){0, 0, 0};
 }
 
-// the animation a led whose colour falls through to `found` gets from a layer above it (led-animations.md, R2): the
-// highest active one whose own animation runs on its leds. none for _APP's yet (R3)
-static const led_anim_t *fall_through_anim(int8_t found) {
+// the animation a led whose colour falls through to `found` gets from a layer above it: the app profile's for that led
+// when _APP is one of them (R3: a profile animates its slot whatever colour the key shows), else the highest active
+// one whose own animation runs on its leds (R2; *wave: construction as moving stripes)
+static const led_anim_t *fall_through_anim(int8_t found, bool dpad, uint16_t map_index, bool *wave) {
     if (found < 0) return NULL;
     for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer > found; layer--) {
-        if (!layer_state_is(layer) || layer == _APP) continue;
-        const led_anim_t *anim = layer_anim_for(layer, LED_ANIM_TARGET_LEDS);
+        if (!layer_state_is(layer)) continue;
+        const led_anim_t *anim = layer == _APP ? led_anim_for(layer, dpad, map_index) : NULL;
+        *wave = anim == NULL;
+        if (!anim) anim = layer_anim_for(layer, LED_ANIM_TARGET_LEDS);
         if (anim) return anim;
     }
     return NULL;
 }
 
-// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c; not _APP's yet),
+// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c; _APP's the profile's),
 // else as a layer it falls through has its own (R2)
 static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_t layer, bool dpad, uint16_t map_index) {
     if (is_off_color(hsv.h, hsv.s)) {
@@ -90,14 +93,15 @@ static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_
         return;
     }
     hsv.v = val;
-    const led_anim_t *anim = layer >= 0 && layer != _APP ? led_anim_for(layer, dpad, map_index) : NULL;
+    const led_anim_t *anim = layer >= 0 ? led_anim_for(layer, dpad, map_index) : NULL;
     if (anim) {
         led_anim_draw(led, hsv, anim, false);
         return;
     }
-    anim = fall_through_anim(layer);
+    bool wave = false;
+    anim      = fall_through_anim(layer, dpad, map_index, &wave);
     if (anim) {
-        led_anim_draw(led, hsv, anim, true);
+        led_anim_draw(led, hsv, anim, wave);
         return;
     }
 

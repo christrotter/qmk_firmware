@@ -767,6 +767,20 @@ The host asks for index 0, 1, … until it reaches the count. A keyboard that do
 
 Subtype `0x05` (bypass) is reserved.
 
+**Led animations** (firmware 5.32.0, `led-animations.md` R3): three more entry types. A profile has its own table of up
+to 8 animations, resolved by the host from the board's presets (`layers.json`'s `animations`):
+
+| Type | Slot | Bytes 2-7 |
+|---|---|---|
+| 2 animation | `0xFA` | the table entry (0-7), effect, depth, flags (1 stagger, 2 colour, 4 colour2), period (ms, big-endian) |
+| 3 animation colours | `0xFA` | the table entry, colour h, s, colour2 h, s, 0 |
+| 4 animate | a key or dpad slot, or `0xFB` for the profile's own | the table entry, then on `0xFB` its targets (1 the leds that fall through it, 2 the fin, 4 WLED), else 0; then 0s |
+
+In the file a slot's `anim` and the profile's `animation` are cells as `layers.json`'s (a preset's name, or `{"preset",
+...tuning}`, the profile's with `targets`). A slot's animation runs on its led whatever colour it shows (the profile's,
+or a lower layer's when it sets none, unless that layer animates it itself). Older firmware counts the entries as
+ignored.
+
 **Rules:**
 - **Empty profile:** count 0 and no label. `_APP` turns off, and the board behaves exactly like the base layer. That's what the host sends for an app with no profile.
 - **Resend:** the host treats status 0 or 1 as delivered. With no ack within 250 ms, or status 2, it sends the whole profile again with a new generation, up to 3 times, then logs and waits for the next app switch. It also resends on connect, since a keyboard that reset has lost its profile.

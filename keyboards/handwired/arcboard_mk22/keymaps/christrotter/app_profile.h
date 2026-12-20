@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "color.h"
+#include "led_anims.h"
 
 #define APP_PROFILE_LABEL_LEN 8 // label bytes on the wire and in the sync; not NUL-terminated when full
 
@@ -41,3 +42,8 @@ bool app_profile_encoder_colour(uint8_t encoder, uint8_t which, hsv_t *hsv);
 // both halves: the live profile's colour for a wing panel part (half 0 left; part rgb_ledmaps.h's PANEL_*, 0 the logo,
 // 1 its surround); false when it sets none (5.29.0)
 bool app_profile_panel_colour(uint8_t half, uint8_t part, uint8_t *h, uint8_t *s);
+// both halves: the live profile's animation for a key (index as app_profile_key_colour's) or dpad led (as
+// app_profile_dpad_colour's), NULL for none; the slave has only its own half's (5.32.0, led-animations.md R3)
+const led_anim_t *app_profile_led_anim(bool dpad, uint16_t index);
+// both halves: the profile's own animation if it runs on target (a LED_ANIM_TARGET_*), NULL for none
+const led_anim_t *app_profile_anim(uint8_t target);

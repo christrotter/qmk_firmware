@@ -5,7 +5,7 @@ adds a second channel, which works under bright light, for colour-blind eyes and
 looks good. This doc keeps the design, the decisions as they're made, what's open and the releases. It spans this firmware,
 qmk-hid-host (the host, the menu-bar app, `devices/`) and wled-pipeline.
 
-Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
+Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
 
 ## Where it starts from
 
@@ -124,6 +124,21 @@ compares pixels, so it draws at a fixed time).
   which is worked out from `g_rgb_timer` (in step on both halves) and the led's x. The meeting keys, the startup charge
   and sleep still draw over it. `scans` measures it before R1 is done.
 
+## R3: app profiles
+
+- `profiles.json`: a slot's `anim` (keys and dpad directions; encoders are R4, the pedals R6) and the profile's
+  `animation` with its targets, cells as `layers.json`'s, against the board's presets (the sync worker hands them to
+  the pusher, `led_anims::publish`, which reloads the profiles when they change).
+- The push (`app-profiles.md`, entry types 2-4): the profile's own table of up to 8, each slot's entry, the profile's
+  own on slot `0xFB`. `_IDENT` profiles 5, firmware 5.32.0.
+- The keyboard: `_APP` animates as a layer does (its leds, the keys that fall through it, the fin, WLED). A slot's
+  animation runs on its led whatever colour it shows, unless the colour comes from a layer that animates it itself
+  (a profile often animates a key without recolouring it). The master sends the slave half its part over
+  `RPC_ID_USER_APP_KEY_SYNC` (QMK's 32 transaction ids are all used; told apart by size), only while the profile has
+  animations and once after a change.
+- The app: the profile editor's Animate row with Keys / Fin / WLED; a key or dpad slot's Animate in the key editor;
+  the board animates them.
+
 ## R2: layers
 
 - `layers.json`'s layer `animation`, optional (none without it), after `colour`: a preset's name, or `{"preset": NAME,
@@ -211,3 +226,5 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
   user: "it works". R1 done.
 - 2026-12-20: R2 built (5.31.0: a layer's own animation on its fall-through keys, fin and WLED) and flashed. The user:
   the stripes look "interesting", to come back to later; commit and keep moving.
+- 2026-12-20: R3 built (5.32.0: app profiles animate, their slots and themselves) and flashed on both halves. The user:
+  works; commit and keep moving.

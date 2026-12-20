@@ -49,7 +49,7 @@ One table for every device. A feature's version means the same on each: a device
 
 | Byte | Feature | Versions | Keyboard 5.15.0 | Pedals 1.2.0 |
 |---|---|---|---|---|
-| 0 | app profiles (`_PROFILE`, `0x0A`): reads the push, keeps the slots it has, **acks the commit** | 1 = the 3.0.0 push; 2 = encoder colours (5.9.0); 3 = key and thumb colours (5.10.0); 4 = the wing panel's colours, slots `0xF6`-`0xF9` (5.29.0) | 4 | 3 (new: the ack) |
+| 0 | app profiles (`_PROFILE`, `0x0A`): reads the push, keeps the slots it has, **acks the commit** | 1 = the 3.0.0 push; 2 = encoder colours (5.9.0); 3 = key and thumb colours (5.10.0); 4 = the wing panel's colours, slots `0xF6`-`0xF9` (5.29.0); 5 = led animations, entry types 2-4, slots `0xFA`, `0xFB` (5.32.0, `led-animations.md` R3) | 5 | 3 (new: the ack) |
 | 1 | custom keycodes (`_PROFILE` subtype `0x06`): lists its own keycodes for profiles | 1 = 3.0.0 | 1 | 0 (pedal slots take QMK keycodes only) |
 | 2 | keyboard files (`_FILES`, `0x0C`) | 1 = 3.4.0 base; 2 = `SYNC_BEGIN` / `SYNC_END` (3.6.0) | 2 | 0 |
 | 3 | the layers overlay (`_LAYERS`, `0x10`) | 1 = 5.11.0; 2 = encoder leds, entry kind 5 (5.17.0); 3 = the factory layers on the flash, `layers.bin` format 2 (5.18.0); 4 = each layer's label and colour, entry kinds 6 and 7 (5.20.0); 5 = live edits, `_LAYERS` `0x03`-`0x05` (5.21.0, `live-layer-edits.md`); 6 = `layers.bin` format 3, the cells that differ from the factory file (5.22.0); 7 = `layers.bin` format 4, the keycode section: text, macros, tap / holds (5.27.0, `custom-keycodes.md`); 8 = the wing panel's colours, entry kind 8 (5.28.0); 9 = led animations, entry kinds 9 and 10 (5.30.0, `led-animations.md`); 10 = a layer's own animation, entry kind 11, and `_WLED` carrying it (5.31.0) | 1 | 0 |
