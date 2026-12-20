@@ -64,3 +64,16 @@ bool led_anim_rgb(uint16_t led, hsv_t hsv, const led_anim_t *anim, bool wave, rg
 void led_anim_draw(uint16_t led, hsv_t hsv, const led_anim_t *anim, bool wave);
 // whether an entry can be drawn: a known effect and a period
 bool led_anim_valid(const led_anim_t *anim);
+
+// demo mode (R5, 5.34.0): every key, dpad and encoder led, the layer fin and WLED run each of the board's presets in
+// turn, LED_ANIM_DEMO_MS each, from `at` (g_rgb_timer, the same on both halves), until a key is pressed. the master
+// starts it from the host's _DEMO packet and keeps the slave in step through the ui sync
+#ifndef LED_ANIM_DEMO_MS
+#    define LED_ANIM_DEMO_MS 6000
+#endif
+void              led_anim_demo_start(void);              // master: from the host
+void              led_anim_demo_stop(void);               // master
+void              led_anim_demo_task(void);               // master, every pass: a key press ends it; WLED follows each preset
+void              led_anim_demo_set(bool on, uint32_t at); // slave: from the ui sync
+bool              led_anim_demo_on(uint32_t *at);          // both halves: whether it's on, and since when
+const led_anim_t *led_anim_demo(void);                     // both halves: the preset running now; NULL when off

@@ -81,6 +81,7 @@ static const uint8_t features[] = {
     0,                // 14 the pedals' layers (a pedal feature)
     1,                // 15 the layer state (_LAYER_STATE, 0x14) and pedal layer keys (_LAYER 0x10 / 0x11)
     1,                // 16 scan telemetry (_TELEMETRY, 0x15)
+    1,                // 17 demo mode (_DEMO, 0x16; led-animations.md R5, 5.34.0)
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");
 

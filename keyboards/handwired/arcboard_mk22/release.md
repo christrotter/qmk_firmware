@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.34.0 | 2026-12-20 | demo mode | minor | yes | yes | demo mode (led-animations.md R5): from the host's `_DEMO` packet every key, dpad and encoder led, the layer fin and WLED run each of the board's presets in turn until a key is pressed; the ui sync carries it to the other half; `_IDENT` byte 17 |
 | 5.33.0 | 2026-12-20 | encoder animations | minor | yes | yes | the encoders' still colour can animate and a turn can show as a meter that fills with turn speed (led-animations.md R4), per layer (entry kinds 9 sub 2 and 12) and per app profile (entry types 4 and 5 on the encoder's led slot); `_IDENT` layers 11, profiles 6 |
 | 5.32.0 | 2026-12-20 | app profile animations | minor | yes | yes | an app profile can animate its slots and itself (led-animations.md R3), as a layer does: entry types 2-4 on the push, `_APP`'s leds, fall-through keys, fin and WLED; the key colours' split rpc carries them to the other half; `_IDENT` profiles 5 |
 | 5.31.0 | 2026-12-20 | layer animations | minor | no | yes | a layer can have its own animation (led-animations.md R2), on the leds that fall through it to a lower layer (construction as moving stripes), its fin and WLED's layer segment, by its targets; entry kind 11, `_WLED` carries it; `_IDENT` layers 10 |
@@ -121,6 +122,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.34.0 (2026-12-20, demo mode)
+
+- minor; both halves (the ui sync grows by the demo's state, so an older half ignores the new message: flash both);
+  host: needs qmk-hid-host's side of R5, which sends `_DEMO` when the app's Start Demo is pressed.
+- `_DEMO` (`0x16`, host to keyboard): type id 1 starts demo mode, 0 ends it. While it's on, every key, dpad and encoder
+  led runs the board's presets one after another, `LED_ANIM_DEMO_MS` (6 s) each, in the table's order (the layer
+  file's when it has animations), construction as moving stripes; the layer fin too, and `_WLED` carries each preset
+  as a layer animation, so WLED's layer segment follows. A led keeps its colour unless the preset has its own; white
+  leds show the base effect as ever.
+- A key press ends it (the key still does what it does), as does the keyboard sleeping (the screen timeout or
+  `UI_SLEEP`); WLED goes back to the layer's own. The trackball and encoders don't end it.
+- `_IDENT` byte 17 (demo mode) 1.
 
 ### 5.33.0 (2026-12-20, encoder animations)
 

@@ -8,6 +8,9 @@
 #include QMK_KEYBOARD_H
 #include "lib/lib8tion/lib8tion.h"
 #include "led_anims.h"
+#if defined(RAW_ENABLE)
+#    include "hid_functionality.h"
+#endif
 #if defined(LAYERS_OVERLAY_ENABLE)
 #    include "layers_overlay.h"
 #endif
@@ -28,6 +31,79 @@ extern const uint8_t      layer_anim_layers;
 
 bool led_anim_valid(const led_anim_t *anim) {
     return anim->effect >= LED_ANIM_BREATHE && anim->effect < LED_ANIM_EFFECTS && anim->period > 0;
+}
+
+// MARK: demo mode (R5)
+
+static bool     demo_on;
+static uint32_t demo_at;       // g_rgb_timer when it started
+static uint32_t demo_activity; // master: the matrix's last activity when it started; a newer one ends it
+
+// the table the layers use now: the layer file's when it has animations, else the compiled one
+static const led_anim_t *active_table(uint8_t *count) {
+    const led_anim_t *table = led_anim_table;
+    *count                  = led_anim_count;
+#if defined(LAYERS_OVERLAY_ENABLE)
+    if (layers_overlay_anims(&table)) *count = LED_ANIMS_MAX;
+#endif
+    return table;
+}
+
+const led_anim_t *led_anim_demo(void) {
+    if (!demo_on) return NULL;
+    uint8_t           count;
+    const led_anim_t *table = active_table(&count);
+    uint8_t           valid = 0;
+    for (uint8_t i = 0; i < count; i++) valid += led_anim_valid(&table[i]);
+    if (!valid) return NULL;
+    uint8_t k = ((g_rgb_timer - demo_at) / LED_ANIM_DEMO_MS) % valid;
+    for (uint8_t i = 0; i < count; i++) {
+        if (led_anim_valid(&table[i]) && k-- == 0) return &table[i];
+    }
+    return NULL;
+}
+
+bool led_anim_demo_on(uint32_t *at) {
+    if (at) *at = demo_at;
+    return demo_on;
+}
+
+void led_anim_demo_set(bool on, uint32_t at) {
+    demo_on = on;
+    demo_at = at;
+}
+
+void led_anim_demo_start(void) {
+    demo_on       = true;
+    demo_at       = g_rgb_timer;
+    demo_activity = last_matrix_activity_time();
+}
+
+void led_anim_demo_stop(void) {
+    if (!demo_on) return;
+    demo_on = false;
+#if defined(RAW_ENABLE)
+    send_wled_layer(layer_state); // WLED back to the layer's own
+#endif
+}
+
+void led_anim_demo_task(void) {
+    static const led_anim_t *sent;
+    if (!demo_on) {
+        sent = NULL;
+        return;
+    }
+    if (last_matrix_activity_time() != demo_activity) {
+        led_anim_demo_stop(); // the key still does what it does
+        return;
+    }
+    const led_anim_t *now = led_anim_demo();
+    if (now != sent) {
+        sent = now;
+#if defined(RAW_ENABLE)
+        send_wled_layer(layer_state); // WLED runs the preset too
+#endif
+    }
 }
 
 const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index) {

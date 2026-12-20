@@ -17,6 +17,7 @@
 #include "ui.h"
 #include "display_backlight.h"
 #include "sync_ui.h"
+#include "led_anims.h"
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
@@ -214,6 +215,8 @@ typedef struct {
     uint8_t config_line; // the config screen's highlighted line (enum config_line), or CONFIG_ON_TABS for the tab strip
     uint8_t config_scroll; // the config screen's line in its top row
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
+    bool    demo;       // demo mode (led_anims.c, R5), since demo_at (g_rgb_timer)
+    uint32_t demo_at;
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
     // freshly booted slave. the master only fills it in the copy it sends, so it doesn't count as a change
@@ -1456,6 +1459,7 @@ static void panel_task(void) {
 static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
     if (in_len == sizeof(ui_state)) {
         memcpy(&ui_state, in_data, sizeof(ui_state));
+        led_anim_demo_set(ui_state.demo, ui_state.demo_at);
         link_up = true;
         last_rx = timer_read32();
         if (!startup_begun && ui_state.startup_in != UI_STARTUP_UNKNOWN) {
@@ -1522,6 +1526,9 @@ static void ui_sync_task(void) {
     ui_state.mouse_lock = get_auto_mouse_toggle();
     ui_state.sync       = sync_ui_state();
     ui_state.flash_run  = firmware_flash_run();
+    if (ui_asleep()) led_anim_demo_stop(); // the screen timeout (or UI_SLEEP) ends a demo: the sleep look takes over
+    led_anim_demo_task();
+    ui_state.demo = led_anim_demo_on(&ui_state.demo_at);
 #if defined(MEETING_ENABLE)
     ui_state.meeting = meeting_state();
 #endif

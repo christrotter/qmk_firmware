@@ -5,7 +5,7 @@ adds a second channel, which works under bright light, for colour-blind eyes and
 looks good. This doc keeps the design, the decisions as they're made, what's open and the releases. It spans this firmware,
 qmk-hid-host (the host, the menu-bar app, `devices/`) and wled-pipeline.
 
-Status: R4 on the board 2026-12-20 (firmware 5.33.0 on both halves, the host, the app; the user: "works"). R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
+Status: R5 (demo mode) built 2026-12-20 (firmware 5.34.0, the host, the app), not yet flashed. R4 on the board 2026-12-20 (firmware 5.33.0 on both halves, the host, the app; the user: "works"). R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R3 on the board 2026-12-20 (firmware 5.32.0 on both halves; the host, the app; the user: "works"). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
 
 ## Where it starts from
 
@@ -36,6 +36,7 @@ Status: R4 on the board 2026-12-20 (firmware 5.33.0 on both halves, the host, th
 | 2026-12-20 | The fins can animate, as a layer's target | the user |
 | 2026-12-20 | The VU meter is driven by how fast the encoder turns (rising with each step, decaying when it stops), on the keyboard alone, no host packet (open question 4) | the user |
 | 2026-12-20 | An encoder's still colour can take an animation, as a key's led does | the user |
+| 2026-12-20 | Demo mode cycles every preset across the board (keys, dpad, encoders, fin, WLED); a key press ends it; sleep stays as it is for now (open questions 2 and 3) | the user |
 | 2026-12-20 | Demo mode is a state set from the app's config, separate from sleep. Sleep is in effect a board-wide, cross-device (keyboard and WLED) animation | the user |
 | 2026-12-20 | QMK's single-mode system isn't the engine; its effect maths is reused per led in the keymap's renderer | proposed, not rejected |
 | 2026-12-20 | Positions come from qmk-hid-host's device definition (`devices/arcboard_mk22.json`, the board as the app draws it), written into `keyboard.json` by `tools/led-positions.py` there, so the app's drawing and QMK's positions have one source | R0 |
@@ -61,10 +62,9 @@ Asked 2026-12-20 (the second round), not yet answered; none blocks R1's key anim
 
 1. WLED can't match the keyboard frame for frame: is the nearest WLED effect per preset (Breathe, Colorloop, Solid
    Pattern stripes) close enough? (R2)
-2. Does sleep become a preset in this system (defined in the template, replacing `SLEEP_RGB_MODE` and the hard-coded
-   Twinklefox), or stay as it is? (R5)
-3. Demo mode: one board-wide preset, a cycle through every preset, or a showcase of the layers' own? How does it end (a
-   key, the app, a timeout)? (R5)
+2. ~~Does sleep become a preset?~~ Not for now: it stays as it is (the user, 2026-12-20).
+3. ~~Demo mode: what does it show, and how does it end?~~ A cycle through every preset; a key press ends it (the user,
+   2026-12-20; R5).
 4. ~~The VU meter: driven by how fast the encoder turns, or by a real value?~~ Turn speed (the user, 2026-12-20; R4).
 5. Release order (below): is it right?
 
@@ -124,6 +124,20 @@ compares pixels, so it draws at a fixed time).
 - Each frame, `layer_stack_color` also says which layer the colour came from; that layer's cell picks the animation,
   which is worked out from `g_rgb_timer` (in step on both halves) and the led's x. The meeting keys, the startup charge
   and sleep still draw over it. `scans` measures it before R1 is done.
+
+## R5: demo mode
+
+- Started from the app: Settings' Keyboard section has Demo: Start Demo and Stop. The app writes `demo-request.json`
+  next to the config (`{"action": "start" | "stop"}`), and the host's demo provider (`providers/demo.rs`) takes it and
+  sends `_DEMO` (`0x16`, `BA CE 16 <1 | 0>`), only to a device whose `_IDENT` byte 17 is 1 (the keyboard, 5.34.0).
+- The keyboard (`led_anims.c`'s `led_anim_demo_*`): every key, dpad and encoder led and the layer fin run the board's
+  presets one after another (the table in use: the layer file's when it has animations, else the compiled one), 6 s
+  each (`LED_ANIM_DEMO_MS`), from the moment it started in `g_rgb_timer`, so both halves pick the same one; a led keeps
+  its colour unless the preset has its own, construction runs as moving stripes. `_WLED` carries each preset as a layer
+  animation, so WLED's layer segment follows. The ui sync carries the demo's state and start to the slave half.
+- A key press (the matrix, not the trackball or the encoders) ends it, and the key still does what it does; the keyboard
+  sleeping ends it too (the screen timeout or `UI_SLEEP`: the sleep look takes over). WLED goes back to the layer's.
+- Not in it: the panel, the pedals (R6), sleep (stays as it is).
 
 ## R4: encoders
 
@@ -251,3 +265,5 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
   works; commit and keep moving.
 - 2026-12-20: R4's questions: the meter by turn speed, and still animations on the encoders (the user). R4 built
   (5.33.0), the host and the app deployed, flashed on both halves. The user: works; commit and keep moving.
+- 2026-12-20: R5's questions (the user): demo cycles every preset, a key press ends it, sleep stays as it is. R5 built
+  (5.34.0), the host and the app deployed; to flash and try.

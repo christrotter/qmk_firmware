@@ -93,7 +93,12 @@ static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_
         return;
     }
     hsv.v = val;
-    const led_anim_t *anim = layer >= 0 ? led_anim_for(layer, dpad, map_index) : NULL;
+    const led_anim_t *anim = led_anim_demo(); // demo mode: every led runs the preset, construction as moving stripes (R5)
+    if (anim) {
+        led_anim_draw(led, hsv, anim, true);
+        return;
+    }
+    anim = layer >= 0 ? led_anim_for(layer, dpad, map_index) : NULL;
     if (anim) {
         led_anim_draw(led, hsv, anim, false);
         return;
@@ -254,7 +259,7 @@ static void set_indicator_fins(uint16_t base) {
         }
         fin_rgb[fin] = hsv_to_rgb(hsv);
         // the layer fin runs the layer's own animation when it's set on the fin (led-animations.md, R2)
-        const led_anim_t *anim = fin == 0 && fin_solid[0] ? layer_anim_for(layer, LED_ANIM_TARGET_FIN) : NULL;
+        const led_anim_t *anim = !(fin == 0 && fin_solid[0]) ? NULL : led_anim_demo() ? led_anim_demo() : layer_anim_for(layer, LED_ANIM_TARGET_FIN);
         rgb_t             animated;
         if (anim && led_anim_rgb(base + RGB_INDICATOR_START, hsv, anim, false, &animated)) fin_rgb[fin] = animated;
     }

@@ -138,7 +138,7 @@ static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is
 // an encoder's still animation and turn style down the layer stack (R4): the highest active layer that sets each,
 // whichever layer the colour comes from; sides without one
 static const led_anim_t *enc_leds_anim(uint8_t encoder, uint8_t *style) {
-    const led_anim_t *anim = NULL;
+    const led_anim_t *anim = led_anim_demo(); // demo mode: the preset on every encoder's still colour (R5)
     *style                 = 0;
     for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer >= 0 && !(anim && *style); layer--) {
         if (!layer_state_is(layer) && layer != 0) continue;

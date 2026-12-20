@@ -70,7 +70,8 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         // the layer's own animation when it runs on WLED (led-animations.md, R2, 5.31.0): data[7] its effect (0 none),
         // [8..9] its period (ms, big-endian), [10] its depth, [11] its flags, [12..14] colour2 as rgb; its colour, when
         // it has one (construction's yellow), in [4..6] over the layer's. the host picks WLED's nearest effect
-        const led_anim_t *anim = layer_anim_for(layer, LED_ANIM_TARGET_WLED);
+        // demo mode's preset (R5) over the layer's own
+        const led_anim_t *anim = led_anim_demo() ? led_anim_demo() : layer_anim_for(layer, LED_ANIM_TARGET_WLED);
         if (anim) {
             data[7]  = anim->effect;
             data[8]  = anim->period >> 8;
@@ -465,6 +466,13 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
                 break;
             case _IDENT:
                 ident_receive(data);
+                break;
+            case _DEMO: // led-animations.md R5: data[3] 1 starts demo mode, 0 ends it
+                if (data[3]) {
+                    led_anim_demo_start();
+                } else {
+                    led_anim_demo_stop();
+                }
                 break;
             // case _DRAGSCROLL:
             //     kb_set_pointer_dragscroll_enabled(!kb_get_pointer_dragscroll_enabled());
