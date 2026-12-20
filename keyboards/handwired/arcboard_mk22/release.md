@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.31.0 | 2026-12-20 | layer animations | minor | no | yes | a layer can have its own animation (led-animations.md R2), on the leds that fall through it to a lower layer (construction as moving stripes), its fin and WLED's layer segment, by its targets; entry kind 11, `_WLED` carries it; `_IDENT` layers 10 |
 | 5.30.0 | 2026-12-20 | led animations | minor | no | yes | key and dpad leds can animate (led-animations.md R1): breathe, pulse, blink, construction, rainbow, in step or staggered across the board, as set on the layer the colour comes from; presets from the template (1.2.0), compiled in or from `layers.bin` (entry kinds 9, 10); `_IDENT` layers 9 |
 | 5.29.1 | 2026-12-20 | led positions | patch | no | no | every led has its real place in `keyboard.json`'s rgb matrix layout (led-animations.md R0), written by qmk-hid-host's `tools/led-positions.py` from its device definition; nothing reads them yet, so the keyboard looks and acts as before |
 | 5.29.0 | 2026-12-20 | the wing panel in app profiles | minor | yes | yes | an app profile can set the wing panel's colours, the logo and its surround on each half (slots `0xF6`-`0xF9`), shown while `_APP` is on, as a key's colour is |
@@ -118,6 +119,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.31.0 (2026-12-20, layer animations)
+
+- minor; not both halves (each draws its own leds and fins); host: the layer file's layer animations and WLED's side
+  need qmk-hid-host's side of R2.
+- `layers.json`'s layer `animation` (a preset's name, or `{"preset", ...tuning, "targets"}`; targets `leds`, `fin`,
+  `wled`, `["leds", "fin"]` without them), compiled into `layers.c`'s `layer_anims` or from `layers.bin` (entry kind
+  11: the table entry, then the targets).
+- `rgb_ledmaps.c`: a led with no animation of its own on the layer its colour comes from takes the highest active
+  layer above that one whose animation runs on its leds; construction runs there as diagonal stripes moving across the
+  board (`led_anim_rgb`'s wave). The layer fin runs it when it's on the fin.
+- `_WLED` adds the animation when it's on WLED: `data[7]` effect, `[8..9]` period, `[10]` depth, `[11]` flags,
+  `[12..14]` colour2; its own colour in `[4..6]`. Older hosts ignore it. `_IDENT` layers byte 10.
 
 ### 5.30.0 (2026-12-20, led animations)
 

@@ -70,7 +70,20 @@ static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, 
     return (hsv_t){0, 0, 0};
 }
 
-// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c; not _APP's yet)
+// the animation a led whose colour falls through to `found` gets from a layer above it (led-animations.md, R2): the
+// highest active one whose own animation runs on its leds. none for _APP's yet (R3)
+static const led_anim_t *fall_through_anim(int8_t found) {
+    if (found < 0) return NULL;
+    for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer > found; layer--) {
+        if (!layer_state_is(layer) || layer == _APP) continue;
+        const led_anim_t *anim = layer_anim_for(layer, LED_ANIM_TARGET_LEDS);
+        if (anim) return anim;
+    }
+    return NULL;
+}
+
+// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c; not _APP's yet),
+// else as a layer it falls through has its own (R2)
 static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_t layer, bool dpad, uint16_t map_index) {
     if (is_off_color(hsv.h, hsv.s)) {
         rgb_matrix_set_color(led, 0, 0, 0);
@@ -79,7 +92,12 @@ static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_
     hsv.v = val;
     const led_anim_t *anim = layer >= 0 && layer != _APP ? led_anim_for(layer, dpad, map_index) : NULL;
     if (anim) {
-        led_anim_draw(led, hsv, anim);
+        led_anim_draw(led, hsv, anim, false);
+        return;
+    }
+    anim = fall_through_anim(layer);
+    if (anim) {
+        led_anim_draw(led, hsv, anim, true);
         return;
     }
 
@@ -231,6 +249,10 @@ static void set_indicator_fins(uint16_t base) {
             hsv.v = 0;
         }
         fin_rgb[fin] = hsv_to_rgb(hsv);
+        // the layer fin runs the layer's own animation when it's set on the fin (led-animations.md, R2)
+        const led_anim_t *anim = fin == 0 && fin_solid[0] ? layer_anim_for(layer, LED_ANIM_TARGET_FIN) : NULL;
+        rgb_t             animated;
+        if (anim && led_anim_rgb(base + RGB_INDICATOR_START, hsv, anim, false, &animated)) fin_rgb[fin] = animated;
     }
     write_fins(base, fin_rgb);
 }

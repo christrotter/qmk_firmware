@@ -5,7 +5,7 @@ adds a second channel, which works under bright light, for colour-blind eyes and
 looks good. This doc keeps the design, the decisions as they're made, what's open and the releases. It spans this firmware,
 qmk-hid-host (the host, the menu-bar app, `devices/`) and wled-pipeline.
 
-Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset). R2 next.
+Status: R0 done 2026-12-20 (firmware 5.29.1, positions in `keyboard.json`, checked against the board by the overlay). R2 on the board 2026-12-20 (firmware 5.31.0, the host, the app); the layer's construction stripes to look at again (the user: "interesting... we'll come back to that"), WLED's effects not yet judged. R1 done 2026-12-20: firmware 5.30.0 on both halves (template 1.2.0's presets), the host (`layers.json`, `layers.bin`, live edits), the app's key editor (Animate) and the board animating, all checked on the board by the user; the scans unchanged (median 3,090 a second before, 3,103 after). Left from it: a mild flicker the user saw in the dpad's rainbow, not looked into; presets are edited in `layers.json` only (the app tunes a key, not a preset).
 
 ## Where it starts from
 
@@ -124,6 +124,28 @@ compares pixels, so it draws at a fixed time).
   which is worked out from `g_rgb_timer` (in step on both halves) and the led's x. The meeting keys, the startup charge
   and sleep still draw over it. `scans` measures it before R1 is done.
 
+## R2: layers
+
+- `layers.json`'s layer `animation`, optional (none without it), after `colour`: a preset's name, or `{"preset": NAME,
+  ...tuning, "targets": [...]}`, its tuning as a key cell's; `targets` one or more of `leds`, `fin`, `wled`, `["leds",
+  "fin"]` without it (WLED, which could get tiring, is ticked by hand). Not on a host layer yet (`_APP` is R3). Merged
+  and synced as the layer's label and colour are (cell `layer.animation`).
+- **leds**: a led whose colour falls through the layer (to a lower one) and has no animation of its own there takes the
+  highest active layer above it with an animation on its leds (`rgb_ledmaps.c`'s `fall_through_anim`). A key's own wins
+  (key over layer). Construction runs there as diagonal stripes, 24 units a pair (about four keys), moving one pair
+  along per period (`led_anim_rgb`'s wave); the other effects as on a key, stagger included. The bottom layer has
+  nothing falling through it, so its animation only shows on the fin and WLED.
+- **fin**: the layer fin runs it (one colour per fin, so construction alternates there).
+- **wled**: `_WLED` adds the animation (`data[7]` effect, `[8..9]` period, `[10]` depth, `[11]` flags, `[12..14]`
+  colour2, its colour in `[4..6]`), and the host runs WLED's nearest on the layer segment (`keyboard.rs`'s
+  `wled_layer_payload`, proposed for open question 1): breathe Breathe (2), pulse Heartbeat (100), blink Blink (1),
+  construction Running (15, moving bands of its two colours), rainbow Colorloop (8), or Rainbow (9) when staggered; its
+  second colour colour2, or its colour dimmed by the depth; WLED's speed guessed from the period
+  (`256 - period / 40`). Without one the segment is set back to Solid.
+- `layers.bin` entry kind 11 (its table entry and targets), `_IDENT` layers 10, firmware 5.31.0. The app: the base layer's
+  page has the layer's Animate row (the key editor's controls) and Keys / Fin / WLED; the board animates the keys that
+  fall through the shown layer and its fin.
+
 ## R0: positions
 
 `tools/led-positions.py` in qmk-hid-host works out every led's place and writes `keyboard.json`'s
@@ -187,3 +209,5 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
   leds being close together. Then the app: the key editor's Animate section (preset, cycle, depth, stagger, the tuning
   kept on the cell) and the board animating each led as the firmware does (not in step with the keyboard's clock); the
   user: "it works". R1 done.
+- 2026-12-20: R2 built (5.31.0: a layer's own animation on its fall-through keys, fin and WLED) and flashed. The user:
+  the stripes look "interesting", to come back to later; commit and keep moving.

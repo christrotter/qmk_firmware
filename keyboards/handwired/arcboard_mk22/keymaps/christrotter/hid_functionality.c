@@ -6,6 +6,7 @@
 #include "raw_hid.h"
 #include "hid_functionality.h"
 #include "ident.h"
+#include "led_anims.h"
 #if defined(STORAGE_ENABLE)
 #    include "storage_fs.h"
 #endif
@@ -66,6 +67,25 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[4] = rgb.r;
         data[5] = rgb.g;
         data[6] = rgb.b;
+        // the layer's own animation when it runs on WLED (led-animations.md, R2, 5.31.0): data[7] its effect (0 none),
+        // [8..9] its period (ms, big-endian), [10] its depth, [11] its flags, [12..14] colour2 as rgb; its colour, when
+        // it has one (construction's yellow), in [4..6] over the layer's. the host picks WLED's nearest effect
+        const led_anim_t *anim = layer_anim_for(layer, LED_ANIM_TARGET_WLED);
+        if (anim) {
+            data[7]  = anim->effect;
+            data[8]  = anim->period >> 8;
+            data[9]  = anim->period & 0xFF;
+            data[10] = anim->depth;
+            data[11] = anim->flags;
+            if (anim->flags & LED_ANIM_COLOUR) {
+                const rgb_t own = hsv_to_rgb((hsv_t){anim->h, anim->s, 255});
+                data[4] = own.r, data[5] = own.g, data[6] = own.b;
+            }
+            if (anim->flags & LED_ANIM_COLOUR2) {
+                const rgb_t two = hsv_to_rgb((hsv_t){anim->h2, anim->s2, 255});
+                data[12] = two.r, data[13] = two.g, data[14] = two.b;
+            }
+        }
     #    endif
         printf("Raw-hid: Send WLED layer data: %u %u %u %u rgb %u %u %u\n", data[0], data[1], data[2], data[3], data[4], data[5], data[6]);
         raw_hid_send(data, 32);

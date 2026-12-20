@@ -347,6 +347,18 @@ const dpad_animmap dpad_animmaps[] = {
     [_APP]     = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
     [_MGMT]    = {[0 ... RGB_DPAD_COUNT * 2 - 1] = A_NONE},
 };
+
+// each layer's own animation (R2): its entry and its LED_ANIM_TARGET_*s
+const layer_anim_t layer_anims[] = {
+    [_QWERTY]  = {A_NONE, 0},
+    [_MOUSE]   = {A_NONE, 0},
+    [_SYMBOLS] = {A_NONE, 0},
+    [_NAV]     = {A_NONE, 0},
+    [_RECT]    = {A_NONE, 0},
+    [_APP]     = {A_NONE, 0},
+    [_MGMT]    = {A_NONE, 0},
+};
+const uint8_t layer_anim_layers = ARRAY_SIZE(layer_anims);
 #undef A_NONE
 
 // the factory behaviours (the template's text, macro and tapHold keycodes) and the mod-taps and layer-taps with

@@ -76,6 +76,10 @@ a board, layers.json:
     ledAnims, dpadAnims: optional, no animations without them. shaped as leds and dpad: each cell ___t___ (none), a
               preset's name, or {"preset": name, ...} with the preset's fields it changes, not effect (5.30.0). A
               cell matters only where its layer gives the led its colour (rgb_ledmaps.c)
+    animation: optional, the layer's own (led-animations.md, R2, 5.31.0): a preset's name, or {"preset": name, ...}
+              as a cell, plus "targets"?: what it runs on, one or more of "leds" (those that fall through the layer to
+              a lower one, construction as moving stripes), "fin" (its layer fin) and "wled" (WLED's layer segment);
+              ["leds", "fin"] without it. Not on a host layer
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer the template's colours.encoders; ___b___ stops there at the
@@ -134,6 +138,9 @@ ANIM_FIELDS = ["effect", "period", "depth", "colour", "colour2", "stagger"]
 ANIM_PERIOD = (200, 20000)
 ANIM_TABLE_MAX = 32 # led_anims.h's LED_ANIMS_MAX
 ANIM_NONE = 255
+# a layer's own animation (R2): its targets, as led_anims.h's LED_ANIM_TARGET_*s, and those it has without "targets"
+ANIM_TARGETS = {"leds": 1, "fin": 2, "wled": 4}
+ANIM_DEFAULT_TARGETS = ["leds", "fin"]
 # the parts whose cells are colours: a name, or [hue, sat] for one without
 LED_PARTS = ["leds", "dpad", "encoderLeds", "pedalLeds", "panelLeds"]
 # what ___t___ and ___o___ are (rgb_ledmaps.h): a led [h, s] can't be either, or it would mean them
@@ -350,9 +357,15 @@ def check_layers(data):
     check_animations(data)
 
 
-def check_anim_fields(where, entry, preset):
-    """A preset's fields (preset: it is one, so effect is needed), or a cell's tuning of one."""
+def check_anim_fields(where, entry, preset, layer=False):
+    """A preset's fields (preset: it is one, so effect is needed), or a cell's tuning of one (layer: a layer's own,
+    which can also have targets)."""
     for key, value in entry.items():
+        if key == "targets" and layer:
+            if (not isinstance(value, list) or not value or len(set(value)) != len(value)
+                    or any(t not in ANIM_TARGETS for t in value)):
+                raise BadSource(f"{where}: targets is one or more of {', '.join(ANIM_TARGETS)}")
+            continue
         if key == "effect":
             if not preset:
                 raise BadSource(f"{where}: a cell can't change effect")
@@ -388,6 +401,15 @@ def check_animations(data):
             raise BadSource(f"animations.{name}: a name (letters, digits, - and _) and an object")
         check_anim_fields(f"animations.{name}", entry, True)
     for layer in data["layers"]:
+        if "animation" in layer:
+            where, cell = f"{layer['name']}: animation", layer["animation"]
+            if layer.get("host"):
+                raise BadSource(f"{where}: not on a host layer yet")
+            if isinstance(cell, dict):
+                check_anim_fields(where, cell, False, layer=True)
+            name = cell.get("preset") if isinstance(cell, dict) else cell
+            if not isinstance(name, str) or name not in presets:
+                raise BadSource(f"{where}: {name!r} isn't one of the animations")
         for part, lengths in ANIM_PARTS.items():
             if part not in layer:
                 continue
@@ -748,9 +770,35 @@ def anim_tables(data, defines):
     each led part's cells as entry numbers (ANIM_NONE for none). Entries in the order first used, layer by layer."""
     presets = data.get("animations", {})
     table, maps = [], {}
+
+    def entry_of(where, cell):
+        name = cell["preset"] if isinstance(cell, dict) else cell
+        tuning = {k: v for k, v in cell.items() if k not in ("preset", "targets")} if isinstance(cell, dict) else {}
+        fields = {**presets[name], **tuning}
+        number, period, depth, colour, colour2 = ANIM_EFFECTS[fields["effect"]]
+        where = f"{where}: {name}"
+        colour = fields.get("colour", colour)
+        colour2 = fields.get("colour2", colour2)
+        entry = (number, fields.get("period", period), fields.get("depth", depth),
+                 anim_colour(defines, where, colour) if colour is not None else None,
+                 anim_colour(defines, where, colour2) if colour2 is not None else None,
+                 bool(fields.get("stagger", False)))
+        match = next((i for i, (e, _) in enumerate(table) if e == entry), None)
+        if match is None:
+            if len(table) == ANIM_TABLE_MAX:
+                raise BadSource(f"more than {ANIM_TABLE_MAX} different animations")
+            table.append((entry, name if not tuning else f"{name}, tuned"))
+            match = len(table) - 1
+        return match
+
     for layer in data["layers"]:
         if layer.get("host"):
             continue
+        if "animation" in layer:
+            cell = layer["animation"]
+            targets = cell.get("targets", ANIM_DEFAULT_TARGETS) if isinstance(cell, dict) else ANIM_DEFAULT_TARGETS
+            maps[(layer["name"], "animation")] = (entry_of(f"{layer['name']}: animation", cell),
+                                                  sum(ANIM_TARGETS[t] for t in targets))
         for part, lengths in ANIM_PARTS.items():
             rows = layer.get(part)
             if not rows:
@@ -762,23 +810,7 @@ def anim_tables(data, defines):
                     if cell == TRANSPARENT_LED:
                         cells.append(ANIM_NONE)
                         continue
-                    name = cell["preset"] if isinstance(cell, dict) else cell
-                    fields = {**presets[name], **({k: v for k, v in cell.items() if k != "preset"} if isinstance(cell, dict) else {})}
-                    number, period, depth, colour, colour2 = ANIM_EFFECTS[fields["effect"]]
-                    where = f"{layer['name']}: {part}: {name}"
-                    colour = fields.get("colour", colour)
-                    colour2 = fields.get("colour2", colour2)
-                    entry = (number, fields.get("period", period), fields.get("depth", depth),
-                             anim_colour(defines, where, colour) if colour is not None else None,
-                             anim_colour(defines, where, colour2) if colour2 is not None else None,
-                             bool(fields.get("stagger", False)))
-                    match = next((i for i, (e, _) in enumerate(table) if e == entry), None)
-                    if match is None:
-                        if len(table) == ANIM_TABLE_MAX:
-                            raise BadSource(f"more than {ANIM_TABLE_MAX} different animations")
-                        table.append((entry, name if not isinstance(cell, dict) else f"{name}, tuned"))
-                        match = len(table) - 1
-                    cells.append(match)
+                    cells.append(entry_of(f"{layer['name']}: {part}", cell))
                 out.append(cells)
             maps[(layer["name"], part)] = out
     return table, maps
@@ -821,7 +853,12 @@ def anim_c(data, defines):
             continue
         cells = [("A_NONE" if c == ANIM_NONE else str(c)) for half in rows for c in half]
         out.append(f"    {label} = DPADMAP({', '.join(cells)}),")
-    out += ["};", "#undef A_NONE", ""]
+    out += ["};", "", "// each layer's own animation (R2): its entry and its LED_ANIM_TARGET_*s", "const layer_anim_t layer_anims[] = {"]
+    for name in names:
+        entry, targets = maps.get((name, "animation"), (None, 0))
+        label = f"[{name}]".ljust(width)
+        out.append(f"    {label} = {{{'A_NONE' if entry is None else entry}, {targets}}},")
+    out += ["};", "const uint8_t layer_anim_layers = ARRAY_SIZE(layer_anims);", "#undef A_NONE", ""]
     return out
 
 
@@ -989,9 +1026,9 @@ def canonical_json(data, head=None, tail=()):
         fields = [f'"name": {json.dumps(layer["name"])}']
         if layer.get("host"):
             fields.append('"host": true')
-        for field in ("label", "colour"):
+        for field in ("label", "colour", "animation"):
             if field in layer:
-                fields.append(f'"{field}": {json.dumps(layer[field])}')
+                fields.append(f'"{field}": {json.dumps(layer[field], sort_keys=True)}')
         if not layer.get("host"):
             for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS):
                 if field not in layer:

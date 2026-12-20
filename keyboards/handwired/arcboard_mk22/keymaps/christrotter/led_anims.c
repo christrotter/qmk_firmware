@@ -18,6 +18,8 @@ extern const uint8_t      led_anim_count;
 extern const key_animmap  key_animmaps[];
 extern const dpad_animmap dpad_animmaps[];
 extern const uint8_t      led_animmap_layers;
+extern const layer_anim_t layer_anims[];
+extern const uint8_t      layer_anim_layers;
 
 bool led_anim_valid(const led_anim_t *anim) {
     return anim->effect >= LED_ANIM_BREATHE && anim->effect < LED_ANIM_EFFECTS && anim->period > 0;
@@ -42,6 +44,24 @@ const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index) {
     return &table[entry];
 }
 
+const led_anim_t *layer_anim_for(uint8_t layer, uint8_t target) {
+    const led_anim_t *table = led_anim_table;
+    uint8_t           count = led_anim_count;
+    uint8_t           entry = LED_ANIM_NONE, targets = 0;
+#if defined(LAYERS_OVERLAY_ENABLE)
+    if (layers_overlay_anims(&table)) {
+        count = LED_ANIMS_MAX;
+        entry = layers_overlay_layer_anim(layer, &targets);
+    } else
+#endif
+        if (layer < layer_anim_layers) {
+        entry   = layer_anims[layer].entry;
+        targets = layer_anims[layer].targets;
+    }
+    if (!(targets & target) || entry >= count || !led_anim_valid(&table[entry])) return NULL;
+    return &table[entry];
+}
+
 // how far towards colour2 (or dark) the effect is at this point of its cycle, 0-255
 static uint8_t effect_level(uint8_t effect, uint8_t phase) {
     switch (effect) {
@@ -58,12 +78,20 @@ static uint8_t effect_level(uint8_t effect, uint8_t phase) {
     }
 }
 
-void led_anim_draw(uint16_t led, hsv_t hsv, const led_anim_t *anim) {
+// construction as a layer's wave: stripes this wide across the diagonal (keyboard.json units, a key is about 6),
+// each colour half of it, moving one stripe pair along per period
+#define WAVE_STRIPES 24
+
+bool led_anim_rgb(uint16_t led, hsv_t hsv, const led_anim_t *anim, bool wave, rgb_t *out) {
     uint32_t t = g_rgb_timer;
     if (anim->flags & LED_ANIM_STAGGER) {
         t += (uint32_t)g_led_config.point[led].x * anim->period / 224; // one sweep across the board per cycle
     }
-    const uint8_t phase = (uint32_t)(t % anim->period) * 256 / anim->period;
+    uint8_t phase = (uint32_t)(t % anim->period) * 256 / anim->period;
+    if (wave && anim->effect == LED_ANIM_CONSTRUCTION) {
+        const uint16_t across = g_led_config.point[led].x + g_led_config.point[led].y;
+        phase = (uint8_t)(phase - (uint8_t)((uint32_t)(across % WAVE_STRIPES) * 256 / WAVE_STRIPES));
+    }
     if (anim->flags & LED_ANIM_COLOUR) {
         hsv.h = anim->h;
         hsv.s = anim->s;
@@ -71,13 +99,18 @@ void led_anim_draw(uint16_t led, hsv_t hsv, const led_anim_t *anim) {
     if (anim->effect == LED_ANIM_RAINBOW) {
         hsv.h += phase;
         if (hsv.s < 128) hsv.s = 255; // a white key's rainbow in full colour
-        const rgb_t rgb = hsv_to_rgb(hsv);
-        rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
-        return;
+        *out = hsv_to_rgb(hsv);
+        return true;
     }
-    if (!(hsv.h || hsv.s)) return; // white shows the base effect, as an unanimated led does (rgb_ledmaps.c)
+    if (!(hsv.h || hsv.s)) return false; // white shows the base effect, as an unanimated led does (rgb_ledmaps.c)
     const rgb_t   from   = hsv_to_rgb(hsv);
     const rgb_t   to     = anim->flags & LED_ANIM_COLOUR2 ? hsv_to_rgb((hsv_t){anim->h2, anim->s2, hsv.v}) : (rgb_t){0, 0, 0};
     const uint8_t amount = scale8(effect_level(anim->effect, phase), (uint16_t)MIN(anim->depth, 100) * 255 / 100);
-    rgb_matrix_set_color(led, blend8(from.r, to.r, amount), blend8(from.g, to.g, amount), blend8(from.b, to.b, amount));
+    *out = (rgb_t){blend8(from.r, to.r, amount), blend8(from.g, to.g, amount), blend8(from.b, to.b, amount)};
+    return true;
+}
+
+void led_anim_draw(uint16_t led, hsv_t hsv, const led_anim_t *anim, bool wave) {
+    rgb_t rgb;
+    if (led_anim_rgb(led, hsv, anim, wave, &rgb)) rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
 }
