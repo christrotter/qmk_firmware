@@ -85,6 +85,11 @@ a board, layers.json:
               as a cell, plus "targets"?: what it runs on, one or more of "leds" (those that fall through the layer to
               a lower one, construction as moving stripes), "fin" (its layer fin) and "wled" (WLED's layer segment);
               ["leds", "fin"] without it. Not on a host layer
+    trackball: optional, the layer's trackball settings (trackball-and-haptics.md, T1, 5.36.0), every part and field
+              optional, falling through to the layer below and then the keyboard's own settings: {"right": {ball},
+              "left": {ball}, "automouse": {"on": true or false, "timeout": ms, 100-10000}}, a ball {"mode": "pointer",
+              "scroll" or "off", "cpi": 100-12000 in 100s, "divisor": 1-64 (counts per scroll step), "invertX",
+              "invertY", "swapXY": true or false}. Not on a host layer
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer the template's colours.encoders; ___b___ stops there at the
@@ -167,6 +172,14 @@ TRANSPARENT_KEY = "_______"
 TRANSPARENT_LED = "___t___"
 LABEL_LEN = 8 # the screens' layer cell, and an app profile's label (app_profile.c)
 WHITE = [0, 0]
+
+
+# a layer's trackball (trackball-and-haptics.md, T1): each part's fields in pointing_layers.h's order (TB_MODE, ...,
+# TB_AUTOMOUSE_ON, ...), the parts by its TB_RIGHT, TB_LEFT, TB_AUTOMOUSE
+TRACKBALL_BALL_FIELDS = ["mode", "cpi", "divisor", "invertX", "invertY", "swapXY"]
+TRACKBALL_PARTS = {"right": TRACKBALL_BALL_FIELDS, "left": TRACKBALL_BALL_FIELDS, "automouse": ["on", "timeout"]}
+TRACKBALL_MODES = ["pointer", "scroll", "off"]
+TB_UNSET = 0xFFFF
 
 
 class BadSource(Exception):
@@ -351,6 +364,10 @@ def check_layers(data):
             raise BadSource(f"layer name {name!r}: missing, not _NAME, or listed twice")
         names.add(name)
         check_label_and_colour(name, layer)
+        if "trackball" in layer:
+            if layer.get("host"):
+                raise BadSource(f"{name}: a host layer has no trackball")
+            check_trackball(name, layer["trackball"])
         if layer.get("host"):
             continue
         check_rows(name, "keys", layer.get("keys"), KEY_ROWS)
@@ -373,6 +390,59 @@ def check_layers(data):
                         raise BadSource(f"{name}: {part}: {cell!r} is ___t___, {' or '.join(TURN_STYLES)}")
     check_keycodes(data.get("keycodes", {}))
     check_animations(data)
+
+
+def trackball_values(trackball):
+    """A layer's trackball as pointing_layers.h's fields, in order, each its number or TB_UNSET."""
+    out = []
+    for part, fields in TRACKBALL_PARTS.items():
+        given = trackball.get(part, {})
+        for field in fields:
+            value = given.get(field)
+            if value is None:
+                out.append(TB_UNSET)
+            elif field == "mode":
+                out.append(TRACKBALL_MODES.index(value))
+            elif field == "cpi":
+                out.append(value // 100)
+            else:
+                out.append(int(value))
+    return out
+
+
+def check_trackball(name, trackball):
+    if not isinstance(trackball, dict) or set(trackball) - set(TRACKBALL_PARTS):
+        raise BadSource(f"{name}: trackball: an object of {', '.join(TRACKBALL_PARTS)}")
+    for part, given in trackball.items():
+        where = f"{name}: trackball.{part}"
+        if not isinstance(given, dict) or set(given) - set(TRACKBALL_PARTS[part]):
+            raise BadSource(f"{where}: an object of {', '.join(TRACKBALL_PARTS[part])}")
+        for field, value in given.items():
+            if field == "mode":
+                good = value in TRACKBALL_MODES
+            elif field == "cpi":
+                good = type(value) is int and 100 <= value <= 12000 and value % 100 == 0
+            elif field == "divisor":
+                good = type(value) is int and 1 <= value <= 64
+            elif field == "timeout":
+                good = type(value) is int and 100 <= value <= 10000
+            else:
+                good = type(value) is bool
+            if not good:
+                raise BadSource(f"{where}.{field}: {value!r} isn't allowed (gen-layers.py's help says what is)")
+
+
+def trackball_c(data):
+    """layers.c's layer_trackballs[] (pointing_layers.h)."""
+    width = max(len(l["name"]) for l in data["layers"]) + 2
+    out = ["// each layer's trackball settings (trackball-and-haptics.md, T1): pointing_layers.h's fields, TB_UNSET for none",
+           "const layer_trackball_t layer_trackballs[] = {"]
+    for layer in data["layers"]:
+        values = trackball_values(layer.get("trackball", {}))
+        cells = ", ".join("TB_UNSET" if v == TB_UNSET else str(v) for v in values)
+        out.append(f"    {('[' + layer['name'] + ']').ljust(width)} = {{{{{cells}}}}},")
+    out += ["};", "const uint8_t layer_trackball_layers = ARRAY_SIZE(layer_trackballs);", ""]
+    return out
 
 
 def check_anim_fields(where, entry, preset, layer=False):
@@ -909,6 +979,8 @@ def generate(data, defines, encoder_defaults):
         "// (build.sh does). don't edit this",
         "// #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and template_colours.h",
         "",
+        '#include "pointing_layers.h"',
+        "",
         "#if defined(ENCODER_MAP_ENABLE)",
         "// per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring",
         "const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {",
@@ -1011,6 +1083,7 @@ def generate(data, defines, encoder_defaults):
         out.append("    ),")
     out += ["};", ""]
     out += anim_c(data, defines)
+    out += trackball_c(data)
     out += keycode_section(data)
     return "\n".join(line.rstrip() for line in out)
 
@@ -1054,7 +1127,7 @@ def canonical_json(data, head=None, tail=()):
         fields = [f'"name": {json.dumps(layer["name"])}']
         if layer.get("host"):
             fields.append('"host": true')
-        for field in ("label", "colour", "animation"):
+        for field in ("label", "colour", "animation", "trackball"):
             if field in layer:
                 fields.append(f'"{field}": {json.dumps(layer[field], sort_keys=True)}')
         if not layer.get("host"):

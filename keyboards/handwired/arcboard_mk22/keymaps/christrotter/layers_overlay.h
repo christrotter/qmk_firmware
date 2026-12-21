@@ -59,6 +59,9 @@ uint8_t layers_overlay_layer_anim(uint8_t layer, uint8_t *targets);
 uint8_t layers_overlay_encoder_anim(uint8_t layer, uint8_t encoder, uint8_t *turn);
 // both halves: a layer's own colour (layer_colour) from the layer file; false when it doesn't set one (5.20.0)
 bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
+// master: a layer's trackball field (pointing_layers.h) from the layer file, TB_UNSET when it says none; false when the
+// file doesn't give it, so the compiled one counts (5.36.0)
+bool layers_overlay_trackball(uint8_t layer, uint8_t field, uint16_t *value);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)
 const char *layers_overlay_layer_label(uint8_t layer);
 // master: the layer file's keycode section (format 4, 5.27.0), filling *section; NULL when the file in use has none,

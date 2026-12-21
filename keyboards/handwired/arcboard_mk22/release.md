@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.36.0 | 2026-12-20 | trackball per layer | minor | no | yes | a layer can set each trackball's mode (pointer, scroll, off), CPI, scroll divisor and axes, and the automouse (on, timeout), falling through the layer stack to the keyboard's own settings (trackball-and-haptics.md, T1): `layers.json`'s `trackball`, compiled in or from `layers.bin` (entry kind 13); `_IDENT` layers 12. Nothing set behaves as before |
 | 5.35.0 | 2026-12-20 | the pedals in step | minor | no | yes | `_LAYER_STATE` carries the keyboard's clock and the demo's preset, so the pedals animate in step with it (led-animations.md R6); sent at once when a demo starts, steps on or ends; `_IDENT` byte 15 (layer state) 2 |
 | 5.34.0 | 2026-12-20 | demo mode | minor | yes | yes | demo mode (led-animations.md R5): from the host's `_DEMO` packet every key, dpad and encoder led, the layer fin and WLED run each of the board's presets in turn until a key is pressed; the ui sync carries it to the other half; `_IDENT` byte 17 |
 | 5.33.0 | 2026-12-20 | encoder animations | minor | yes | yes | the encoders' still colour can animate and a turn can show as a meter that fills with turn speed (led-animations.md R4), per layer (entry kinds 9 sub 2 and 12) and per app profile (entry types 4 and 5 on the encoder's led slot); `_IDENT` layers 11, profiles 6 |
@@ -123,6 +124,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.36.0 (2026-12-20, trackball per layer)
+
+- minor; one half is enough (the master runs the pointing and the layer file; the left ball's CPI goes over the split
+  sync as before); host: qmk-hid-host with `layers.json`'s `trackball` to set any (trackball-and-haptics.md, T1).
+- A layer's `trackball` (`layers.json`, compiled into `layers.c`'s `layer_trackballs[]` or from `layers.bin` entry kind
+  13): each ball's mode (pointer, scroll, off), CPI, scroll divisor, invert X / Y and swap, and the automouse (on, its
+  timeout), each falling through the active layers to the keyboard's own (the config screen's CPIs, `config.h`).
+  `pointing.c` works it out on a layer change, a new file or a live edit; `arcboard_mk22.c` applies the CPIs (only when
+  they change) and the automouse timeout on the next housekeeping pass, and each ball's mode and axes per report.
+  `DRG_TOG` still wins on the right ball. The left ball raises the automouse only when a layer makes it a pointer.
+- Nothing set (the template sets none) behaves as before.
+- `_IDENT` layers 12.
 
 ### 5.35.0 (2026-12-20, the pedals in step)
 

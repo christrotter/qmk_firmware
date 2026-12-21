@@ -92,6 +92,26 @@ enum userspace_layers {
     // master: moves a setting by steps of the sensor's increment (PMW33XX_CPI_STEP), within its range, and applies it at
     // once. both halves save it in the eeprom's kb block
     void kb_step_cpi(kb_cpi_t which, int8_t steps);
+
+    // what the layers set for the trackballs (trackball-and-haptics.md, T1): the keymap works it out on a layer change
+    // and hands it over with kb_set_pointing; the CPIs and the automouse timeout are applied on the next housekeeping
+    // pass, outside layer_state_set
+    typedef enum { KB_BALL_RIGHT, KB_BALL_LEFT, KB_BALLS } kb_ball_t;
+    typedef enum { KB_BALL_POINTER, KB_BALL_SCROLL, KB_BALL_OFF, KB_BALL_MODES } kb_ball_mode_t;
+    typedef struct {
+        uint8_t  mode;    // kb_ball_mode_t
+        uint16_t cpi;     // 0: the global setting for the mode (kb_cpi_t: pointer RIGHT; scroll LEFT or DRAGSCROLL)
+        uint8_t  divisor; // sensor counts per scroll step, 1 or more
+        bool     invert_x, invert_y, swap; // after the mode: the pointer's x and y, or the scroll's
+    } kb_ball_settings_t;
+    typedef struct {
+        kb_ball_settings_t ball[KB_BALLS];
+        bool               automouse;         // a ball in pointer mode raises the automouse layer
+        uint16_t           automouse_timeout; // ms
+    } kb_pointing_t;
+    // the settings with no layer setting anything: right pointer, left scroll, config.h's divisor and automouse
+    void kb_pointing_defaults(kb_pointing_t *p);
+    void kb_set_pointing(const kb_pointing_t *p);
 #endif // POINTING_DEVICE_ENABLE
 
 bool kb_get_super_alt_tab_state(void);

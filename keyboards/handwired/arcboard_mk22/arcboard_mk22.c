@@ -70,9 +70,64 @@ uint16_t kb_get_cpi(kb_cpi_t which) {
     return which < KB_CPI_COUNT ? kb_config.cpi[which] * PMW33XX_CPI_STEP : 0;
 }
 
+// the sensor counts per scroll step on the left trackball, when no layer says
+#ifndef LEFT_SCROLL_DIVISOR
+#    define LEFT_SCROLL_DIVISOR 8
+#endif
+
+#    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+#        define POINTING_AUTO_MOUSE_TIME AUTO_MOUSE_TIME
+#    else
+#        define POINTING_AUTO_MOUSE_TIME 0
+#    endif
+#    define POINTING_DEFAULTS                                                                                                                                  \
+        {                                                                                                                                                      \
+            .ball      = {[KB_BALL_RIGHT] = {.mode = KB_BALL_POINTER, .divisor = 1}, [KB_BALL_LEFT] = {.mode = KB_BALL_SCROLL, .divisor = LEFT_SCROLL_DIVISOR}}, \
+            .automouse = true, .automouse_timeout = POINTING_AUTO_MOUSE_TIME,                                                                                  \
+        }
+
+void kb_pointing_defaults(kb_pointing_t* p) {
+    *p = (kb_pointing_t)POINTING_DEFAULTS;
+}
+
+static kb_pointing_t pointing = POINTING_DEFAULTS; // in use: the layers' (kb_set_pointing), the defaults until the keymap sets them
+static bool          pointing_pending; // a new one whose cpis and automouse timeout aren't applied yet
+
+// a ball's cpi now: drag-scroll wins over the layers on the right ball, then the layer's, then the global one for its mode
+static uint16_t ball_cpi(kb_ball_t ball) {
+    const kb_ball_settings_t* s = &pointing.ball[ball];
+    if (ball == KB_BALL_RIGHT && kb_config.is_dragscroll_enabled) return kb_get_cpi(KB_CPI_DRAGSCROLL);
+    if (s->cpi) return s->cpi;
+    if (s->mode == KB_BALL_SCROLL) return kb_get_cpi(ball == KB_BALL_LEFT ? KB_CPI_LEFT : KB_CPI_DRAGSCROLL);
+    return kb_get_cpi(KB_CPI_RIGHT);
+}
+
+// each ball's cpi to its sensor, only when it changed: an spi write here, or the split sync's for the other half's
+// ball, which resends it by itself (transactions.c)
 static void maybe_update_pointing_device_cpi(kb_config_t* config) {
-    pointing_device_set_cpi_on_side(true, kb_get_cpi(KB_CPI_LEFT));
-    pointing_device_set_cpi_on_side(false, kb_get_cpi(config->is_dragscroll_enabled ? KB_CPI_DRAGSCROLL : KB_CPI_RIGHT));
+    static uint16_t applied[KB_BALLS];
+    for (uint8_t ball = 0; ball < KB_BALLS; ball++) {
+        const uint16_t cpi = ball_cpi(ball);
+        if (cpi == applied[ball]) continue;
+        applied[ball] = cpi;
+        pointing_device_set_cpi_on_side(ball == KB_BALL_LEFT, cpi);
+    }
+}
+
+void kb_set_pointing(const kb_pointing_t* p) {
+    if (!memcmp(&pointing, p, sizeof(pointing))) return;
+    pointing         = *p;
+    pointing_pending = true;
+}
+
+// housekeeping: a new kb_set_pointing's cpis and automouse timeout, outside layer_state_set
+static void pointing_apply_task(void) {
+    if (!pointing_pending) return;
+    pointing_pending = false;
+    maybe_update_pointing_device_cpi(&kb_config);
+#    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
+    if (pointing.automouse_timeout && get_auto_mouse_timeout() != pointing.automouse_timeout) set_auto_mouse_timeout(pointing.automouse_timeout);
+#    endif
 }
 
 void kb_step_cpi(kb_cpi_t which, int8_t steps) {
@@ -84,7 +139,7 @@ void kb_step_cpi(kb_cpi_t which, int8_t steps) {
 
 void pointing_device_init_kb(void) {
     cpi_load(); // pointing_device_init runs after quantum_init has checked the eeprom
-    pointing_device_init_user(); // set auto mouse layer
+    pointing_device_init_user(); // set auto mouse layer, and the layers' settings
     maybe_update_pointing_device_cpi(&kb_config);
 }
 
@@ -134,47 +189,84 @@ static void debug_kb_config_to_console(kb_config_t* config) {
 }
 #    endif // CONSOLE_ENABLE
 
-// the sensor can't go below 100 cpi, which is still far too many counts per scroll step; divide them down, keeping the remainder
-#ifndef LEFT_SCROLL_DIVISOR
-#    define LEFT_SCROLL_DIVISOR 8
-#endif
-
-static void convert_to_scroll(report_mouse_t* mouse_report, bool reverse) {
-    if (reverse) {
-        static int16_t acc_x = 0, acc_y = 0;
-        acc_x += mouse_report->x;
-        acc_y += mouse_report->y;
-        mouse_report->h += acc_x / LEFT_SCROLL_DIVISOR;
-        mouse_report->v = -(acc_y / LEFT_SCROLL_DIVISOR);
-        acc_x %= LEFT_SCROLL_DIVISOR;
-        acc_y %= LEFT_SCROLL_DIVISOR;
+// the sensor can't go below 100 cpi, which is still far too many counts per scroll step for the left ball; divide them
+// down by the ball's divisor, keeping the remainder. the balls scroll with different signs, as they always have: the
+// right (drag-scroll) with its x inverted, the left with its y
+static void convert_to_scroll(report_mouse_t* mouse_report, kb_ball_t ball, uint8_t divisor) {
+    static int16_t acc_x[KB_BALLS], acc_y[KB_BALLS];
+    if (divisor < 1) divisor = 1;
+    acc_x[ball] += mouse_report->x;
+    acc_y[ball] += mouse_report->y;
+    const int16_t h = acc_x[ball] / divisor, v = acc_y[ball] / divisor;
+    acc_x[ball] %= divisor;
+    acc_y[ball] %= divisor;
+    if (ball == KB_BALL_LEFT) {
+        mouse_report->h += h;
+        mouse_report->v = -v;
     } else {
-        mouse_report->h -= mouse_report->x; // -= to invert x-axis
-        mouse_report->v =  mouse_report->y;
+        mouse_report->h -= h; // -= to invert x-axis
+        mouse_report->v = v;
     }
     mouse_report->x = 0;
     mouse_report->y = 0;
 }
 
-// auto mouse only sees the combined report, so remember the right-side movement for it
-static report_mouse_t right_report_for_auto_mouse;
+// one ball's report by the layers' settings: off, scroll or the pointer, then its axes flipped and swapped
+static void apply_ball(report_mouse_t* report, kb_ball_t ball) {
+    const kb_ball_settings_t* s    = &pointing.ball[ball];
+    const uint8_t             mode = ball == KB_BALL_RIGHT && kb_config.is_dragscroll_enabled ? KB_BALL_SCROLL : s->mode;
+    if (mode == KB_BALL_OFF) {
+        report->x = report->y = 0;
+        report->h = report->v = 0;
+        return;
+    }
+    if (mode == KB_BALL_SCROLL) {
+        convert_to_scroll(report, ball, s->divisor);
+        if (s->invert_x) report->h = -report->h;
+        if (s->invert_y) report->v = -report->v;
+        if (s->swap) {
+            const mouse_hv_report_t h = report->h;
+            report->h                 = report->v;
+            report->v                 = h;
+        }
+    } else {
+        if (s->invert_x) report->x = -report->x;
+        if (s->invert_y) report->y = -report->y;
+        if (s->swap) {
+            const mouse_xy_report_t x = report->x;
+            report->x                 = report->y;
+            report->y                 = x;
+        }
+    }
+}
+
+// auto mouse only sees the combined report, so remember the movement that may raise it
+static report_mouse_t report_for_auto_mouse;
 
 report_mouse_t pointing_device_task_combined_kb(report_mouse_t left_report, report_mouse_t right_report) {
-    convert_to_scroll(&left_report, true); // left trackball is always scroll
-    if (kb_config.is_dragscroll_enabled) {
-        convert_to_scroll(&right_report, false);
+    apply_ball(&left_report, KB_BALL_LEFT);
+    apply_ball(&right_report, KB_BALL_RIGHT);
+    // the right ball raises it as before, scrolling or not; the left only as a pointer (a layer's)
+    report_for_auto_mouse = right_report;
+    if (pointing.ball[KB_BALL_LEFT].mode == KB_BALL_POINTER) {
+        report_for_auto_mouse.x += left_report.x;
+        report_for_auto_mouse.y += left_report.y;
     }
-    right_report_for_auto_mouse = right_report;
     return pointing_device_combine_reports(left_report, right_report);
 }
 
-// only the right trackball (and buttons) may activate the auto mouse layer; left scrolling is ignored
+// the right trackball (and buttons) may activate the auto mouse layer, the left one only when a layer makes it a
+// pointer, and nothing on a layer whose automouse is off
 bool auto_mouse_activation(report_mouse_t mouse_report) {
     static int16_t total_x, total_y, total_h, total_v;
-    total_x += right_report_for_auto_mouse.x;
-    total_y += right_report_for_auto_mouse.y;
-    total_h += right_report_for_auto_mouse.h;
-    total_v += right_report_for_auto_mouse.v;
+    if (!pointing.automouse) {
+        total_x = total_y = total_h = total_v = 0;
+        return false;
+    }
+    total_x += report_for_auto_mouse.x;
+    total_y += report_for_auto_mouse.y;
+    total_h += report_for_auto_mouse.h;
+    total_v += report_for_auto_mouse.v;
     bool activated = abs(total_x) > AUTO_MOUSE_THRESHOLD || abs(total_y) > AUTO_MOUSE_THRESHOLD || abs(total_h) > AUTO_MOUSE_THRESHOLD || abs(total_v) > AUTO_MOUSE_THRESHOLD || mouse_report.buttons;
     if (activated) {
         total_x = total_y = total_h = total_v = 0;
@@ -331,6 +423,7 @@ void housekeeping_task_kb(void) {
 
     #ifdef POINTING_DEVICE_ENABLE
     cpi_save_task();
+    pointing_apply_task();
     #endif  // POINTING_DEVICE_ENABLE
 
     #ifdef SPLIT_KEYBOARD

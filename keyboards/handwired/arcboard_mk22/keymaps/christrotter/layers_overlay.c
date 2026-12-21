@@ -28,6 +28,7 @@
 #include "layers_seed.h"
 #include "keycode_section.h"
 #include "custom_keycodes.h"
+#include "pointing_layers.h"
 
 #define OVERLAY_PATH "/host/layers.bin"
 #define FORMAT_VERSION 1 // the format the layout id and LAYERS_INFO name; files of FORMAT_FROM_LAYERS are read too
@@ -58,8 +59,10 @@ static const uint8_t magic[4] = {'A', 'L', 'A', 'Y'};
 // kind 10 replaces the compiled table and every compiled cell, so it carries every animated led. 11 (5.31.0, R2): a
 // layer's own animation (index 0, sub 0; the value its table entry, LED_ANIM_NONE for none, then its LED_ANIM_TARGET_*s)
 // 9 with sub 2 (5.33.0, R4): an encoder's still animation, index the encoder. 12 (5.33.0): an encoder's turn style
-// (index the encoder, sub 0; the value LED_ANIM_TURN_*, 0 for the layer below's)
-enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8, KIND_ANIM = 9, KIND_ANIM_FIELD = 10, KIND_LAYER_ANIM = 11, KIND_ENCODER_TURN = 12 };
+// (index the encoder, sub 0; the value LED_ANIM_TURN_*, 0 for the layer below's). 13 (5.36.0, trackball-and-haptics.md,
+// T1): a layer's trackball field (index TB_RIGHT, TB_LEFT or TB_AUTOMOUSE, sub the field, pointing_layers.h; the value,
+// TB_UNSET for none, which the host sends for a field taken out so the compiled one doesn't show through)
+enum { KIND_KEY = 1, KIND_LED = 2, KIND_DPAD = 3, KIND_ENCODER = 4, KIND_ENCODER_LED = 5, KIND_LAYER_COLOUR = 6, KIND_LAYER_LABEL = 7, KIND_PANEL_LED = 8, KIND_ANIM = 9, KIND_ANIM_FIELD = 10, KIND_LAYER_ANIM = 11, KIND_ENCODER_TURN = 12, KIND_TRACKBALL = 13 };
 enum { ANIM_FIELD_EFFECT = 0, ANIM_FIELD_PERIOD = 1, ANIM_FIELD_DEPTH = 2, ANIM_FIELD_COLOUR = 3, ANIM_FIELD_COLOUR2 = 4, ANIM_FIELD_FLAGS = 5 };
 #define PANEL_LEDS (2 * PANEL_PARTS) // both halves
 #define LABEL_LEN 8 // the screens' layer cell, as an app profile's label
@@ -105,6 +108,8 @@ typedef struct {
     led_anim_t anim_table[LED_ANIMS_MAX];
     uint8_t    layer_anims[LAYERS_OVERLAY_MAX_LAYERS][2]; // a layer's own: its table entry + 1 (0 none), its targets
     bool       has_anims; // any kind 10: the table above replaces the compiled one, and these cells the compiled ones
+    uint16_t trackball[LAYERS_OVERLAY_MAX_LAYERS][TB_FIELDS]; // a value or TB_UNSET, where trackball_set says
+    uint16_t trackball_set[LAYERS_OVERLAY_MAX_LAYERS];         // a bit per field the file gives
     uint8_t  layer_colour[LAYERS_OVERLAY_MAX_LAYERS][2]; // h, s
     char     label[LAYERS_OVERLAY_MAX_LAYERS][LABEL_LEN + 1];
     uint8_t  layer_colour_set; // a bit per layer
@@ -119,6 +124,7 @@ _Static_assert(LAYERS_OVERLAY_MAX_LAYERS <= 8, "layer_colour_set and label_set a
 _Static_assert(NUM_ENCODERS * NUM_DIRECTIONS <= 32, "encoder_set is one word per layer");
 _Static_assert(NUM_ENCODERS * ENCODER_LEDS <= 32, "encoder_led_set is one word per layer");
 _Static_assert(PANEL_LEDS <= 8, "panel_led_set is a byte per layer");
+_Static_assert(TB_FIELDS <= 16, "trackball_set is 16 bits per layer");
 
 static overlay_t live;                      // main loop
 static layers_overlay_status_t live_status; // main loop
@@ -315,6 +321,14 @@ static bool take_entry(overlay_t *o, const uint8_t *e) {
             if (!o) return true;
             o->encoder_turns[layer][index] = e[5];
             return true;
+        case KIND_TRACKBALL: {
+            const uint8_t field = TB_FIELD(index, sub);
+            if (index >= TB_INDEXES || sub >= (index == TB_AUTOMOUSE ? TB_AUTOMOUSE_FIELDS : TB_BALL_FIELDS) || !tb_valid(field, value)) return false;
+            if (!o) return true;
+            o->trackball[layer][field] = value;
+            o->trackball_set[layer] |= 1U << field;
+            return true;
+        }
         case KIND_LAYER_ANIM:
             if (index != 0 || sub != 0 || (e[4] >= LED_ANIMS_MAX && e[4] != LED_ANIM_NONE) || e[5] > LED_ANIM_TARGETS) return false;
             if (!o) return true;
@@ -609,6 +623,9 @@ static void live_apply(void) {
     }
     live_generation++;
     if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
+#if defined(POINTING_DEVICE_ENABLE)
+    pointing_layers_changed();
+#endif
 }
 
 // some key, on some layer, is QK_BOOT or a way to _MGMT, with the cells from..to of live_entries over `live` over the
@@ -884,6 +901,9 @@ static void swap_task(void) {
         for (uint8_t i = 0; i < batch_count; i++) batches[i].in_live = false;
         live_generation++;
         if (is_keyboard_master()) send_wled_layer(layer_state); // same layer, maybe a new colour
+#if defined(POINTING_DEVICE_ENABLE)
+        pointing_layers_changed();
+#endif
     }
 }
 
@@ -970,6 +990,13 @@ bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s) {
     if (!(live.layer_colour_set & (1U << layer))) return false;
     *h = live.layer_colour[layer][0];
     *s = live.layer_colour[layer][1];
+    return true;
+}
+
+bool layers_overlay_trackball(uint8_t layer, uint8_t field, uint16_t *value) {
+    if (layer >= LAYERS_OVERLAY_MAX_LAYERS || field >= TB_FIELDS || !live_has_cells()) return false;
+    if (!(live.trackball_set[layer] & (1U << field))) return false;
+    *value = live.trackball[layer][field];
     return true;
 }
 

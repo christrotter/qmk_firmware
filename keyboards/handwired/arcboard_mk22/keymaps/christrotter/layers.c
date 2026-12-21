@@ -2,6 +2,8 @@
 // (build.sh does). don't edit this
 // #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and template_colours.h
 
+#include "pointing_layers.h"
+
 #if defined(ENCODER_MAP_ENABLE)
 // per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring
 const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
@@ -372,6 +374,18 @@ const layer_anim_t layer_anims[] = {
 };
 const uint8_t layer_anim_layers = ARRAY_SIZE(layer_anims);
 #undef A_NONE
+
+// each layer's trackball settings (trackball-and-haptics.md, T1): pointing_layers.h's fields, TB_UNSET for none
+const layer_trackball_t layer_trackballs[] = {
+    [_QWERTY]  = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+    [_MOUSE]   = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+    [_SYMBOLS] = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+    [_NAV]     = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+    [_RECT]    = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+    [_APP]     = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+    [_MGMT]    = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
+};
+const uint8_t layer_trackball_layers = ARRAY_SIZE(layer_trackballs);
 
 // the factory behaviours (the template's text, macro and tapHold keycodes) and the mod-taps and layer-taps with
 // a hold mode of their own, in layers.bin's keycode section format (layers-overlay.md, format 4): custom_keycodes.c

@@ -319,5 +319,8 @@ layer_state_t layer_state_set_user(layer_state_t state) {
         send_layer_state(state); // first: the pedals wait on it, wled doesn't
         send_wled_layer(state);
     #endif
+    #if defined(POINTING_DEVICE_ENABLE)
+        pointing_layers_update(state); // the layers' trackball settings, applied on the next housekeeping pass
+    #endif
     return state;
 }
