@@ -393,7 +393,7 @@ const uint8_t layer_trackball_layers = ARRAY_SIZE(layer_trackballs);
 const uint8_t layer_haptics[_MGMT + 1][HAPTIC_LAYER_FIELDS] = {
 };
 // per layer, each key's effect, then its when, by matrix position (LAYOUT)
-const uint8_t key_haptics[_MGMT + 1][2][MATRIX_ROWS][MATRIX_COLS] = {
+const uint8_t key_haptics[_MGMT + 1][HAPTIC_CELL_FIELDS][MATRIX_ROWS][MATRIX_COLS] = {
 };
 // per layer, each encoder's counter-clockwise and clockwise turn's effect
 const uint8_t encoder_haptics[_MGMT + 1][NUM_ENCODERS][NUM_DIRECTIONS] = {
