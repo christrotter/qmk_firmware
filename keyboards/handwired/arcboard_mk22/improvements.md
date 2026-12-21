@@ -251,6 +251,7 @@ Added with `/add-idea`, not sorted yet: move each into its group below.
 | **improvement**: during any flashing procedure, the 'construction' wled animation should actually be rotating stripes as an animation. | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: for keys and encoders, there should be a 'reset all' that sets every option to 'transparent/inherited' config. | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: the haptic config should be in its own area, like separate by lines or a box outline or something | the user, `/add-idea` | 2026-12-21 |
+| **improvement**: the base layer/app profile layer level 'haptics' button's label should be 'layer haptics' | the user, `/add-idea` | 2026-12-21 |
 
 ### Display and UI
 
