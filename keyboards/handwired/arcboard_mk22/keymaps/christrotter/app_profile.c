@@ -20,6 +20,7 @@
 #include "app_profile.h"
 #include "rgb_ledmaps.h"
 #include "led_anims.h"
+#include "pointing_layers.h"
 #if defined(LAYERS_OVERLAY_ENABLE)
 #    include "layers_overlay.h"
 #endif
@@ -38,7 +39,10 @@
 #define PROTOCOL_VERSION 1
 enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04, PROFILE_KEYCODE = 0x06 };
 enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 };
-enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4, ENTRY_ENCODER_TURN = 5 };
+enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4, ENTRY_ENCODER_TURN = 5, ENTRY_TRACKBALL = 6 };
+// the profile's trackball (5.37.0, trackball-and-haptics.md T3): ENTRY_TRACKBALL on SLOT_PROFILE_TRACKBALL, byte 2 the
+// part (pointing_layers.h's TB_RIGHT, TB_LEFT, TB_AUTOMOUSE), 3 the field, 4-5 its value big-endian, as layers.bin's
+// kind 13. a field it doesn't send falls through _APP to the layers below
 // an encoder's still animation is ENTRY_ANIM_USE on its led slot (0xF0 + encoder), its turn style ENTRY_ENCODER_TURN
 // there with LED_ANIM_TURN_* in byte 2 (5.33.0, R4)
 // led animations (5.32.0, led-animations.md R3): the profile's own table, an entry's effect, depth, flags and period
@@ -47,6 +51,7 @@ enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE
 // byte 3). older firmware counts them as ignored
 #define SLOT_ANIM_TABLE 0xFA
 #define SLOT_PROFILE_ANIM 0xFB
+#define SLOT_PROFILE_TRACKBALL 0xFC
 #define APP_ANIMS_MAX 8
 #define ENTRY_SIZE 8
 #define ENTRIES_PER_PACKET 3
@@ -145,6 +150,7 @@ typedef struct {
     uint8_t    layer_anim[2];                               // the profile's own: an entry + 1 (0 none), its targets
     uint8_t    enc_anims[NUM_ENCODERS];                     // each encoder's still animation, an entry + 1 (5.33.0)
     uint8_t    enc_turns[NUM_ENCODERS];                     // its turn style, LED_ANIM_TURN_*, 0 none
+    uint16_t   trackball[TB_FIELDS];                        // each field or TB_UNSET (5.37.0); the master's only
     app_view_t view;
 } app_profile_t;
 
@@ -207,6 +213,9 @@ static void clear_profile(app_profile_t *p) {
     memset(p->layer_anim, 0, sizeof(p->layer_anim));
     memset(p->enc_anims, 0, sizeof(p->enc_anims));
     memset(p->enc_turns, 0, sizeof(p->enc_turns));
+    for (uint8_t i = 0; i < TB_FIELDS; i++) {
+        p->trackball[i] = TB_UNSET;
+    }
 }
 
 static uint8_t key_led_for_slot(uint8_t slot);
@@ -301,6 +310,16 @@ static bool stage_entry(const uint8_t *e) {
     if (e[1] == ENTRY_ANIM || e[1] == ENTRY_ANIM_COLOURS || e[1] == ENTRY_ANIM_USE || e[1] == ENTRY_ENCODER_TURN) {
         return stage_anim(e);
     }
+    if (e[1] == ENTRY_TRACKBALL) {
+        const uint8_t  part = e[2], sub = e[3];
+        const uint16_t value = (uint16_t)e[4] << 8 | e[5];
+        if (slot != SLOT_PROFILE_TRACKBALL || part >= TB_INDEXES) return false;
+        if (sub >= (part == TB_AUTOMOUSE ? TB_AUTOMOUSE_FIELDS : TB_BALL_FIELDS)) return false;
+        const uint8_t field = TB_FIELD(part, sub);
+        if (!tb_valid(field, value)) return false;
+        staged.trackball[field] = value;
+        return true;
+    }
     if (e[1] != ENTRY_KEYCODE) {
         return false;
     }
@@ -362,6 +381,7 @@ static bool try_apply(void) {
     } else if (live.view.active) {
         send_wled_layer(layer_state); // same layer, maybe a new colour
     }
+    pointing_layers_changed(); // the profile's trackball, at _APP's place (a layer change above has done it too)
     return true;
 }
 
@@ -657,6 +677,12 @@ static const led_anim_t *app_anim(uint8_t cell) {
 const led_anim_t *app_profile_led_anim(bool dpad, uint16_t index) {
     if (dpad ? index >= RGB_DPAD_COUNT * 2 : index >= KEY_LEDS) return NULL;
     return app_anim(dpad ? live.dpad_anims[index] : live.key_anims[index]);
+}
+
+bool app_profile_trackball(uint8_t field, uint16_t *value) {
+    if (field >= TB_FIELDS || live.trackball[field] == TB_UNSET) return false;
+    *value = live.trackball[field];
+    return true;
 }
 
 const led_anim_t *app_profile_encoder_anim(uint8_t encoder, uint8_t *turn) {

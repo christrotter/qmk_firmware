@@ -23,9 +23,10 @@
 enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 
 #if defined(APP_PROFILE_ENABLE)
-#    define FEATURE_PROFILES 6 // 3: key and thumb colours (5.10.0); 4: the wing panel's colours, slots 0xf6-0xf9 (5.29.0);
+#    define FEATURE_PROFILES 7 // 3: key and thumb colours (5.10.0); 4: the wing panel's colours, slots 0xf6-0xf9 (5.29.0);
                               // 5: led animations, entry types 2-4, slots 0xfa and 0xfb (5.32.0); 6: an encoder's
-                              // animation (entry type 4 on its led slot) and turn style, entry type 5 (5.33.0)
+                              // animation (entry type 4 on its led slot) and turn style, entry type 5 (5.33.0); 7: the
+                              // profile's trackball, entry type 6 on slot 0xfc (5.37.0)
 #    define FEATURE_KEYCODES 1
 #else
 #    define FEATURE_PROFILES 0

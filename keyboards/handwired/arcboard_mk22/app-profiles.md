@@ -626,7 +626,9 @@ A slot ID is one byte, worked out from the matrix so the firmware can index its 
 | `0xE0`–`0xEF` | foot pedals | `0xE0 + row × 4 + col` on the pedals (`arcpedals_mk2`); this firmware ignores them (2026-12-11) |
 | `0xF0`–`0xF5` | encoder leds | `0xF0 + encoder`: the encoder's own colour, its leds while it isn't turning (firmware 5.9.0). The keycode means nothing; the host sends `KC_TRNS`. The turn colours ride on the direction slots' leds |
 | `0xF6`–`0xF9` | wing panel | `0xF6 + half × 2 + part`: the left half's logo (`L_PANEL_LOGO`), its surround (`L_PANEL_SURROUND`), then the right's (`R_PANEL_*`); only a colour, the keycode means nothing and the host sends `KC_TRNS` (firmware 5.29.0) |
-| `0xFA`–`0xFE` | reserved | |
+| `0xFA`–`0xFB` | led animations | the profile's animation table and its own animation (5.32.0, below) |
+| `0xFC` | trackball | the profile's trackball settings (5.37.0, below) |
+| `0xFD`–`0xFE` | reserved | |
 | `0xFF` | none | padding |
 
 The firmware takes any key position, so later phases can widen what the editor offers without a flash. The first iteration's editor offers only the left dpad and the encoders.
@@ -776,6 +778,7 @@ to 8 animations, resolved by the host from the board's presets (`layers.json`'s 
 | 3 animation colours | `0xFA` | the table entry, colour h, s, colour2 h, s, 0 |
 | 4 animate | a key or dpad slot, an encoder's led slot `0xF0 + encoder` (5.33.0), or `0xFB` for the profile's own | the table entry, then on `0xFB` its targets (1 the leds that fall through it, 2 the fin, 4 WLED), else 0; then 0s |
 | 5 encoder turn (5.33.0) | an encoder's led slot `0xF0 + encoder` | its style (1 sides, 2 meter), then 0s |
+| 6 trackball (5.37.0) | `0xFC` | the part (0 the right ball, 1 the left, 2 the automouse), the field, its value (big-endian), 0, 0: `layers.bin`'s kind 13 (`layers-overlay.md`), only the fields the profile sets |
 
 In the file a slot's `anim` and the profile's `animation` are cells as `layers.json`'s (a preset's name, or `{"preset",
 ...tuning}`, the profile's with `targets`). A slot's animation runs on its led whatever colour it shows (the profile's,

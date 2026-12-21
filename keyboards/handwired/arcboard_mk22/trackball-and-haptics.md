@@ -31,6 +31,8 @@ Status: T0 (global) done and checked on the keyboard 2026-12-20. T1 (trackball p
 | 2026-12-20 | App profiles get trackball and haptic settings in the same work (T3) | the user |
 | 2026-12-20 | `DRG_TOG` wins over a layer: while it's on the right ball scrolls at the drag-scroll CPI | proposed, the doc |
 | 2026-12-20 | A ball's global CPI is by its mode: pointer the right trackball's CPI; scroll the left's for the left ball, the drag-scroll CPI for the right | proposed, the doc |
+| 2026-12-20 | The left ball raises the automouse only while a layer makes it a pointer | the user |
+| 2026-12-20 | The popover says "Inherited" for a field the layer leaves out, not what it comes to; each trackball opens its own ball's settings (with the layer's automouse), not both; a trackball on the board lights round its edge when pointed at, as a key does | the user |
 
 ## The model
 
@@ -52,7 +54,11 @@ lookup, for the scan floor (qmk-hid-host's CLAUDE.md). A CPI goes to the sensor 
   effect's name (`drv2605l.h`'s without `DRV2605L_EFFECT_`); replaces `NO_HAPTIC_*`. The key editor's Haptic section.
   To design in detail when T1 is done.
 - **T3, app profiles**: a profile's `trackball` (as a layer's) and a slot's `haptic`, at `_APP`'s place in the walk
-  (`app-profiles.md`'s entries; `_IDENT` profiles).
+  (`app-profiles.md`'s entries; `_IDENT` profiles). The trackball part built 2026-12-20 (firmware 5.37.0, `_IDENT`
+  profiles 7): `profiles.json`'s profile `trackball`, pushed as entry type 6 on slot `0xFC` (the part, the field and its
+  value as kind 13, only the fields set); `app_profile.c` keeps them on the master and `pointing.c`'s walk reads them
+  at `_APP`'s place; its board's trackballs open the layer's popover. A slot's
+  `haptic` waits for T2.
 
 ## T1: trackball per layer
 
@@ -94,16 +100,14 @@ X inverted); `automouse` on, `AUTO_MOUSE_TIME`.
 
 ### The app
 
-- The base layer's page: a Trackball row (what the layer sets, in a line) and Edit…, which opens a popover (each
-  ball's six fields and the automouse's two, each Layer below or a value; Use Default for the template's); a click on
-  either trackball on the board opens the same popover. A change counts in the layer's changes like a key's.
+- A click on a trackball on the base layer's board (or an app profile's) opens a popover (that ball's six fields and
+  the automouse's two, each Inherited or a value; Use Default for the template's); a click on
+  a trackball on the board opens its own. A change counts in the layer's changes like a key's.
 
 ### Open
 
-- Whether the left ball in pointer mode should raise the automouse (proposed: yes, any ball in pointer mode).
 - Whether a layer's scroll should also take QMK's `MOUSEKEY_WHEEL_*` tuning (proposed: no, it's the mouse keys').
-- Whether the popover should show what each "Layer below" field comes to (the layers below, then Settings), and dot the
-  fields that differ from the template.
+- Whether the popover should dot the fields that differ from the template.
 
 ## Log
 
@@ -111,3 +115,12 @@ X inverted); `automouse` on, `AUTO_MOUSE_TIME`.
 - 2026-12-20: T1 built: firmware 5.36.0 (compiles with -Werror), the host (`trackball.rs`, kind 13, tested; the
   format checked byte for byte against gen-layers.py), the app (the base layer page's Trackball row and popover, a
   click on a trackball on the board; rendered). Waiting for a flash and the user's check.
+- 2026-12-20: 5.36.0 flashed; the user checked the left ball's CPI on NAV and its pointer mode. Their changes: "Layer
+  below" reads Inherited, each trackball opens only its own settings, the trackball lights when pointed at (the
+  app, after T1's commit).
+- 2026-12-20: T3's trackball built: firmware 5.37.0 (compiles, the build's checks pass), the host (`profile_entries`,
+  tested), the app (the profile editor's Trackball row, a click on its board's trackballs). Waiting for a flash and the
+  user's check.
+- 2026-12-20: the user's check of the app on 5.36.0: a profile's first change in the popover went to the other ball
+  (the editor was set up only once the popover showed; fixed); the Trackball rows on the layer and profile pages
+  taken out at the user's request, a click on a trackball being the way in.

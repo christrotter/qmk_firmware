@@ -50,3 +50,5 @@ const led_anim_t *app_profile_anim(uint8_t target);
 // both halves: an encoder's (global index) still animation in the live profile, NULL for none; *turn its turn style,
 // 0 for none (5.33.0, R4)
 const led_anim_t *app_profile_encoder_anim(uint8_t encoder, uint8_t *turn);
+// the live profile's trackball field (pointing_layers.h's numbering), false when it leaves it to the layers below (5.37.0)
+bool app_profile_trackball(uint8_t field, uint16_t *value);
