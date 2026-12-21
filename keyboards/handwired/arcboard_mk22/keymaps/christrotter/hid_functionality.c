@@ -104,6 +104,10 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
     static layer_state_t layer_state_sent;
     static uint32_t      layer_state_timer;
     static bool          layer_state_once; // sent at least once
+    static bool          layer_state_asleep; // the keyboard sleeps (wled_sleep_task), so the pedals sparkle too (5.40.0)
+    #    if defined(QUANTUM_PAINTER_ENABLE)
+    static void put_palette(uint8_t *out);
+    #    endif
 
     static layer_state_t layer_state_for_pedals(layer_state_t state) {
     #    if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
@@ -124,9 +128,10 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[7] = (uint8_t)state;
         data[8] = get_highest_layer(default_layer_state);
         // the clock and the demo, so the pedals animate in step (led-animations.md, R6, 5.35.0): [9] 1 the clock, 2 a
-        // demo; [10..13] g_rgb_timer; in a demo [14..22] its preset running now
-        const led_anim_t *demo = led_anim_demo();
-        data[9]  = 1 | (demo ? 2 : 0);
+        // demo, 4 asleep (5.40.0); [10..13] g_rgb_timer; in a demo [14..22] its preset running now; asleep [14..23] the
+        // sparkle palette as _WLED_SLEEP has it (put_palette), which the pedals twinkle in. sleeping ends a demo
+        const led_anim_t *demo = layer_state_asleep ? NULL : led_anim_demo();
+        data[9]  = 1 | (demo ? 2 : 0) | (layer_state_asleep ? 4 : 0);
         data[10] = (uint8_t)(g_rgb_timer >> 24);
         data[11] = (uint8_t)(g_rgb_timer >> 16);
         data[12] = (uint8_t)(g_rgb_timer >> 8);
@@ -142,6 +147,11 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             data[21] = demo->s2;
             data[22] = demo->flags;
         }
+    #    if defined(QUANTUM_PAINTER_ENABLE)
+        if (layer_state_asleep) {
+            put_palette(&data[14]);
+        }
+    #    endif
         raw_hid_send(data, 32);
         layer_state_sent  = state;
         layer_state_timer = timer_read32();
@@ -233,17 +243,18 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
     #    define WLED_SLEEP_COLOURS 3
 
     #    if defined(QUANTUM_PAINTER_ENABLE)
-    // the sparkle palette into a packet, for _WLED_SLEEP and _PALETTE: data[4] 1 for rainbow (which wled has its own
-    // palette for), data[5..13] ui_palette_step's gradient (the boot fins' colours) at full brightness, as rgb
-    static void put_palette(uint8_t *data) {
-        data[4] = ui_palette_rainbow();
+    // the sparkle palette into a packet, for _WLED_SLEEP and _PALETTE (at data[4]) and _LAYER_STATE asleep (at data[14]):
+    // out[0] 1 for rainbow (which wled has its own palette for), out[1..9] ui_palette_step's gradient (the boot fins'
+    // colours) at full brightness, as rgb
+    static void put_palette(uint8_t *out) {
+        out[0] = ui_palette_rainbow();
         for (uint8_t i = 0; i < WLED_SLEEP_COLOURS; i++) {
             hsv_t hsv = ui_palette_step(i, WLED_SLEEP_COLOURS);
             hsv.v     = 255;
             const rgb_t rgb = hsv_to_rgb(hsv);
-            data[5 + 3 * i] = rgb.r;
-            data[6 + 3 * i] = rgb.g;
-            data[7 + 3 * i] = rgb.b;
+            out[1 + 3 * i] = rgb.r;
+            out[2 + 3 * i] = rgb.g;
+            out[3 + 3 * i] = rgb.b;
         }
     }
     #    endif
@@ -260,7 +271,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[3] = asleep;
     #    if defined(QUANTUM_PAINTER_ENABLE)
         if (asleep) {
-            put_palette(data);
+            put_palette(&data[4]);
         }
     #    endif
         raw_hid_send(data, 32);
@@ -285,6 +296,8 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         }
         was_asleep = asleep;
         send_wled_sleep(asleep);
+        layer_state_asleep = asleep;
+        send_layer_state_again(); // the pedals sleep and wake with it
     }
 
     // the menu-bar app in qmk-hid-host can take its colours from the sparkle palette, so the master sends it on a
@@ -317,7 +330,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[1] = (uint8_t)(PRODUCT_ID & 0xFF);
         data[2] = _PALETTE;
         data[3] = palette;
-        put_palette(data);
+        put_palette(&data[4]);
         raw_hid_send(data, 32);
     #    endif
     }

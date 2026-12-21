@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.40.0 | 2026-12-21 | the pedals sleep with the keyboard | minor | no | no | `_LAYER_STATE` says when the keyboard sleeps, with its sparkle palette, so the pedals (1.7.0) twinkle with it; sent at once on sleeping and waking; `_IDENT` byte 15 at 3 |
 | 5.39.0 | 2026-12-21 | haptics per app profile | minor | no | yes | an app profile's key, encoder turn and the profile itself can set a haptic as a layer does, read at `_APP`'s place in the walk (trackball-and-haptics.md, T3): profile entry type 7 on a key or encoder direction slot and slot `0xFD`; `_IDENT` profiles 8 |
 | 5.38.0 | 2026-12-21 | haptics per layer and per key | minor | no | yes | a layer, a key and an encoder turn can set its haptic effect and when it buzzes (press, release, both), falling through the layers to the global settings (trackball-and-haptics.md, T2): `layers.json`'s `haptic`, `haptics` and `encoderHaptics`, compiled into `layers.c` or from `layers.bin` entry kinds 14-16; a global when in the user settings (`haptic_when`); the app's preview over `_HAPTIC` (`0x17`); the `NO_HAPTIC_*` groups gone; `_IDENT` layers 13, byte 18 |
 | 5.37.0 | 2026-12-20 | trackball per app profile | minor | no | yes | an app profile can set the trackballs as a layer does, at `_APP`'s place in the layer walk (trackball-and-haptics.md, T3): profile entry type 6 on slot `0xFC`; `_IDENT` profiles 7. A profile without one behaves as before. Also: a link flash reports what the other half sent while it synced (`rom_link.c`'s `flash_report_capture`, `_FIRMWARE` `0x08` progress step 10; issue 42), and its sync sends one 0x7f per 50 ms however much junk the line delivers (issue 42) |
@@ -127,6 +128,16 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.40.0 (2026-12-21, the pedals sleep with the keyboard)
+
+- minor; one half is enough (the master sends it); host: none (the relay already passes `_LAYER_STATE` to the pedals);
+  the pedals need 1.7.0 to show it. From the inbox idea "pedals do not follow the sleep animation".
+- `_LAYER_STATE` byte 9 gains 4, asleep (however it went to sleep: `SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`), with
+  bytes 14-23 the sparkle palette as `_WLED_SLEEP` carries it (1 for rainbow, then three colours as rgb; `put_palette`,
+  which now writes at the offset it's given). Sleeping ends a demo, so the two don't share bytes 14+. `wled_sleep_task`
+  sends the state again at once on sleeping and waking, then the 2 s resend carries it.
+- `_IDENT` byte 15 (the layer state) 3.
 
 ### 5.39.0 (2026-12-21, haptics per app profile)
 

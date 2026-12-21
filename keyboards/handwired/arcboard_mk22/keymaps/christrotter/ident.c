@@ -88,7 +88,7 @@ static const uint8_t features[] = {
     1,                // 12 wled sleep
     1,                // 13 the flash run look (_FIRMWARE FW_FLASH_RUN, 0x09)
     0,                // 14 the pedals' layers (a pedal feature)
-    2,                // 15 the layer state (_LAYER_STATE, 0x14) and pedal layer keys (_LAYER 0x10 / 0x11); 2 with the clock and the demo (5.35.0)
+    3,                // 15 the layer state (_LAYER_STATE, 0x14) and pedal layer keys (_LAYER 0x10 / 0x11); 2 with the clock and the demo (5.35.0); 3 with sleep (5.40.0)
     1,                // 16 scan telemetry (_TELEMETRY, 0x15)
     1,                // 17 demo mode (_DEMO, 0x16; led-animations.md R5, 5.34.0)
     FEATURE_HAPTIC,   // 18 haptic preview (_HAPTIC, 0x17; trackball-and-haptics.md T2, 5.38.0)
