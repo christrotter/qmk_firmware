@@ -241,6 +241,15 @@ wled-pipeline's own features, removals and ideas are in its `improvements.md` (`
 
 Not started unless the status says so. "Source" is where it came from, so the reasoning can be found again.
 
+### Inbox
+
+Added with `/add-idea`, not sorted yet: move each into its group below.
+
+| Idea | Source | Added |
+|---|---|---|
+| **improvement**: pedals do not follow the sleep animation - all pedal leds should. | the user, `/add-idea` | 2026-12-21 |
+| **improvement**: during any flashing procedure, the 'construction' wled animation should actually be rotating stripes as an animation. | the user, `/add-idea` | 2026-12-21 |
+
 ### Display and UI
 
 | Idea | Source | Added |
@@ -351,6 +360,7 @@ Not started unless the status says so. "Source" is where it came from, so the re
 | the Settings tab's WLED section shows a **last WLED state**: OK, WARN or ERR, from the host's recent WLED calls and checks (e.g. OK when the last call and the 1 s uptime / 500 ms meeting checks answered, WARN for a slow answer, a reboot just recovered or WLED asleep, ERR for `wled: call failed` or no answer), beside the address and its Test button (`HostConfigForm.swift`); the host would need to write it somewhere the app reads, e.g. a `wled` block in a status file (qmk-hid-host) | user | 2026-12-19 |
 | Settings' devices as the way into each device (the user, 2026-12-20): click a device in Host settings' device list for a popout with everything about it: its host name and id, `_IDENT` (version, master / side, features), the board template and version, firmware build and image crc, and its keyboard config (hold mode, tapping term, one-shot timeout, trackball CPIs, haptic effects), which today sit in a Keyboard section not tied to any device. Part of a larger overhaul of the devices layout; the pedals get the same popout with their own settings | conversation | 2026-12-20 |
 | bootloader a bare board: put tinyuf2 on a new STM32F407 half, which has no bootloader yet, from the app (the user's question, 2026-12-20). Ways in: the ROM's USB DFU (BOOT0 held at reset; `dfu-util` writes tinyuf2 at `0x08000000`; the F407's DFU needs the HSE, 12 MHz here), SWD with a probe (broken out on the board), or the other half over the split link (the ROM bootloader on USART1, as `rom_link.c` already does, but writing sectors 0-3, which it refuses today; a bare half needs BOOT0 held, since an F4 with empty flash doesn't fall back to the ROM by itself). Open: where the tinyuf2 image for this board is built from (not in the repo's docs), checking it boots before anything else is written, and never offering it to a half that has tinyuf2 (the one write that can take away the reliable way back) | conversation | 2026-12-20 |
+| quick capture without Claude: a Capture Idea… entry in the menu-bar app's right-click menu, or a global hotkey, opening a small box to type an idea into and drop a screenshot onto, saved to the same Inbox as `/add-idea` (its `add-idea.py`) and committed, with no Claude session open and no tokens | conversation | 2026-12-21 |
 
 ### Hardware (next revision)
 
