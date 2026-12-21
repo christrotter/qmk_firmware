@@ -15,7 +15,7 @@ KEYBOARD='handwired/arcboard_mk22'
 UF2_NAME=handwired_arcboard_mk22_christrotter.uf2
 UF2=$HOME_DIR/$UF2_NAME
 ELF=$HOME_DIR/.build/handwired_arcboard_mk22_christrotter.elf
-# the build's checks (keymaps/christrotter/build-checks.py, build-and-flash.md): PASS / WARN / FAIL lines, like a
+# the build's checks (keymaps/christrotter/build-checks.py, build-and-flash.md): PASS / INFO / WARN / FAIL lines, like a
 # pre-commit hook. a FAIL stops the build and nothing is archived. each archived build keeps its .elf and a sidecar
 # (<name>.json: version, image crc, settings schema, the checks) beside its .uf2, for the menu-bar app's flash
 # (and <name>.layers.json / <name>.layer-names.json: the layers it was built from, layers-on-keyboard.md)

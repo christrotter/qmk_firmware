@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The build's checks (build-and-flash.md, "The checks"), run by build.sh around the compile, like a pre-commit hook.
 
-Each check prints one line: PASS, WARN (the build goes on; the menu-bar app asks before flashing it) or FAIL (the build
-stops and nothing is archived). Their results go into the archived build's sidecar, <name>.json, beside its .uf2 and
-.elf in the firmware history, with what the flash needs to know: the version, the image's length and crc (what each half
-reports over _FIRMWARE), the settings schema read out of the .elf, and the split fingerprint.
+Each check prints one line: PASS, INFO (noted only, e.g. uncommitted changes), WARN (the build goes on; the menu-bar
+app asks before flashing it) or FAIL (the build stops and nothing is archived). Their results go into the archived
+build's sidecar, <name>.json, beside its .uf2 and .elf in the firmware history, with what the flash needs to know: the
+version, the image's length and crc (what each half reports over _FIRMWARE), the settings schema read out of the .elf,
+and the split fingerprint.
 
   build-checks.py pre --out <results.json> --history <dir>
       before the compile: the factory layers' way out, release.md, VERSION against the archive, uncommitted changes
@@ -47,6 +48,9 @@ class Checks:
 
     def passed(self, name, message):
         self.add(name, "PASS", message)
+
+    def info(self, name, message):
+        self.add(name, "INFO", message)
 
     def warn(self, name, message):
         self.add(name, "WARN", message)
@@ -211,7 +215,7 @@ def check_pre(args):
                 checks.passed("version", version)
 
         if dirty:
-            checks.warn("uncommitted", "the keyboard folder has uncommitted changes; the build is marked +dirty")
+            checks.info("uncommitted", "the keyboard folder has uncommitted changes; the build is marked +dirty")
         else:
             checks.passed("uncommitted", f"built from {head}")
 
