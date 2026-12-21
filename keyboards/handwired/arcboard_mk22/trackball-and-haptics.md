@@ -6,8 +6,10 @@ releases. It spans this firmware and qmk-hid-host (the host, the menu-bar app). 
 `improvements.md` (Haptics and audio: "haptics set up in the menu-bar app"; Pointing: "the trackball clickable on the
 menu-bar app's board"; Host and WLED: "trackball per app layer").
 
-Status: T0 (global) done and checked on the keyboard 2026-12-20. T1 (trackball per layer) built 2026-12-20 (firmware
-5.36.0, the host, the app), not yet flashed or checked on the keyboard.
+Status (2026-12-20): T0 (global), T1 (trackball per layer, firmware 5.36.0) and T3's trackball part (per app profile,
+5.37.0) done and checked on the keyboard by the user. **Next: T2, haptics per layer and per key**, to design first:
+see "T2: haptics per layer and per key" below, which a fresh session can start from. T3's haptic part (a profile
+slot's `haptic`) follows T2.
 
 ## Where it starts from
 
@@ -109,6 +111,87 @@ X inverted); `automouse` on, `AUTO_MOUSE_TIME`.
 - Whether a layer's scroll should also take QMK's `MOUSEKEY_WHEEL_*` tuning (proposed: no, it's the mouse keys').
 - Whether the popover should dot the fields that differ from the template.
 
+## T2: haptics per layer and per key (to design; start here)
+
+Not built, not agreed. The proposal below is Claude's (2026-12-20), for the user to settle. Questions marked **Q** are
+the user's to answer before any code; the rest is the shape T1 set, so it should hold unless an answer changes it.
+
+### How haptics work today (read before designing)
+
+- `keymaps/christrotter/haptics.c` (included from `keymap.c`, not a separate SRC): four "devices", `HAPTIC_RING`,
+  `HAPTIC_TOP_UPPER`, `HAPTIC_TOP_LOWER`, `HAPTIC_KEYS`, each one DRV2605L effect (`haptics_effects[]`), defaulting to
+  `config.h`'s `HAPTIC_*_EFFECT` and saved per half in the user datablock's `haptic_effect[4]` (stored as effect + 1,
+  0 the default; settings schema field `haptic_effect`, size 4). T0 made the app's Settings edit these four.
+- A buzz: core's `process_haptic` (master only, only when haptics are on and the event matches
+  `HAPTIC_DEFAULT_FEEDBACK`, 0 press / 1 both / 2 release, re-applied each boot) calls our `get_haptic_enabled_key`,
+  which checks `haptics_key_allowed` (a copy of core's, with the `NO_HAPTIC_*` groups, all commented out in the
+  keymap's `config.h`), picks the device (`haptics_event_device`: an encoder event by its index on the half, anything
+  else `HAPTIC_KEYS`) and the half (`haptics_event_side`, `HAPTICS_PER_HALF` 1: only the half the key or encoder is
+  on), plays it with `haptics_play` (here: `drv2605l_pulse`; the other half: our own rpc, `RPC_ID_USER_HAPTIC_PLAY`,
+  sent from `haptics_task`), and returns false so core doesn't play its own. `DRV2605L_EFFECT_CLEAR_SEQUENCE` plays
+  nothing.
+- So the per-press hook already exists and has the `keyrecord_t` (row / col, or the encoder): T2 changes only which
+  effect it picks.
+- Effect names: `drivers/haptic/drv2605l.h`'s enum (`DRV2605L_EFFECT_*`, 124 of them, 0 is `CLEAR_SEQUENCE`), and the
+  keymap's `haptic_names.h` (the config screen's short names). The app has both, generated:
+  `macos/HapticEffects.swift` by qmk-hid-host's `tools/gen-haptics.py` (`HapticEffect { number, id, name, screen }`).
+- Related history: `haptics.md`, `haptic-issue-24.md`, `drv2605l-debugging.md` (the motor's power-up and i2c issues).
+
+### Proposed shape (as T1's trackball)
+
+- **Per layer**, a layer field `haptic` (`LAYER_FIELDS`, cell `layer.haptic`, one line, keys sorted, after
+  `trackball`): `{"keys": E, "ring": E, "upper": E, "lower": E}`, each optional, E an effect's id (`drv2605l.h`'s name
+  without `DRV2605L_EFFECT_`, e.g. `"SHARP_CLICK_100"`) or `"OFF"`. Falls through the layers to Settings' four.
+- **Per key**, parts shaped as the layer's others, cells `___t___` (inherited), `OFF`, or an effect id:
+  `haptics` (shaped as `keys`: keys, thumbs, paddles), `dpadHaptics` (as `dpad`), `encoderHaptics` (each encoder's ccw
+  and cw, as `encoders`). A key's own cell beats its layer's `haptic` on the same layer (the Model above: "a key's own
+  cell, then the layer's setting").
+- **Replaces `NO_HAPTIC_*`**: quiet keys become `OFF` cells in the template (or `haptic.keys: "OFF"` on a layer).
+  `haptics_key_allowed` goes, or stays as the build-time fallback; decide when building.
+- **Keyboard**: `layers.bin` entry kinds 14 (a layer's `haptic`: index the device 0-3, value the effect + 1 or
+  `OFF`, 65535 none) and 15 (a key's cell, by the cell's place as the other per-key kinds do); `_IDENT` layers 13;
+  `gen-layers.py` compiles the template's into `layers.c`. In `get_haptic_enabled_key`, the effect is a walk of the
+  active layers (as `pointing.c`'s `pointing_field`) for that key, then its device's layer field, then the global one.
+  That's a lookup per press, not per scan, which the Model allows; if a walk per press is too slow (measure with
+  `pipeline.sh scans` while typing fast), cache the layer part per layer change as T1 does.
+- **Host**: as T1's `src/trackball.rs`: a `src/haptics.rs` (names to numbers, checks, entries; tested),
+  `layer_file.rs` (`LAYER_FIELDS` plus the new parts in the per-key part lists, the formatter checked byte for byte
+  against `gen-layers.py --format`), `layers.rs` (`KeyboardLayers.haptics`, one line in `errors` for an older
+  keyboard, sparse format and live edits as for kind 13).
+- **App**: the key editor's Haptic section (`macos/KeyEditor.swift`, next to Animate: Inherited, Off, an effect),
+  for keys, dpad directions and encoder turns; the base layer's own `haptic` somewhere on the layer page or the board
+  (**Q**); `BaseLayer` fields, `LayerFile.swift`'s `fields` / `parts`, `pipeline.sh render` of the new controls.
+- **Profiles (T3's haptic part, after)**: a slot's `haptic` in `profiles.json`, a profile entry type 7 on the slot,
+  `_IDENT` profiles 8; `app_profile.c` keeps it and the walk reads it at `_APP`'s place.
+
+### Questions for the user (Q)
+
+1. **Picking an effect**: 124 effects, most named by number and strength (`SHARP_CLICK_100`, `_60`, `_30`...).
+   All of them in a searchable list, or a short list of favourites with More…? Should picking one play it on the
+   keyboard as a preview (the config screen does; it'd need a host to keyboard "play effect" packet)?
+2. **When**: press only, or also release / hold per key? Today it's one global setting (`HAPTIC_DEFAULT_FEEDBACK` 0,
+   press). Per key would add a field to each cell.
+3. **The layer's own setting**: where on the layer page (a row, as Animate, or a click on something on the board)?
+   The trackball row was taken out at the user's request (2026-12-20), so probably not a row.
+4. **On the board**: should a key with its own haptic show it (a mark, as the changed-key dots), or only in the key
+   editor?
+5. **`NO_HAPTIC_*`**: drop them for `OFF` cells, or keep them as a build-time fallback?
+6. **Encoders**: one cell per turn direction, or one per encoder?
+
+### Files T1 and T3 touched (the pattern to follow)
+
+- Firmware (this repo): `keymaps/christrotter/pointing_layers.h` (field enums, `tb_valid`), `pointing.c` (the layer
+  walk), `layers_overlay.c` / `.h` (kind 13: `take_entry`, the overlay array, the lookup, `pointing_layers_changed()`
+  after `live_apply` and `swap_task`), `gen-layers.py` (`check_trackball`, `trackball_c`, the format's field list),
+  `app_profile.c` / `.h` (entry type 6, `app_profile_trackball`), `ident.c`, `ident.md`, `layers-overlay.md`,
+  `app-profiles.md`, `VERSION` (`claude-tools/bump-version.sh minor`), `release.md` (a summary row and a `### x.y.z`
+  section, or `./build.sh build`'s checks fail).
+- qmk-hid-host: `src/trackball.rs`, `src/layer_file.rs` (`LAYER_FIELDS`, `trackball_formats_as_gen_layers`),
+  `src/layers.rs` (`TRACKBALL_FROM_IDENT`, `KeyboardLayers.trackball`, `compile_layers`' empty-means-unset rule),
+  `src/profiles/mod.rs`, `macos/Trackball.swift`, `macos/Layers.swift`, `macos/LayerFile.swift`,
+  `macos/ProfilesWindow.swift`, `macos/ProfileForm.swift`, `macos/DeviceBoardView.swift`,
+  `tools/render-board/main.swift`, `CLAUDE.md`. Commits: host da2ec19, d057ac9; firmware b0a1d1a9d4, 8e05ea0fad.
+
 ## Log
 
 - 2026-12-20: T0 built (qmk-hid-host) and checked; the plan written; T1 started.
@@ -124,3 +207,7 @@ X inverted); `automouse` on, `AUTO_MOUSE_TIME`.
 - 2026-12-20: the user's check of the app on 5.36.0: a profile's first change in the popover went to the other ball
   (the editor was set up only once the popover showed; fixed); the Trackball rows on the layer and profile pages
   taken out at the user's request, a click on a trackball being the way in.
+- 2026-12-20: 5.37.0 flashed; the user checked a profile's trackball on the keyboard ("profile trackball works"). T1
+  and T3's trackball part done; next, T2 (haptics per layer and per key), to design first.
+- 2026-12-20: T2's starting point written up (the section above): today's haptics code, a proposed shape after T1's,
+  and six questions for the user. The user picks it up 2026-12-21.
