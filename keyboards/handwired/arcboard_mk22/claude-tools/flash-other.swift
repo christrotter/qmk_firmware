@@ -213,6 +213,15 @@ while final == nil {
     guard let r = next(fwFlashOther, id, timeout: 30) else { fail("\nno progress for 30 s: the usb half may have hung (unplug and replug, then --staged)", 3) }
     let step = Int(r[7])
     let done = u32(r, 8), total = u32(r, 12)
+    if r[6] == 0xFF && step == 10 {
+        // what the other half sent while syncing (firmware 5.37.0, rom_link.c's flash_report_capture; issue 42)
+        let entries = (0..<min(Int(r[16]), 5)).map { i in String(format: "0x%02x at %d ms", r[17 + 3 * i], u16(r, 18 + 3 * i)) }
+        let reply = r[9] == 0x79 ? "ack" : r[9] == 0x1F ? "nack" : "none"
+        print(String(format: "sync capture: rpc %@, first 0x7f %d ms after it, synced %@ after %d ms, %d byte(s) heard%@",
+                     r[8] != 0 ? "taken" : "not taken", u16(r, 10), reply, u16(r, 12), u16(r, 14),
+                     entries.isEmpty ? "" : ": " + entries.joined(separator: ", ") + (u16(r, 14) > 5 ? " (the first 4 and the last)" : "")))
+        continue
+    }
     if r[6] == 0xFF {
         let line = step == 5 ? "erasing: \(r[27]) sector(s)" : String(format: "%@: %d / %d bytes (%d%%), %.1f s", steps[min(step, 9)], done, total, total > 0 ? Int(done) * 100 / Int(total) : 0, Double(u32(r, 20)) / 1000)
         if line != lastLine { print(line); lastLine = line }
@@ -228,6 +237,7 @@ print(String(format: "result: %@ (step %@), %d of %d bytes, %.1f s; chip 0x%04x,
 if status != 0 {
     if r[28] != 0xFF { print(String(format: "last byte: 0x%02x", r[28])) }
     if step >= 5 { print("the other half is in its rom bootloader without firmware: try again with --staged, and don't unplug") }
+    else if step >= 3 { print("nothing was written to the other half: unplug and replug the cable (trying again doesn't help: issue 42), then flash it again") }
     exit(4)
 }
 let crc = expectedCRC ?? u32(r, 16)

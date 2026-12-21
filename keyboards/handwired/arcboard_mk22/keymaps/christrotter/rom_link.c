@@ -162,6 +162,27 @@ static const SerialConfig  split_config = {.speed = SERIAL_USART_SPEED, .cr1 = S
 
 static int last_byte; // the last byte read, or -1 for none, for the reply
 
+// what the other half sent while the master was syncing (issue 42: a failed sync reads a byte back every ~12 ms
+// instead of silence): the first ROM_CAPTURE_FIRST bytes and the last, each with its ms from the window's start,
+// reported by run_flash as step 10
+#define ROM_CAPTURE_FIRST 4
+static struct {
+    bool     on;
+    uint32_t since;
+    uint16_t count;
+    uint8_t  value[ROM_CAPTURE_FIRST + 1];
+    uint16_t ms[ROM_CAPTURE_FIRST + 1];
+} capture;
+
+static void capture_byte(uint8_t c) {
+    if (!capture.on) return;
+    const uint8_t  i  = capture.count < ROM_CAPTURE_FIRST ? capture.count : ROM_CAPTURE_FIRST;
+    const uint32_t ms = timer_elapsed32(capture.since);
+    capture.value[i]  = c;
+    capture.ms[i]     = ms > UINT16_MAX ? UINT16_MAX : ms;
+    if (capture.count < UINT16_MAX) capture.count++;
+}
+
 // the flash's progress on this half's display (ui_flashing_progress, which throttles itself), called from its loops and
 // from a long wait for an ack. off for the probe
 static struct {
@@ -186,6 +207,7 @@ static void show(uint8_t step, uint32_t done, uint32_t total) {
 static int rx(uint32_t ms) {
     const msg_t c = sdGetTimeout(link, TIME_MS2I(ms));
     last_byte     = c < 0 ? -1 : (int)(uint8_t)c;
+    if (c >= 0) capture_byte(c);
     return last_byte;
 }
 
@@ -195,7 +217,9 @@ static bool tx(const uint8_t *p, size_t n) {
 
 static uint8_t flush(void) {
     uint8_t n = 0;
-    while (sdGetTimeout(link, TIME_IMMEDIATE) >= 0) {
+    msg_t c;
+    while ((c = sdGetTimeout(link, TIME_IMMEDIATE)) >= 0) {
+        capture_byte(c);
         if (n < UINT8_MAX) n++;
     }
     return n;
@@ -277,6 +301,8 @@ static uint32_t get32(const uint8_t *p) {
 // MARK: getting in and out
 
 typedef struct {
+    bool     rpc_sent; // the other half took 'ROMB'
+    uint16_t first_sync_ms; // from the rpc to the first 0x7f
     uint8_t  attempts, sync_reply, stray, version, commands;
     uint16_t sync_ms, chip;
     uint8_t  command_codes[16];
@@ -286,7 +312,9 @@ typedef struct {
 // rom_leave puts it back. need_rpc: fail if the other half doesn't take 'ROMB' (the probe); without it (the flash),
 // a half that didn't answer is synced with anyway, in case it's already in its bootloader
 static uint8_t rom_enter(rom_session_t *s, bool need_rpc) {
-    const bool sent = firmware_send_command(rom_boot_key);
+    const uint32_t rpc_at = timer_read32();
+    const bool     sent   = firmware_send_command(rom_boot_key);
+    s->rpc_sent           = sent;
     if (!sent && need_rpc) return ROM_LINK_DOWN;
 
     sdStop(link);
@@ -297,18 +325,33 @@ static uint8_t rom_enter(rom_session_t *s, bool need_rpc) {
     bool     synced      = false;
     uint16_t stray       = 0;
     const uint32_t since = timer_read32();
+    s->first_sync_ms     = timer_elapsed32(rpc_at);
+    capture.on           = true;
+    capture.since        = since;
+    capture.count        = 0;
     while (!synced && timer_elapsed32(since) < ROM_LINK_SYNC_WINDOW_MS) {
         stray += flush();
         if (s->attempts < UINT8_MAX) s->attempts++;
         const uint8_t b = ROM_SYNC;
         if (!tx(&b, 1)) continue;
         // a nack still means the bootloader is listening: one already synced takes 0x7f as a command, and the next
-        // one as its wrong complement, which also puts it back in step
-        const int c = rx(ROM_LINK_SYNC_REPLY_MS);
-        synced      = c == ROM_ACK || c == ROM_NACK;
+        // one as its wrong complement, which also puts it back in step. any other byte is junk (the other half's line
+        // while it resets): keep listening out the reply window rather than sending the next 0x7f at once, so the
+        // bootloader gets one 0x7f per ROM_LINK_SYNC_REPLY_MS whatever the line does. a burst of them (one per junk
+        // byte, ~0.3 ms apart) left it out of step for GET or on the wrong baud (issue 42)
+        const uint32_t sent_at = timer_read32();
+        while (!synced) {
+            const uint32_t gone = timer_elapsed32(sent_at);
+            if (gone >= ROM_LINK_SYNC_REPLY_MS) break;
+            const int c = rx(ROM_LINK_SYNC_REPLY_MS - gone);
+            if (c < 0) break;
+            synced = c == ROM_ACK || c == ROM_NACK;
+            if (synced) s->sync_reply = c;
+            else if (stray < UINT16_MAX) stray++;
+        }
         tick();
-        if (synced) s->sync_reply = c;
     }
+    capture.on = false;
     s->sync_ms = timer_elapsed32(since);
     s->stray   = stray > UINT8_MAX ? UINT8_MAX : stray;
     return synced ? ROM_OK : ROM_NO_SYNC;
@@ -456,6 +499,30 @@ static void flash_report(uint8_t *out, uint8_t status, uint8_t step, uint32_t do
     raw_hid_send(out, 32);
 }
 
+// after the sync, whatever it did, one progress packet with what the other half sent meanwhile (issue 42), its own
+// buffer so the final reply's fields stay: [6] 0xff, [7] 10, [8] 1 the other half took the rpc, [9] the sync's
+// reply (ack 0x79, nack 0x1f, 0 none), [10..11] ms from the rpc to the first 0x7f, [12..13] ms syncing,
+// [14..15] bytes received while syncing, [16] how many entries follow (up to 5: the first 4 and the last),
+// [17..31] each the byte and its ms from the first 0x7f (2 bytes)
+static void flash_report_capture(const uint8_t *out, const rom_session_t *s) {
+    uint8_t c[32] = {0};
+    memcpy(c, out, 6);
+    c[6] = ROM_IN_PROGRESS;
+    c[7] = 10;
+    c[8] = s->rpc_sent;
+    c[9] = s->sync_reply;
+    put16(&c[10], s->first_sync_ms);
+    put16(&c[12], s->sync_ms);
+    put16(&c[14], capture.count);
+    const uint8_t n = capture.count < ROM_CAPTURE_FIRST + 1 ? capture.count : ROM_CAPTURE_FIRST + 1;
+    c[16]           = n;
+    for (uint8_t i = 0; i < n; i++) {
+        c[17 + 3 * i] = capture.value[i];
+        put16(&c[18 + 3 * i], capture.ms[i]);
+    }
+    raw_hid_send(c, 32);
+}
+
 // the end of a flash, however it went: the display back to normal and the final reply
 static void flash_finish(uint8_t *out, uint8_t status, uint8_t step, uint32_t done, uint32_t start) {
 #if defined(QUANTUM_PAINTER_ENABLE)
@@ -516,6 +583,7 @@ static void run_flash(uint8_t *out) {
     uint8_t  step   = 3;
     uint32_t done   = 0;
     out[29]         = s.attempts;
+    flash_report_capture(out, &s);
     do {
         if (status != ROM_OK) break;
         step   = 4;
