@@ -38,16 +38,22 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 #    define FEATURE_FILES 0
 #endif
 #if defined(LAYERS_OVERLAY_ENABLE)
-#    define FEATURE_LAYERS 12 // 2: encoder leds (5.17.0); 3: the factory layers on the flash, layers.bin format 2 (5.18.0);
+#    define FEATURE_LAYERS 13 // 2: encoder leds (5.17.0); 3: the factory layers on the flash, layers.bin format 2 (5.18.0);
                              // 4: each layer's label and colour in layers.bin (5.20.0); 5: live edits, _LAYERS 0x03-0x05
                              // (5.21.0); 6: layers.bin format 3, the cells that differ from the factory file (5.22.0);
                              // 7: layers.bin format 4, the keycode section: text, macros, tap / holds (5.27.0); 8: the
                              // wing panel's colours, entry kind 8 (5.28.0); 9: led animations, entry kinds 9 and 10
                              // (5.30.0); 10: a layer's own animation, entry kind 11 (5.31.0); 11: encoder animations,
                              // entry kind 9 sub 2, and turn styles, entry kind 12 (5.33.0); 12: a layer's trackball
-                             // settings, entry kind 13 (5.36.0)
+                             // settings, entry kind 13 (5.36.0); 13: haptics per layer, key and encoder turn, entry
+                             // kinds 14-16 (5.38.0)
 #else
 #    define FEATURE_LAYERS 0
+#endif
+#if defined(HAPTIC_ENABLE)
+#    define FEATURE_HAPTIC 1 // the app's preview of an effect (_HAPTIC, 0x17; 5.38.0)
+#else
+#    define FEATURE_HAPTIC 0
 #endif
 #if defined(MEETING_ENABLE)
 #    define FEATURE_MEETING 1
@@ -84,6 +90,7 @@ static const uint8_t features[] = {
     2,                // 15 the layer state (_LAYER_STATE, 0x14) and pedal layer keys (_LAYER 0x10 / 0x11); 2 with the clock and the demo (5.35.0)
     1,                // 16 scan telemetry (_TELEMETRY, 0x15)
     1,                // 17 demo mode (_DEMO, 0x16; led-animations.md R5, 5.34.0)
+    FEATURE_HAPTIC,   // 18 haptic preview (_HAPTIC, 0x17; trackball-and-haptics.md T2, 5.38.0)
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");
 

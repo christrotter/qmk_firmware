@@ -8,6 +8,7 @@
 #include "drv2605l.h"
 #include "transactions.h"
 #include "haptic_names.h"
+#include "haptic_layers.h"
 
 #define HAPTICS_NONE 0xFF // no buzz waiting
 
@@ -16,6 +17,7 @@ static const uint8_t haptics_defaults[HAPTIC_DEVICE_COUNT] = {
 };
 static uint8_t          haptics_effects[HAPTIC_DEVICE_COUNT];   // in use: the master's own, the slave's from the ui sync
 static uint8_t          haptics_saved[HAPTIC_DEVICE_COUNT];     // what this half's eeprom holds, resolved, so a default isn't written back
+static uint8_t          haptics_when = HAPTIC_DEFAULT_FEEDBACK; // master: when keys buzz, past the bottom layer (HAPTIC_WHEN_*)
 static uint8_t          haptics_remote   = HAPTICS_NONE;        // master: an effect for the other half's motor, sent by haptics_task
 static volatile uint8_t haptics_received = HAPTICS_NONE;        // slave: an effect from the master, played by haptics_task
 
@@ -27,10 +29,13 @@ static void haptics_play_handler(uint8_t in_len, const void *in_data, uint8_t ou
 }
 
 static void haptics_post_init(void) {
-    // the default only applies on an eeprom reset, so the saved value would win otherwise. writes eeprom only on a change
-    haptic_set_feedback(HAPTIC_DEFAULT_FEEDBACK);
+    // core asks get_haptic_enabled_key on both press and release, and it picks which by the layers (when; T2). writes
+    // eeprom only on a change
+    haptic_set_feedback(HAPTIC_WHEN_BOTH);
 
     user_eeprom_t eeprom;
+    eeconfig_read_user_datablock_field(eeprom, haptic_when);
+    if (eeprom.haptic_when && eeprom.haptic_when <= HAPTIC_WHENS) haptics_when = eeprom.haptic_when - 1;
     eeconfig_read_user_datablock_field(eeprom, haptic_effect);
     for (uint8_t i = 0; i < HAPTIC_DEVICE_COUNT; i++) {
         const uint8_t stored = eeprom.haptic_effect[i];
@@ -141,78 +146,82 @@ static enum haptic_device haptics_event_device(const keyrecord_t *record) {
     return HAPTIC_KEYS;
 }
 
-// a copy of core's default get_haptic_enabled_key, which this file replaces, so the NO_HAPTIC_* groups still work
-static bool haptics_key_allowed(uint16_t keycode, const keyrecord_t *record) {
-    switch (keycode) {
-#ifdef NO_HAPTIC_MOD
-        case QK_MOD_TAP ... QK_MOD_TAP_MAX:
-            if (record->tap.count == 0) return false;
-            break;
-        case QK_LAYER_TAP_TOGGLE ... QK_LAYER_TAP_TOGGLE_MAX:
-            if (record->tap.count != TAPPING_TOGGLE) return false;
-            break;
-        case QK_LAYER_TAP ... QK_LAYER_TAP_MAX:
-            if (record->tap.count == 0) return false;
-            break;
-        case KC_LEFT_CTRL ... KC_RIGHT_GUI:
-        case QK_MOMENTARY ... QK_MOMENTARY_MAX:
-        case QK_LAYER_MOD ... QK_LAYER_MOD_MAX:
+// a layers.c value (+ 1, 0 unset) as a lookup's, HAPTIC_NONE unset
+static uint8_t haptics_compiled(uint8_t value) {
+    return value ? value - 1 : HAPTIC_NONE;
+}
+
+// a layer's own cell for the event (a key's or an encoder turn's) and field (HAPTIC_CELL_*): the layer file's when
+// it gives one (HAPTIC_NONE for one put back to ___t___), else the compiled one
+static uint8_t haptics_cell(uint8_t layer, const keyrecord_t *record, uint8_t field) {
+    const keypos_t key = record->event.key;
+    uint8_t        value;
+    if (IS_KEYEVENT(record->event)) {
+#if defined(LAYERS_OVERLAY_ENABLE)
+        if (layers_overlay_key_haptic(layer, key, field, &value)) return value;
 #endif
-#ifdef NO_HAPTIC_ALPHA
-        case KC_A ... KC_Z:
-#endif
-#ifdef NO_HAPTIC_PUNCTUATION
-        case KC_ENTER:
-        case KC_ESCAPE:
-        case KC_BACKSPACE:
-        case KC_SPACE:
-        case KC_MINUS:
-        case KC_EQUAL:
-        case KC_LEFT_BRACKET:
-        case KC_RIGHT_BRACKET:
-        case KC_BACKSLASH:
-        case KC_NONUS_HASH:
-        case KC_SEMICOLON:
-        case KC_QUOTE:
-        case KC_GRAVE:
-        case KC_COMMA:
-        case KC_SLASH:
-        case KC_DOT:
-        case KC_NONUS_BACKSLASH:
-#endif
-#ifdef NO_HAPTIC_LOCKKEYS
-        case KC_CAPS_LOCK:
-        case KC_SCROLL_LOCK:
-        case KC_NUM_LOCK:
-#endif
-#ifdef NO_HAPTIC_NAV
-        case KC_PRINT_SCREEN:
-        case KC_PAUSE:
-        case KC_INSERT:
-        case KC_DELETE:
-        case KC_PAGE_DOWN:
-        case KC_PAGE_UP:
-        case KC_LEFT:
-        case KC_UP:
-        case KC_RIGHT:
-        case KC_DOWN:
-        case KC_END:
-        case KC_HOME:
-#endif
-#ifdef NO_HAPTIC_NUMERIC
-        case KC_1 ... KC_0:
-#endif
-            return false;
+        return haptics_compiled(key_haptics[layer][field][key.row][key.col]);
     }
-    return true;
+#if defined(ENCODER_ENABLE)
+    if (IS_ENCODEREVENT(record->event) && field == HAPTIC_CELL_EFFECT && key.col < NUM_ENCODERS) {
+        const uint8_t direction = key.row == KEYLOC_ENCODER_CW ? 1 : 0;
+#    if defined(LAYERS_OVERLAY_ENABLE)
+        if (layers_overlay_encoder_haptic(layer, key.col, direction, &value)) return value;
+#    endif
+        return haptics_compiled(encoder_haptics[layer][key.col][direction]);
+    }
+#endif
+    return HAPTIC_NONE;
+}
+
+// a layer's own field (enum haptic_device, or HAPTIC_LAYER_WHEN): the layer file's, else the compiled one
+static uint8_t haptics_layer_field(uint8_t layer, uint8_t field) {
+    uint8_t value;
+#if defined(LAYERS_OVERLAY_ENABLE)
+    if (layers_overlay_layer_haptic(layer, field, &value)) return value;
+#endif
+    (void)value;
+    return haptics_compiled(layer_haptics[layer][field]);
+}
+
+// the effect and when for an event (trackball-and-haptics.md, "The model"): from the highest active layer down, the
+// key's own cell, then its layer's field; the first that's set wins, effect and when apart; past the bottom layer, the
+// global ones. a lookup per press or release, never per scan
+static void haptics_walk(const keyrecord_t *record, enum haptic_device device, uint8_t *effect, uint8_t *when) {
+    *effect                   = HAPTIC_NONE;
+    *when                     = HAPTIC_NONE;
+    const layer_state_t state = layer_state | default_layer_state;
+    for (int8_t layer = layer_haptic_layers - 1; layer >= 0 && (*effect == HAPTIC_NONE || *when == HAPTIC_NONE); layer--) {
+        if (!(state & ((layer_state_t)1 << layer)) && layer != 0) continue;
+        if (*effect == HAPTIC_NONE) *effect = haptics_cell(layer, record, HAPTIC_CELL_EFFECT);
+        if (*effect == HAPTIC_NONE) *effect = haptics_layer_field(layer, device);
+        if (device == HAPTIC_KEYS) {
+            if (*when == HAPTIC_NONE) *when = haptics_cell(layer, record, HAPTIC_CELL_WHEN);
+            if (*when == HAPTIC_NONE) *when = haptics_layer_field(layer, HAPTIC_LAYER_WHEN);
+        }
+    }
+    if (*effect == HAPTIC_NONE) *effect = haptics_effect(device);
+    if (*when == HAPTIC_NONE || *when >= HAPTIC_WHENS) *when = haptics_when;
 }
 
 // core's process_haptic calls this on the master only, and only when haptics are on and the event matches the feedback
 // timing, then calls haptic_play() if it returns true. playing here and returning false keeps all of that, but lets
 // this pick the effect and the motor: haptic_play() would play qmk's one saved effect on both halves
 bool get_haptic_enabled_key(uint16_t keycode, keyrecord_t *record) {
-    if (haptics_key_allowed(keycode, record)) {
-        haptics_play(haptics_event_side(record), haptics_effect(haptics_event_device(record)));
+    const enum haptic_device device = haptics_event_device(record);
+    uint8_t                  effect, when;
+    haptics_walk(record, device, &effect, &when);
+    if (device != HAPTIC_KEYS) when = HAPTIC_WHEN_PRESS; // an encoder's step is a tap: one buzz
+    const bool pressed = record->event.pressed;
+    if (when == HAPTIC_WHEN_BOTH || pressed == (when == HAPTIC_WHEN_PRESS)) {
+        haptics_play(haptics_event_side(record), effect);
     }
     return false;
+}
+
+// master, from the host (_HAPTIC, trackball-and-haptics.md T2): plays an effect as the app's preview, on one half
+// (0 left, 1 right) or both, while haptics are on
+void haptics_preview(uint8_t effect, uint8_t half) {
+    if (!haptic_get_enable() || effect >= DRV2605L_EFFECT_COUNT || half > HAPTICS_BOTH) return;
+    haptics_play((enum haptics_side)half, effect);
 }

@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.38.0 | 2026-12-21 | haptics per layer and per key | minor | no | yes | a layer, a key and an encoder turn can set its haptic effect and when it buzzes (press, release, both), falling through the layers to the global settings (trackball-and-haptics.md, T2): `layers.json`'s `haptic`, `haptics` and `encoderHaptics`, compiled into `layers.c` or from `layers.bin` entry kinds 14-16; a global when in the user settings (`haptic_when`); the app's preview over `_HAPTIC` (`0x17`); the `NO_HAPTIC_*` groups gone; `_IDENT` layers 13, byte 18 |
 | 5.37.0 | 2026-12-20 | trackball per app profile | minor | no | yes | an app profile can set the trackballs as a layer does, at `_APP`'s place in the layer walk (trackball-and-haptics.md, T3): profile entry type 6 on slot `0xFC`; `_IDENT` profiles 7. A profile without one behaves as before. Also: a link flash reports what the other half sent while it synced (`rom_link.c`'s `flash_report_capture`, `_FIRMWARE` `0x08` progress step 10; issue 42), and its sync sends one 0x7f per 50 ms however much junk the line delivers (issue 42) |
 | 5.36.0 | 2026-12-20 | trackball per layer | minor | no | yes | a layer can set each trackball's mode (pointer, scroll, off), CPI, scroll divisor and axes, and the automouse (on, timeout), falling through the layer stack to the keyboard's own settings (trackball-and-haptics.md, T1): `layers.json`'s `trackball`, compiled in or from `layers.bin` (entry kind 13); `_IDENT` layers 12. Nothing set behaves as before |
 | 5.35.0 | 2026-12-20 | the pedals in step | minor | no | yes | `_LAYER_STATE` carries the keyboard's clock and the demo's preset, so the pedals animate in step with it (led-animations.md R6); sent at once when a demo starts, steps on or ends; `_IDENT` byte 15 (layer state) 2 |
@@ -125,6 +126,21 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.38.0 (2026-12-21, haptics per layer and per key)
+
+- minor; one half is enough (the master picks the effect and sends the other half's over the rpc as before); host:
+  qmk-hid-host with `layers.json`'s haptics to set any, and for the preview (trackball-and-haptics.md, T2).
+- A layer's `haptic` (`keys`, `ring`, `upper`, `lower`, `when`), each key's cell in `haptics` (effect and when) and
+  each encoder turn's in `encoderHaptics`, compiled into `layers.c` (`layer_haptics`, `key_haptics`,
+  `encoder_haptics`) or from `layers.bin` entry kinds 14-16. `haptics.c` walks the active layers per press or
+  release: the key's cell, then the layer's field, effect and when apart; past the bottom, the four global effects and
+  a new global when (`user_eeprom_t.haptic_when`, + 1, 0 `HAPTIC_DEFAULT_FEEDBACK`; added at the end, so the
+  datablock's version stays). Core's feedback is set to both at boot, so `get_haptic_enabled_key` chooses press or
+  release itself; an encoder step buzzes on its press only.
+- `_HAPTIC` (`0x17`, host to keyboard): subtype 1 plays an effect on a half or both, the menu-bar app's preview.
+- The `NO_HAPTIC_*` groups (all commented out) and `haptics_key_allowed` are gone: a quiet key is an `OFF` cell.
+- `_IDENT` layers 13, byte 18 (haptic preview) 1.
 
 ### 5.37.0 (2026-12-20, trackball per app profile)
 

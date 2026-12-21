@@ -7,6 +7,7 @@
 #include "hid_functionality.h"
 #include "ident.h"
 #include "led_anims.h"
+#include "haptic_layers.h"
 #if defined(STORAGE_ENABLE)
 #    include "storage_fs.h"
 #endif
@@ -499,6 +500,11 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
                 } else {
                     led_anim_demo_stop();
                 }
+                break;
+            case _HAPTIC: // trackball-and-haptics.md T2: the menu-bar app's preview of an effect
+#if defined(HAPTIC_ENABLE)
+                if (data[3] == 1) haptics_preview(data[4], data[5]);
+#endif
                 break;
             // case _DRAGSCROLL:
             //     kb_set_pointer_dragscroll_enabled(!kb_get_pointer_dragscroll_enabled());

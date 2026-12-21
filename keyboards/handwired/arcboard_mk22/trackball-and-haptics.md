@@ -6,10 +6,9 @@ releases. It spans this firmware and qmk-hid-host (the host, the menu-bar app). 
 `improvements.md` (Haptics and audio: "haptics set up in the menu-bar app"; Pointing: "the trackball clickable on the
 menu-bar app's board"; Host and WLED: "trackball per app layer").
 
-Status (2026-12-20): T0 (global), T1 (trackball per layer, firmware 5.36.0) and T3's trackball part (per app profile,
-5.37.0) done and checked on the keyboard by the user. **Next: T2, haptics per layer and per key**, to design first:
-see "T2: haptics per layer and per key" below, which a fresh session can start from. T3's haptic part (a profile
-slot's `haptic`) follows T2.
+Status (2026-12-21): T0 (global), T1 (trackball per layer, firmware 5.36.0) and T3's trackball part (per app profile,
+5.37.0) done and checked on the keyboard by the user. **T2, haptics per layer and per key, designed 2026-12-21** (the
+user's answers below) and being built (firmware 5.38.0). T3's haptic part (a profile slot's `haptic`) follows T2.
 
 ## Where it starts from
 
@@ -35,6 +34,13 @@ slot's `haptic`) follows T2.
 | 2026-12-20 | A ball's global CPI is by its mode: pointer the right trackball's CPI; scroll the left's for the left ball, the drag-scroll CPI for the right | proposed, the doc |
 | 2026-12-20 | The left ball raises the automouse only while a layer makes it a pointer | the user |
 | 2026-12-20 | The popover says "Inherited" for a field the layer leaves out, not what it comes to; each trackball opens its own ball's settings (with the layer's automouse), not both; a trackball on the board lights round its edge when pointed at, as a key does | the user |
+| 2026-12-21 | The key editor offers every effect, searchable (as the keycode search), grouped by family, with the config screen's short names and recent picks first | the user |
+| 2026-12-21 | Picking an effect in the app plays it on the keyboard as a preview (a host to keyboard packet) | the user |
+| 2026-12-21 | When a key buzzes (press, release or both) is a setting of its own: press by default, overridden globally (Settings), per layer and per key | the user |
+| 2026-12-21 | A layer's own haptics are a Haptics button in the base layer page's top fields, beside Layer colour, opening a popover | the user |
+| 2026-12-21 | A key with a haptic of its own is marked on the board with a small horizontal squiggle (a tilde with more waves), the effect in its tooltip | the user |
+| 2026-12-21 | The `NO_HAPTIC_*` groups go; quiet keys are `OFF` cells | the user |
+| 2026-12-21 | An encoder's haptic is per turn direction | the user |
 
 ## The model
 
@@ -111,10 +117,10 @@ X inverted); `automouse` on, `AUTO_MOUSE_TIME`.
 - Whether a layer's scroll should also take QMK's `MOUSEKEY_WHEEL_*` tuning (proposed: no, it's the mouse keys').
 - Whether the popover should dot the fields that differ from the template.
 
-## T2: haptics per layer and per key (to design; start here)
+## T2: haptics per layer and per key
 
-Not built, not agreed. The proposal below is Claude's (2026-12-20), for the user to settle. Questions marked **Q** are
-the user's to answer before any code; the rest is the shape T1 set, so it should hold unless an answer changes it.
+Designed 2026-12-21: the user's answers to the questions below are in Decisions, and "Design" says what's built. The
+proposal and the questions are kept for the reasoning.
 
 ### How haptics work today (read before designing)
 
@@ -164,6 +170,41 @@ the user's to answer before any code; the rest is the shape T1 set, so it should
 - **Profiles (T3's haptic part, after)**: a slot's `haptic` in `profiles.json`, a profile entry type 7 on the slot,
   `_IDENT` profiles 8; `app_profile.c` keeps it and the walk reads it at `_APP`'s place.
 
+### Design (2026-12-21, from the answers)
+
+- **`layers.json`**, all optional, not on a host layer:
+  - the layer field `haptic` (`LAYER_FIELDS`, cell `layer.haptic`, one line after `trackball`, keys sorted):
+    `{"keys": E, "ring": E, "upper": E, "lower": E, "when": W}`. E is an effect's id (`drv2605l.h`'s name without
+    `DRV2605L_EFFECT_`, e.g. `"SHARP_CLICK_100"`) or `"OFF"`; W is `"press"`, `"both"` or `"release"`.
+  - the part `haptics`, shaped as `keys` (rows of 12, 12, 12, 12, 10, 6, 10: keys, thumbs, paddles and the dpad's
+    presses, which are keys): each cell `___t___`, `OFF`, an effect id, or `{"effect"?: E, "when"?: W}`. No
+    `dpadHaptics`: the `dpad` part is the dpad's leds, and its presses are already in `keys`.
+  - the part `encoderHaptics`, shaped as `encoders` (`[ccw, cw]` × 6): `___t___`, `OFF` or an effect id. Encoders
+    buzz on each step, so they have no `when`.
+- **The walk** (master, per press or release; cheap: a few lookups per active layer): effect and when are worked out
+  apart. From the highest active layer down, skipping `_APP` until T3: the key's own cell (or the encoder turn's),
+  then the layer's `haptic` field for the event's device (`keys`, `ring`, `upper`, `lower`; `when` for keys only);
+  the first that's set wins. Past the bottom, the global setting: the four effects already in Settings, and a new
+  global `when`. A combo has no cell, so only the layers' `keys` and `when` count.
+- **When**: core's feedback is set to both at boot, and `get_haptic_enabled_key` picks press or release itself, so
+  every press and release goes through the walk. Encoders play on the press only. The global `when` is a new byte at
+  the end of `user_eeprom_t`, `haptic_when` (stored + 1; 0 is `HAPTIC_DEFAULT_FEEDBACK`, press), in the settings
+  schema, so the Settings tab's Keyboard section can write it.
+- **`layers.bin`**: kind 14, a layer's `haptic` (index 0 ring, 1 upper, 2 lower, 3 keys, as `enum haptic_device`, 4
+  when; sub 0); kind 15, a key's cell (index its `LAYOUT` place, sub 0 effect, 1 when); kind 16, an encoder turn's
+  (index the encoder, sub the direction, 0 ccw). The value: an effect's number (0, `CLEAR_SEQUENCE`, is `OFF`), a
+  when's 0 press, 1 both, 2 release, or 65535 none (a cell put back to `___t___` over a compiled one). `_IDENT`
+  layers 13. `gen-layers.py` compiles the template's into `layers.c` (`layer_haptics`, `key_haptics`,
+  `encoder_haptics`, each value + 1, 0 unset).
+- **Preview**: `_HAPTIC` (`0x17`, host to keyboard): `BA CE 17 01 <effect> <half: 0 left, 1 right, 2 both>`, played
+  as a buzz is (`haptics_play`) while haptics are on; `_IDENT` byte 18 (1 = 5.38.0). The menu-bar app writes
+  `haptic-request.json` next to the config, `{"effect", "half"}`; the host takes it as `demo-request.json` is taken.
+- **App**: the key editor's Haptic section (keys, thumbs, paddles, dpad directions, encoder turns: Transparent, Off,
+  or an effect from a search with its list grouped by family, recent picks first; a key's When as Transparent, press,
+  both, release); a picked effect plays on the key's half. The base layer page's Haptics button (beside Layer
+  colour) opens the layer's five. A key or turn with its own cell has a small squiggle on its cap, the effect and when
+  in its tooltip. Settings' Keyboard section gains When.
+
 ### Questions for the user (Q)
 
 1. **Picking an effect**: 124 effects, most named by number and strength (`SHARP_CLICK_100`, `_60`, `_30`...).
@@ -211,3 +252,8 @@ the user's to answer before any code; the rest is the shape T1 set, so it should
   and T3's trackball part done; next, T2 (haptics per layer and per key), to design first.
 - 2026-12-20: T2's starting point written up (the section above): today's haptics code, a proposed shape after T1's,
   and six questions for the user. The user picks it up 2026-12-21.
+- 2026-12-21: the user answered the six (Decisions); "Design" written; building starts (firmware 5.38.0).
+- 2026-12-21: T2 built: firmware 5.38.0 (compiles; kinds 14-16, `_HAPTIC` preview, `haptic_when`, `NO_HAPTIC_*`
+  gone), the host (`haptics.rs`, kinds 14-16 and the preview provider, tested) and the app (the key editor's Haptic
+  section with its effect list and When, the layer's Haptics… popover, the board's squiggle, Settings' Keys buzz on;
+  `pipeline.sh render`). Waiting for build.sh's checks, a flash and the user's check on the keyboard.

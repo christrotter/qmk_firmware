@@ -119,17 +119,11 @@ extern const bool custom_keycodes_runtime;
     #define HAPTIC_TOP_UPPER_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100 // each step of the upper top encoder
     #define HAPTIC_TOP_LOWER_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100 // each step of the lower top encoder
     #define HAPTIC_KEYS_EFFECT DRV2605L_EFFECT_SHARP_CLICK_100      // every key, and combos
-    // when; re-applied every boot in haptics.c, so it wins over what's saved in eeprom
+    // when keys buzz, past the bottom layer, until Settings in the menu-bar app saves one (haptic_when): layers and keys
+    // can set their own in layers.json (trackball-and-haptics.md, T2), which replaced the NO_HAPTIC_* groups
     #define HAPTIC_DEFAULT_FEEDBACK 0           // 0 on press, 1 on press and release, 2 on release
     #define HAPTICS_PER_HALF 1                  // 1 = only the half the key or encoder is on buzzes, 0 = both halves (qmk's default)
     #define DRV2605L_GREETING DRV2605L_EFFECT_CLEAR_SEQUENCE // skip the default 750ms power-on alert, it would buzz over the startup song
-    // which keys don't buzz: uncomment to exclude that group (haptics.md lists the keys in each)
-    // #define NO_HAPTIC_MOD                    // mods, MO/LM/TT, and MT/LT while held
-    // #define NO_HAPTIC_ALPHA                  // a-z
-    // #define NO_HAPTIC_NUMERIC                // 1-0
-    // #define NO_HAPTIC_PUNCTUATION            // enter, esc, backspace, space and punctuation
-    // #define NO_HAPTIC_NAV                    // arrows, home/end, page up/down, insert, delete, print screen, pause
-    // #define NO_HAPTIC_LOCKKEYS               // caps, num and scroll lock
     // strength: the keyboard config.h has the lra's max (1.8 Vrms / 1.85 V clamp); lower = softer, keep V_PEAK >= V_RMS
     // #undef DRV2605L_V_RMS
     // #define DRV2605L_V_RMS 1.0               // volts rms, the steady drive level

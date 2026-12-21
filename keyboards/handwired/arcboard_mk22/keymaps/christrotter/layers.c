@@ -3,6 +3,7 @@
 // #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and template_colours.h
 
 #include "pointing_layers.h"
+#include "haptic_layers.h"
 
 #if defined(ENCODER_MAP_ENABLE)
 // per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring
@@ -386,6 +387,19 @@ const layer_trackball_t layer_trackballs[] = {
     [_MGMT]    = {{TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET, TB_UNSET}},
 };
 const uint8_t layer_trackball_layers = ARRAY_SIZE(layer_trackballs);
+
+#if defined(HAPTIC_ENABLE)
+// each layer's haptics (trackball-and-haptics.md, T2): haptic_layers.h's fields, each its value + 1, 0 unset
+const uint8_t layer_haptics[_MGMT + 1][HAPTIC_LAYER_FIELDS] = {
+};
+// per layer, each key's effect, then its when, by matrix position (LAYOUT)
+const uint8_t key_haptics[_MGMT + 1][2][MATRIX_ROWS][MATRIX_COLS] = {
+};
+// per layer, each encoder's counter-clockwise and clockwise turn's effect
+const uint8_t encoder_haptics[_MGMT + 1][NUM_ENCODERS][NUM_DIRECTIONS] = {
+};
+const uint8_t layer_haptic_layers = _MGMT + 1;
+#endif
 
 // the factory behaviours (the template's text, macro and tapHold keycodes) and the mod-taps and layer-taps with
 // a hold mode of their own, in layers.bin's keycode section format (layers-overlay.md, format 4): custom_keycodes.c

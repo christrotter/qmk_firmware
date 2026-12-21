@@ -62,6 +62,12 @@ bool layers_overlay_layer_colour(uint8_t layer, uint8_t *h, uint8_t *s);
 // master: a layer's trackball field (pointing_layers.h) from the layer file, TB_UNSET when it says none; false when the
 // file doesn't give it, so the compiled one counts (5.36.0)
 bool layers_overlay_trackball(uint8_t layer, uint8_t field, uint16_t *value);
+// master: a layer's haptic field (haptic_layers.h: enum haptic_device, or HAPTIC_LAYER_WHEN), a key's (field
+// HAPTIC_CELL_*) and an encoder turn's (direction 0 ccw) from the layer file, HAPTIC_NONE when it says none; false when
+// the file doesn't give it, so the compiled one counts (5.38.0)
+bool layers_overlay_layer_haptic(uint8_t layer, uint8_t field, uint8_t *value);
+bool layers_overlay_key_haptic(uint8_t layer, keypos_t key, uint8_t field, uint8_t *value);
+bool layers_overlay_encoder_haptic(uint8_t layer, uint8_t encoder, uint8_t direction, uint8_t *value);
 // both halves: a layer's label on the screens from the layer file; NULL when it doesn't set one (5.20.0)
 const char *layers_overlay_layer_label(uint8_t layer);
 // master: the layer file's keycode section (format 4, 5.27.0), filling *section; NULL when the file in use has none,

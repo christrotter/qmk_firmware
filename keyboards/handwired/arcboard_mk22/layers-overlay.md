@@ -102,6 +102,9 @@ Each entry is `[layer, kind, index, direction, a, b]`:
 | 11 layer animation (5.31.0) | 0, 0 | its table entry (0-31, 255 none), its targets (1 the leds that fall through it, 2 its fin, 4 WLED's layer segment) |
 | 12 encoder turn (5.33.0) | encoder, 0-5; 0 | 0, its style (0 none, 1 sides, 2 meter) |
 | 13 trackball (5.36.0) | 0 the right ball, 1 the left, 2 the automouse; the field: a ball's 0 mode, 1 CPI, 2 divisor, 3 invert X, 4 invert Y, 5 swap; the automouse's 0 on, 1 timeout | the value (big-endian; `pointing_layers.h`), 65535 none |
+| 14 layer haptic (5.38.0) | 0 ring, 1 upper, 2 lower, 3 keys (`enum haptic_device`), 4 when; 0 | the value: an effect (0 off) or a when (0 press, 1 both, 2 release), 65535 none |
+| 15 key haptic (5.38.0) | the key's place in `LAYOUT`, 0-73; 0 effect, 1 when | as 14 |
+| 16 encoder haptic (5.38.0) | encoder, 0-5; direction, 0 ccw | an effect, 65535 none |
 
 Kind 5 didn't change the format or the layout id, so a file built for 5.16.0 still applies. An older keyboard takes a file with a kind 5 entry as damaged, so the host sends kind 5 only to a keyboard whose `_IDENT` layers byte is 2 or more, and lists the cells it left out otherwise.
 
@@ -111,6 +114,8 @@ Kinds 9 and 10 are the led animations (5.30.0, `led-animations.md`): `layers.jso
 `encoderTurns` as kind 12, only to a keyboard whose layers byte is 11.
 
 Kind 13 is a layer's `trackball` (5.36.0, `trackball-and-haptics.md`, T1), its fields over the compiled `layer_trackballs[]` one by one. The host sends all 14 of a layer's whenever its `trackball` is in the file, 65535 for a field it leaves out, so a field taken out doesn't leave the compiled one showing; only to a keyboard whose `_IDENT` layers byte is 12, with one line in errors otherwise. `pointing.c` works the settings out again on a layer change and on a new file or live edit.
+
+Kinds 14-16 are a layer's `haptic`, its `haptics` cells and its `encoderHaptics` (5.38.0, `trackball-and-haptics.md`, T2), each over its compiled one (`haptic_layers.h`); 65535 puts a cell back to none over a compiled one. Only to a keyboard whose `_IDENT` layers byte is 13, with one line in errors otherwise. `haptics.c` reads them per press.
 
 Kind 8 is `layers.json`'s `panelLeds` (5.28.0), the wing's led panel per layer, which `rgb_ledmaps.c`'s `panel_colour` reads over the compiled `panelmaps[]`, down the layer stack like a key led. The host sends it only to a keyboard whose `_IDENT` layers byte is 8, with one line in `layers-status.json`'s errors otherwise.
 

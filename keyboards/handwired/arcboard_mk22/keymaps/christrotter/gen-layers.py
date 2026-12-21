@@ -90,6 +90,13 @@ a board, layers.json:
               "left": {ball}, "automouse": {"on": true or false, "timeout": ms, 100-10000}}, a ball {"mode": "pointer",
               "scroll" or "off", "cpi": 100-12000 in 100s, "divisor": 1-64 (counts per scroll step), "invertX",
               "invertY", "swapXY": true or false}. Not on a host layer
+    haptic: optional, the layer's haptics (trackball-and-haptics.md, T2, 5.38.0), each field optional, falling through
+              to the layer below and then the keyboard's own settings: {"keys": E, "ring": E, "upper": E, "lower": E,
+              "when": W}, E an effect (drivers/haptic/drv2605l.h's name without DRV2605L_EFFECT_, e.g.
+              "SHARP_CLICK_100") or "OFF", W "press", "both" or "release" (when a key buzzes). Not on a host layer
+    haptics, encoderHaptics: optional (T2, 5.38.0), shaped as keys and encoders: each key's (keys, thumbs, paddles,
+              the dpad's presses) and each encoder turn's own haptic, over its layer's "haptic". A cell is ___t___
+              (the layer's, then the layer below's), "OFF", an effect, or in haptics {"effect"?: E, "when"?: W}
     encoderLeds: optional, all ___t___ without it. each encoder (encoders' order) gets three colours, as leds take
               them: its own, then its counter-clockwise and clockwise turn colours (encoder_leds.c). ___t___ is the
               layer below's, and below the bottom layer the template's colours.encoders; ___b___ stops there at the
@@ -180,6 +187,14 @@ TRACKBALL_BALL_FIELDS = ["mode", "cpi", "divisor", "invertX", "invertY", "swapXY
 TRACKBALL_PARTS = {"right": TRACKBALL_BALL_FIELDS, "left": TRACKBALL_BALL_FIELDS, "automouse": ["on", "timeout"]}
 TRACKBALL_MODES = ["pointer", "scroll", "off"]
 TB_UNSET = 0xFFFF
+
+# a layer's haptics (trackball-and-haptics.md, T2): the layer field's parts in haptic_layers.h's order (enum
+# haptic_device, then when), the per-key parts' shapes, and when's values (HAPTIC_DEFAULT_FEEDBACK's numbers)
+HAPTIC_FIELDS = ["ring", "upper", "lower", "keys", "when"]
+HAPTIC_WHEN = {"press": 0, "both": 1, "release": 2}
+HAPTIC_OFF = "OFF"
+HAPTIC_PARTS = {"haptics": KEY_ROWS, "encoderHaptics": [2] * ENCODERS}
+HAPTIC_CELL_FIELDS = ["effect", "when"]
 
 
 class BadSource(Exception):
@@ -368,7 +383,13 @@ def check_layers(data):
             if layer.get("host"):
                 raise BadSource(f"{name}: a host layer has no trackball")
             check_trackball(name, layer["trackball"])
+        if "haptic" in layer:
+            if layer.get("host"):
+                raise BadSource(f"{name}: a host layer has no haptic")
+            check_haptic(name, layer["haptic"])
         if layer.get("host"):
+            if any(part in layer for part in HAPTIC_PARTS):
+                raise BadSource(f"{name}: a host layer has no haptics")
             continue
         check_rows(name, "keys", layer.get("keys"), KEY_ROWS)
         check_rows(name, "leds", layer.get("leds"), LED_ROWS)
@@ -388,6 +409,14 @@ def check_layers(data):
                 for cell in layer[part][0]:
                     if cell != TRANSPARENT_LED and cell not in TURN_STYLES:
                         raise BadSource(f"{name}: {part}: {cell!r} is ___t___, {' or '.join(TURN_STYLES)}")
+        for part, lengths in HAPTIC_PARTS.items():
+            if part in layer:
+                rows = layer[part]
+                if not isinstance(rows, list) or [len(r) if isinstance(r, list) else -1 for r in rows] != lengths:
+                    raise BadSource(f"{name}: {part} must be rows of {lengths}")
+                for row in rows:
+                    for cell in row:
+                        check_haptic_cell(f"{name}: {part}", cell, part == "haptics")
     check_keycodes(data.get("keycodes", {}))
     check_animations(data)
 
@@ -442,6 +471,99 @@ def trackball_c(data):
         cells = ", ".join("TB_UNSET" if v == TB_UNSET else str(v) for v in values)
         out.append(f"    {('[' + layer['name'] + ']').ljust(width)} = {{{{{cells}}}}},")
     out += ["};", "const uint8_t layer_trackball_layers = ARRAY_SIZE(layer_trackballs);", ""]
+    return out
+
+
+_haptic_effects = None
+
+
+def haptic_effects():
+    """drivers/haptic/drv2605l.h's effects, by name without DRV2605L_EFFECT_, in order (each its number), as
+    qmk-hid-host's tools/gen-haptics.py reads them."""
+    global _haptic_effects
+    if _haptic_effects is None:
+        header = (QMK_DIR / "drivers/haptic/drv2605l.h").read_text()
+        body = re.search(r"typedef enum\s*\w*\s*\{([^}]*DRV2605L_EFFECT_CLEAR_SEQUENCE[^}]*)\}", header)
+        if not body:
+            raise BadSource("drv2605l.h: the effects enum wasn't found")
+        members = [m.strip() for m in re.sub(r"//.*", "", body.group(1)).split(",") if m.strip()]
+        if any("=" in m for m in members) or members[-1] != "DRV2605L_EFFECT_COUNT":
+            raise BadSource("drv2605l.h: the effects enum isn't numbered by place, or doesn't end with its count")
+        _haptic_effects = [m.removeprefix("DRV2605L_EFFECT_") for m in members[:-1]]
+    return _haptic_effects
+
+
+def haptic_effect_ok(value):
+    """An effect as a layers.json cell names it: OFF, or an effect other than CLEAR_SEQUENCE (which is OFF)."""
+    return value == HAPTIC_OFF or (isinstance(value, str) and value != "CLEAR_SEQUENCE" and value in haptic_effects())
+
+
+def check_haptic(name, haptic):
+    if not isinstance(haptic, dict) or set(haptic) - set(HAPTIC_FIELDS):
+        raise BadSource(f"{name}: haptic: an object of {', '.join(HAPTIC_FIELDS)}")
+    for field, value in haptic.items():
+        good = value in HAPTIC_WHEN if field == "when" else haptic_effect_ok(value)
+        if not good:
+            raise BadSource(f"{name}: haptic.{field}: {value!r} isn't allowed (gen-layers.py's help says what is)")
+
+
+def check_haptic_cell(where, cell, keys):
+    if cell == TRANSPARENT_LED or haptic_effect_ok(cell):
+        return
+    if keys and isinstance(cell, dict) and cell and not set(cell) - set(HAPTIC_CELL_FIELDS) \
+            and haptic_effect_ok(cell.get("effect", HAPTIC_OFF)) and cell.get("when", "press") in HAPTIC_WHEN:
+        return
+    raise BadSource(f"{where}: {cell!r} is ___t___, OFF, an effect" + (', or {"effect", "when"}' if keys else ""))
+
+
+def haptic_value(value, field="effect"):
+    """A haptic field's C value: 0 unset, else its number + 1 (OFF is CLEAR_SEQUENCE, 0, so 1), as haptic_layers.h."""
+    if value is None or value == TRANSPARENT_LED:
+        return "0"
+    if field == "when":
+        return f"HW({['PRESS', 'BOTH', 'RELEASE'][HAPTIC_WHEN[value]]})"
+    return "HE(CLEAR_SEQUENCE)" if value == HAPTIC_OFF else f"HE({value})"
+
+
+def haptic_cell_parts(cell):
+    """A haptics cell's effect and when, None where it has none."""
+    if isinstance(cell, dict):
+        return cell.get("effect"), cell.get("when")
+    return (None if cell == TRANSPARENT_LED else cell), None
+
+
+def haptics_c(data):
+    """layers.c's layer_haptics, key_haptics and encoder_haptics (haptic_layers.h); a layer with no cells of a part is
+    left out, so all zero (unset)."""
+    layers = [l for l in data["layers"] if not l.get("host")]
+    size = f"{data['layers'][-1]['name']} + 1"
+    width = max(len(l["name"]) for l in data["layers"]) + 2
+    out = ["#if defined(HAPTIC_ENABLE)",
+           "// each layer's haptics (trackball-and-haptics.md, T2): haptic_layers.h's fields, each its value + 1, 0 unset",
+           f"const uint8_t layer_haptics[{size}][HAPTIC_LAYER_FIELDS] = {{"]
+    for layer in layers:
+        if "haptic" in layer:
+            cells = ", ".join(haptic_value(layer["haptic"].get(f), f) for f in HAPTIC_FIELDS)
+            out.append(f"    {('[' + layer['name'] + ']').ljust(width)} = {{{cells}}},")
+    out += ["};", "// per layer, each key's effect, then its when, by matrix position (LAYOUT)",
+            f"const uint8_t key_haptics[{size}][HAPTIC_CELL_FIELDS][MATRIX_ROWS][MATRIX_COLS] = {{"]
+    for layer in layers:
+        if "haptics" not in layer:
+            continue
+        out.append(f"    [{layer['name']}] = {{")
+        for i, field in enumerate(HAPTIC_CELL_FIELDS):
+            rows = [[haptic_value(haptic_cell_parts(c)[i], field) for c in row] for row in layer["haptics"]]
+            out.append("        LAYOUT(")
+            out += ["    " + line for line in grid(rows, widths_for([{"x": rows}], "x"))]
+            out.append("        ),")
+        out.append("    },")
+    out += ["};", "// per layer, each encoder's counter-clockwise and clockwise turn's effect",
+            f"const uint8_t encoder_haptics[{size}][NUM_ENCODERS][NUM_DIRECTIONS] = {{"]
+    for layer in layers:
+        if "encoderHaptics" in layer:
+            cells = ", ".join("{" + ", ".join(haptic_value(c) for c in pair) + "}" for pair in layer["encoderHaptics"])
+            out.append(f"    {('[' + layer['name'] + ']').ljust(width)} = {{{cells}}},")
+    out += ["};", f"const uint8_t layer_haptic_layers = {size};", "#endif", ""]
     return out
 
 
@@ -980,6 +1102,7 @@ def generate(data, defines, encoder_defaults):
         "// #included by keymap.c. the layer enum is in arcboard_mk22.h; colour names are in rgb_ledmaps.h and template_colours.h",
         "",
         '#include "pointing_layers.h"',
+        '#include "haptic_layers.h"',
         "",
         "#if defined(ENCODER_MAP_ENABLE)",
         "// per layer: left top lower, left top upper, left ring, right top lower, right top upper, right ring",
@@ -1084,6 +1207,7 @@ def generate(data, defines, encoder_defaults):
     out += ["};", ""]
     out += anim_c(data, defines)
     out += trackball_c(data)
+    out += haptics_c(data)
     out += keycode_section(data)
     return "\n".join(line.rstrip() for line in out)
 
@@ -1127,12 +1251,12 @@ def canonical_json(data, head=None, tail=()):
         fields = [f'"name": {json.dumps(layer["name"])}']
         if layer.get("host"):
             fields.append('"host": true')
-        for field in ("label", "colour", "animation", "trackball"):
+        for field in ("label", "colour", "animation", "trackball", "haptic"):
             if field in layer:
                 fields.append(f'"{field}": {json.dumps(layer[field], sort_keys=True)}')
         if not layer.get("host"):
             for field in ("keys", "leds", "dpad", "encoders", "encoderLeds", *PEDAL_PARTS, *PANEL_PARTS, *ANIM_PARTS, *TURN_PARTS,
-                          *PEDAL_ANIM_PARTS):
+                          *PEDAL_ANIM_PARTS, *HAPTIC_PARTS):
                 if field not in layer:
                     continue
                 inner = ",\n".join("        " + row(r) for r in layer[field])

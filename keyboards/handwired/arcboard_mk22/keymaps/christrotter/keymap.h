@@ -69,5 +69,7 @@ typedef struct {
     uint8_t  hold_mode;                          // custom_keycodes.c: HOLD_MODE_VIAL or _PERMISSIVE (keycode_section.h), 0 the default
     uint16_t tapping_term;                       // custom_keycodes.c: ms + 1 (g_tapping_term)
     uint16_t oneshot_timeout;                    // custom_keycodes.c: ms + 1 (ONESHOT_TIMEOUT)
+    uint8_t  haptic_when;                        // haptics.c: when keys buzz past the bottom layer, HAPTIC_WHEN_* + 1 (5.38.0)
+    uint8_t  unused_11;                          // padding, named so settings_schema.c covers every byte; the next byte field goes here
 } user_eeprom_t;
 _Static_assert(sizeof(user_eeprom_t) <= EECONFIG_USER_DATA_SIZE, "user_eeprom_t doesn't fit the user datablock");

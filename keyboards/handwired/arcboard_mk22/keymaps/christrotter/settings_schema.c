@@ -44,7 +44,9 @@
     X("haptic_effect", haptic_effect, 1)       \
     X("hold_mode", hold_mode, 1)               \
     X("tapping_term", tapping_term, 1)         \
-    X("oneshot_timeout", oneshot_timeout, 1)
+    X("oneshot_timeout", oneshot_timeout, 1)   \
+    X("haptic_when", haptic_when, 1)           \
+    X("user_unused", unused_11, SETTINGS_FORMAT_UNUSED)
 
 #define QMK_ENTRY(name, member, format) {name, offsetof(eeprom_core_t, member), MEMBER_SIZE(eeprom_core_t, member), SETTINGS_BLOCK_QMK, format},
 #define USER_ENTRY(name, member, format) {name, (uintptr_t)EECONFIG_USER_DATABLOCK + offsetof(user_eeprom_t, member), MEMBER_SIZE(user_eeprom_t, member), SETTINGS_BLOCK_USER, format},

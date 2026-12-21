@@ -40,9 +40,8 @@ The feedback timing is re-applied at every boot, so a new value takes effect on 
 | `HAPTIC_TOP_UPPER_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | as above | each step of the upper top encoder | master |
 | `HAPTIC_TOP_LOWER_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | as above | each step of the lower top encoder | master |
 | `HAPTIC_KEYS_EFFECT` | `DRV2605L_EFFECT_SHARP_CLICK_100` (4) | as above | each key press, and combos | master |
-| `HAPTIC_DEFAULT_FEEDBACK` | `0` | `0` press, `1` press and release, `2` release | when a key buzzes | master |
+| `HAPTIC_DEFAULT_FEEDBACK` | `0` | `0` press, `1` press and release, `2` release | when a key buzzes, past the bottom layer, until Settings saves one (`haptic_when`) | master |
 | `HAPTICS_PER_HALF` | `1` | `0` or `1` | `1`: only the half the key or encoder is on buzzes (combos buzz both). `0`: every press buzzes both halves, QMK's default | master |
-| `NO_HAPTIC_*` | none set | see [quiet keys](#quiet-keys) | groups of keys that don't buzz | master |
 | `DRV2605L_V_RMS` | `1.8` (keyboard `config.h`) | up to 1.8 V | steady drive level; matters most for buzzes and hums | each |
 | `DRV2605L_V_PEAK` | `1.85` (keyboard `config.h`) | `V_RMS` up to 1.85 V | overdrive clamp; clicks and ticks are mostly overdrive, so this is the main "how hard" knob | each |
 | `DRV2605L_FB_BRAKEFACTOR` | `3` (4x) | `0`-`6` = 1x, 2x, 3x, 4x, 6x, 8x, 16x; `7` = off | how hard the motor is stopped. more = shorter, crisper tick; less = softer tail | each |
@@ -82,20 +81,13 @@ Good candidates for a key press, grouped by kind and weakest first within each. 
 
 Double clicks (10, 27-46), buzzes (47-51), pulses (52-57) and ramps (70-117) are too long for every key press, but could suit one-off events. The full list is in `drivers/haptic/drv2605l.h` in the repo root, and with descriptions in QMK's `docs/features/haptic_feedback.md`.
 
-## quiet keys
+## quiet keys, and haptics per layer and per key
 
-Uncomment a `NO_HAPTIC_*` line to stop that group buzzing:
-
-| define | keys |
-|---|---|
-| `NO_HAPTIC_MOD` | ctrl/shift/alt/gui, `MO()`, `LM()`; `MT()`, `LT()` and `TT()` while held (a tap still buzzes) |
-| `NO_HAPTIC_ALPHA` | A-Z |
-| `NO_HAPTIC_NUMERIC` | 1-0 |
-| `NO_HAPTIC_PUNCTUATION` | enter, esc, backspace, space, minus, equal, brackets, backslash, semicolon, quote, grave, comma, dot, slash, non-US hash and backslash |
-| `NO_HAPTIC_NAV` | arrows, home, end, page up/down, insert, delete, print screen, pause |
-| `NO_HAPTIC_LOCKKEYS` | caps lock, num lock, scroll lock |
-
-For anything finer (one key, or only on some layers), edit `haptics_key_allowed()` in `haptics.c`: return false for keys that shouldn't buzz. It runs on the master only. It's a copy of QMK's default `get_haptic_enabled_key`, which `haptics.c` replaces to pick the half; with `HAPTICS_PER_HALF` at `0` that copy isn't built, so define `get_haptic_enabled_key` instead.
+The `NO_HAPTIC_*` groups are gone (5.38.0). A key that shouldn't buzz is an `OFF` cell in `layers.json`'s `haptics`, or
+a layer's `haptic.keys` is `OFF`; any key, encoder turn or layer can also have an effect of its own and say when it
+buzzes (press, release or both). The menu-bar app sets them (the key editor's Haptic section, the base layer's
+Haptics button); the format is in `gen-layers.py`'s help and `trackball-and-haptics.md` (T2). Past the bottom layer
+the effects above count, and the global when (`HAPTIC_DEFAULT_FEEDBACK` until the app's Settings saves one).
 
 ## not covered here
 
