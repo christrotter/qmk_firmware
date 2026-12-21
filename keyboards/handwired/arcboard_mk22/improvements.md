@@ -109,6 +109,7 @@ Detail in `keymaps/christrotter/sleep-mode.md`.
 - whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
 - `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
 - `KC_MACLOCK` (`_NAV`) also sleeps the keyboard, without the screensaver (2026-12-06)
+- the foot pedals sleep with it: `_LAYER_STATE` says asleep with the sparkle palette, and every pedal led and indicator twinkles in it (5.40.0, pedals 1.7.0, 2026-12-21; built, not yet checked on the board) (from Ideas: user, 2026-12-21)
 - every sleep (`SCREEN_TIMEOUT`, `UI_SLEEP`, `KC_MACLOCK`) also sleeps the WLED strip: the whole strip twinkles (Twinklefox) in the sparkle palette until the keyboard wakes, then goes back to how it was (2026-12-09: `KC_MACLOCK` only in firmware 3.1.0 and qmk-hid-host, every sleep in 4.3.0; 2026-12-10, host only: a sixteenth as many new twinkles, lasting twice as long, at half the brightness; 2026-12-12, host only, checked on the strip by the user: Twinklefox instead of Colortwinkles, to look more like the keyboard's `SLEEP_SPARKLE`: each twinkle rises from black and fades out over ~5 s (3-9 s), fewer at once, "Cool" on so they don't drift red, a black background, so the palette's middle colour is left out)
 
 ### Audio
@@ -243,11 +244,10 @@ Not started unless the status says so. "Source" is where it came from, so the re
 
 ### Inbox
 
-Added with `/add-idea`, not sorted yet: move each into its group below.
+Added with `/idea`, not sorted yet: move each into its group below.
 
 | Idea | Source | Added |
 |---|---|---|
-| **improvement**: pedals do not follow the sleep animation - all pedal leds should. | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: for keys and encoders, there should be a 'reset all' that sets every option to 'transparent/inherited' config. | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: the haptic config should be in its own area, like separate by lines or a box outline or something | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: the base layer/app profile layer level 'haptics' button's label should be 'layer haptics' | the user, `/add-idea` | 2026-12-21 |
@@ -362,7 +362,7 @@ Added with `/add-idea`, not sorted yet: move each into its group below.
 | the Settings tab's WLED section shows a **last WLED state**: OK, WARN or ERR, from the host's recent WLED calls and checks (e.g. OK when the last call and the 1 s uptime / 500 ms meeting checks answered, WARN for a slow answer, a reboot just recovered or WLED asleep, ERR for `wled: call failed` or no answer), beside the address and its Test button (`HostConfigForm.swift`); the host would need to write it somewhere the app reads, e.g. a `wled` block in a status file (qmk-hid-host) | user | 2026-12-19 |
 | Settings' devices as the way into each device (the user, 2026-12-20): click a device in Host settings' device list for a popout with everything about it: its host name and id, `_IDENT` (version, master / side, features), the board template and version, firmware build and image crc, and its keyboard config (hold mode, tapping term, one-shot timeout, trackball CPIs, haptic effects), which today sit in a Keyboard section not tied to any device. Part of a larger overhaul of the devices layout; the pedals get the same popout with their own settings | conversation | 2026-12-20 |
 | bootloader a bare board: put tinyuf2 on a new STM32F407 half, which has no bootloader yet, from the app (the user's question, 2026-12-20). Ways in: the ROM's USB DFU (BOOT0 held at reset; `dfu-util` writes tinyuf2 at `0x08000000`; the F407's DFU needs the HSE, 12 MHz here), SWD with a probe (broken out on the board), or the other half over the split link (the ROM bootloader on USART1, as `rom_link.c` already does, but writing sectors 0-3, which it refuses today; a bare half needs BOOT0 held, since an F4 with empty flash doesn't fall back to the ROM by itself). Open: where the tinyuf2 image for this board is built from (not in the repo's docs), checking it boots before anything else is written, and never offering it to a half that has tinyuf2 (the one write that can take away the reliable way back) | conversation | 2026-12-20 |
-| quick capture without Claude: a Capture Idea… entry in the menu-bar app's right-click menu, or a global hotkey, opening a small box to type an idea into and drop a screenshot onto, saved to the same Inbox as `/add-idea` (its `add-idea.py`) and committed, with no Claude session open and no tokens | conversation | 2026-12-21 |
+| quick capture without Claude: a Capture Idea… entry in the menu-bar app's right-click menu, or a global hotkey, opening a small box to type an idea into and drop a screenshot onto, saved to the same Inbox as `/idea` (its `idea.py`) and committed, with no Claude session open and no tokens | conversation | 2026-12-21 |
 
 ### Hardware (next revision)
 
