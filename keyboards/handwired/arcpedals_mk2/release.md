@@ -24,6 +24,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.7.0 | 2026-12-21 | sleeping with the keyboard | minor | yes | no | while the mk22 (5.40.0) sleeps, every pedal led and indicator twinkles in its sparkle palette, as its own leds and WLED do, and wakes with it |
 | 1.6.1 | 2026-12-20 | the pedals' colours on _APP | patch | no | no | with an app profile on, a pedal the profile leaves alone showed red (1.6.0's lookup kept the profile's no-colour value); it shows the layer's colour again |
 | 1.6.0 | 2026-12-20 | led animations | minor | yes | yes | the pedals' leds animate (the mk22's led-animations.md R6): per layer from the host's layer block (format 2), per app profile slot, a layer's or profile's own on the leds that fall through and the indicators, the keyboard's demo; in step with the keyboard's clock |
 | 1.5.0 | 2026-12-17 | the layer block | minor | yes | yes | the pedals keep a layer block from the host (`_PEDAL_LAYERS`, `0x13`) in eeprom and use it over the compiled layers, so a pedal's keys and leds change without a flash; safe start: hold the usb foot's right pedal while plugging in |
@@ -32,6 +33,12 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.7.0 (2026-12-21)
+
+- **Sleep:** the mk22's `_LAYER_STATE` (5.40.0) says when the keyboard sleeps, with its sparkle palette. While it does, every led on each foot (the four pedals and the four indicators) twinkles softly in that palette, as the keyboard's own sleep sparkle does: a random unlit led every `SLEEP_SPARKLE_INTERVAL_MS` (800) takes one of the three colours (a random hue for rainbow), fades up to `SLEEP_SPARKLE_BRIGHTNESS` (60) and down over `SLEEP_SPARKLE_TWINKLE_MS` (5000), black otherwise (`led_anims.c`'s `led_anims_sleep_draw`, keymap `config.h`). The retired ring goes off. It wakes with the keyboard, or when the keyboard goes quiet (no `_LAYER_STATE` for 5 s). An older keyboard never says it sleeps, so nothing changes with one.
+- **The other foot:** the clock RPC (`clock_sync_t`) carries the sleep flag and the palette.
+- **Both halves:** the RPC struct grew, so flash both feet. **EEPROM:** nothing. `_IDENT` unchanged (the host doesn't need to know).
 
 ## 1.6.1 (2026-12-20)
 

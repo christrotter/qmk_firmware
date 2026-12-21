@@ -14,6 +14,11 @@
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
     #define RGB_INDICATOR_BRIGHTNESS 100
+    // while the keyboard sleeps the foot's leds twinkle in its sparkle palette (led_anims.c, 1.7.0), as its own sleep
+    // sparkle does; the mk22's keymap config.h has its values
+    #define SLEEP_SPARKLE_BRIGHTNESS 60      // 0-255, peak brightness of each twinkle (the mk22's)
+    #define SLEEP_SPARKLE_TWINKLE_MS 5000    // ms one led takes to fade up and back down (the mk22's)
+    #define SLEEP_SPARKLE_INTERVAL_MS 800    // ms between twinkles started per foot (8 leds), about the mk22's density
 #endif
 
 #if defined(POINTING_DEVICE_ENABLE)

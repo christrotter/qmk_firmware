@@ -48,6 +48,9 @@ void led_anims_keyboard_gone(void);
 void led_anims_task(void);
 // both feet: the demo's preset running now; NULL with no demo
 const led_anim_t *led_anim_demo(void);
+// both feet, every frame: while the keyboard sleeps (its _LAYER_STATE, the mk22's 5.40.0), twinkles leds first to
+// first + count - 1 in its sparkle palette and says true; false, drawing nothing, while it's awake (1.7.0)
+bool led_anims_sleep_draw(uint8_t first, uint8_t count);
 
 // the rpc the master sends the other foot: the clock and demo (op 0) and the app profile's animations (app_profile.c,
 // op 1), one id for both (RPC_ID_USER_ANIMS)

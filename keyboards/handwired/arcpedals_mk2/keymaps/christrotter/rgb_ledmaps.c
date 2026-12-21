@@ -168,6 +168,12 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     const uint8_t       first = is_keyboard_left() ? 0 : FOOT_LEDS;
     const uint8_t       val   = rgb_matrix_get_val();
 
+    // the keyboard sleeps: every led on the foot sparkles with it, the retired ring off (led_anims.c, 1.7.0)
+    if (led_anims_sleep_draw(first, FOOT_LEDS)) {
+        if (!is_keyboard_left()) set_rgb_array(layerIndicatorLeds, 0, 0, 0);
+        return rgb_matrix_indicators_advanced_keymap(led_min, led_max);
+    }
+
     // the pedals and the indicators, each from the layer stack; _APP's cells are all transparent, so it shows the
     // layers under it, with the profile's colours on top (below)
     // each led's animation (led_anims.c, R6): the keyboard's demo on every one, else the layer's

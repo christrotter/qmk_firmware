@@ -20,6 +20,14 @@
 #define CLOCK_SYNC_MS 2000       // master: the other foot's clock and demo again this often, even if unchanged
 #define CLOCK_SYNC_RETRY_MS 100  // after a failed rpc
 #define WAVE_STRIPES 24          // construction as a layer's wave: the mk22's (keyboard.json units)
+#define SLEEP_PALETTE_BYTES 10   // the keyboard's _LAYER_STATE asleep, bytes 14-23: rainbow, then three colours as rgb
+#define SLEEP_COLOURS 3
+#define SLEEP_MAX_LEDS 8         // the most leds sleep_draw twinkles: a foot's
+#ifndef SLEEP_SPARKLE_BRIGHTNESS // keymap config.h, with the rgb matrix ledmaps
+#    define SLEEP_SPARKLE_BRIGHTNESS 60
+#    define SLEEP_SPARKLE_TWINKLE_MS 5000
+#    define SLEEP_SPARKLE_INTERVAL_MS 800
+#endif
 
 bool led_anim_valid(const led_anim_t *anim) {
     return anim->effect >= LED_ANIM_BREATHE && anim->effect < LED_ANIM_EFFECTS && anim->period > 0;
@@ -43,12 +51,13 @@ bool led_anim_read(const uint8_t *b, led_anim_t *out) {
 
 // MARK: the keyboard's clock and demo
 
-// what the other foot needs: the lead, whether it's known, the demo
+// what the other foot needs: the lead, whether it's known, the demo, the keyboard's sleep
 typedef struct { // not packed: its demo is pointed at; both feet run the same build
     uint8_t    op; // ANIMS_RPC_CLOCK
-    uint8_t    flags; // 1 the lead is known, 2 a demo
+    uint8_t    flags; // 1 the lead is known, 2 a demo, 4 the keyboard sleeps (1.7.0)
     uint32_t   lead;
     led_anim_t demo;
+    uint8_t    palette[SLEEP_PALETTE_BYTES]; // asleep: the keyboard's sparkle palette, 1 for rainbow then three rgb
 } clock_sync_t;
 _Static_assert(sizeof(clock_sync_t) <= RPC_M2S_BUFFER_SIZE, "clock_sync_t doesn't fit the split rpc buffer");
 
@@ -81,25 +90,32 @@ static uint32_t window_lead(void) {
 void led_anims_keyboard_state(const uint8_t *data) {
     const uint8_t flags = data[9];
     if (!(flags & 1)) return; // a keyboard older than 5.35.0: no clock in it
+    // asleep (the mk22's 5.40.0): its sparkle palette instead of a demo, which sleeping ends
+    const bool asleep = flags & 4;
+    uint8_t    palette[SLEEP_PALETTE_BYTES] = {0};
+    if (asleep) memcpy(palette, &data[14], sizeof(palette));
     samples[sample_next] = ((uint32_t)data[10] << 24 | (uint32_t)data[11] << 16 | (uint32_t)data[12] << 8 | data[13]) - g_rgb_timer;
     sample_next          = (sample_next + 1) % CLOCK_SAMPLES;
     if (sample_count < CLOCK_SAMPLES) sample_count++;
     const uint32_t lead = window_lead();
     led_anim_t     demo = {0};
-    if (flags & 2) led_anim_read(&data[14], &demo);
-    const uint8_t now = 1 | (led_anim_valid(&demo) ? 2 : 0);
-    if (lead != kb_clock.lead || now != kb_clock.flags || memcmp(&demo, &kb_clock.demo, sizeof(demo))) {
+    if ((flags & 2) && !asleep) led_anim_read(&data[14], &demo);
+    const uint8_t now = 1 | (led_anim_valid(&demo) ? 2 : 0) | (asleep ? 4 : 0);
+    if (lead != kb_clock.lead || now != kb_clock.flags || memcmp(&demo, &kb_clock.demo, sizeof(demo)) ||
+        memcmp(palette, kb_clock.palette, sizeof(palette))) {
         kb_clock.lead  = lead;
         kb_clock.flags = now;
         kb_clock.demo  = demo;
+        memcpy(kb_clock.palette, palette, sizeof(palette));
         clock_dirty = true;
     }
 }
 
 void led_anims_keyboard_gone(void) {
-    if (kb_clock.flags & 2) {
-        kb_clock.flags &= ~2;
+    if (kb_clock.flags & (2 | 4)) {
+        kb_clock.flags &= ~(2 | 4);
         memset(&kb_clock.demo, 0, sizeof(kb_clock.demo));
+        memset(kb_clock.palette, 0, sizeof(kb_clock.palette));
         clock_dirty = true;
     }
 }
@@ -181,5 +197,60 @@ bool led_anim_rgb(uint8_t led, hsv_t hsv, const led_anim_t *anim, bool wave, rgb
     const rgb_t   to     = anim->flags & LED_ANIM_COLOUR2 ? hsv_to_rgb((hsv_t){anim->h2, anim->s2, hsv.v}) : (rgb_t){0, 0, 0};
     const uint8_t amount = scale8(effect_level(anim->effect, phase), (uint16_t)MIN(anim->depth, 100) * 255 / 100);
     *out = (rgb_t){blend8(from.r, to.r, amount), blend8(from.g, to.g, amount), blend8(from.b, to.b, amount)};
+    return true;
+}
+
+// MARK: the keyboard's sleep
+
+// while the keyboard sleeps every led on the foot twinkles softly in its sparkle palette, as the keyboard's own sleep
+// sparkle (its rgb_matrix_user.inc) and WLED do: every SLEEP_SPARKLE_INTERVAL_MS a random unlit led takes one of the
+// palette's colours (a random hue for rainbow), eases up to SLEEP_SPARKLE_BRIGHTNESS and back down over
+// SLEEP_SPARKLE_TWINKLE_MS, and is black otherwise. each foot runs its own, so they don't match (nor do the mk22's halves)
+typedef struct {
+    rgb_t    colour; // at full brightness
+    uint16_t started;
+    bool     lit;
+} sleep_twinkle_t;
+
+static sleep_twinkle_t sleep_twinkles[SLEEP_MAX_LEDS];
+
+static rgb_t sleep_colour(void) {
+    if (kb_clock.palette[0]) return hsv_to_rgb((hsv_t){random8(), 255, 255});
+    const uint8_t *c = &kb_clock.palette[1 + 3 * random8_max(SLEEP_COLOURS)];
+    return (rgb_t){c[0], c[1], c[2]};
+}
+
+bool led_anims_sleep_draw(uint8_t first, uint8_t count) {
+    static bool     was_asleep;
+    static uint16_t last_spawn;
+    if (!(kb_clock.flags & 4)) {
+        if (was_asleep) memset(sleep_twinkles, 0, sizeof(sleep_twinkles)); // the next sleep starts dark
+        was_asleep = false;
+        return false;
+    }
+    was_asleep = true;
+    count      = MIN(count, SLEEP_MAX_LEDS);
+    const uint16_t now = (uint16_t)g_rgb_timer;
+    if (TIMER_DIFF_16(now, last_spawn) >= SLEEP_SPARKLE_INTERVAL_MS) {
+        last_spawn         = now;
+        sleep_twinkle_t *tw = &sleep_twinkles[random8_max(count)];
+        if (!tw->lit) *tw = (sleep_twinkle_t){.colour = sleep_colour(), .started = now, .lit = true}; // a busy pick skips
+    }
+    for (uint8_t i = 0; i < count; i++) {
+        sleep_twinkle_t *tw      = &sleep_twinkles[i];
+        const uint16_t   elapsed = TIMER_DIFF_16(now, tw->started);
+        if (!tw->lit || elapsed >= SLEEP_SPARKLE_TWINKLE_MS) {
+            tw->lit = false;
+            rgb_matrix_set_color(first + i, 0, 0, 0);
+            continue;
+        }
+        // 0 -> 1 -> 0, smoothstepped, then a ~2.5 gamma: the keyboard's curve, rounded (its SLEEP_SPARKLE_DITHER 0)
+        const float half = SLEEP_SPARKLE_TWINKLE_MS / 2.0f;
+        const float x    = (elapsed < half ? elapsed : SLEEP_SPARKLE_TWINKLE_MS - elapsed) / half;
+        const float p    = x * x * (3.0f - 2.0f * x);
+        const float gain = (p * p + p * p * p) / 2.0f * (SLEEP_SPARKLE_BRIGHTNESS / 255.0f);
+        rgb_matrix_set_color(first + i, (uint8_t)(tw->colour.r * gain + 0.5f), (uint8_t)(tw->colour.g * gain + 0.5f),
+                             (uint8_t)(tw->colour.b * gain + 0.5f));
+    }
     return true;
 }
