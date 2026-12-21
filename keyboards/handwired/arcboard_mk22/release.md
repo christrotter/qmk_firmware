@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.39.0 | 2026-12-21 | haptics per app profile | minor | no | yes | an app profile's key, encoder turn and the profile itself can set a haptic as a layer does, read at `_APP`'s place in the walk (trackball-and-haptics.md, T3): profile entry type 7 on a key or encoder direction slot and slot `0xFD`; `_IDENT` profiles 8 |
 | 5.38.0 | 2026-12-21 | haptics per layer and per key | minor | no | yes | a layer, a key and an encoder turn can set its haptic effect and when it buzzes (press, release, both), falling through the layers to the global settings (trackball-and-haptics.md, T2): `layers.json`'s `haptic`, `haptics` and `encoderHaptics`, compiled into `layers.c` or from `layers.bin` entry kinds 14-16; a global when in the user settings (`haptic_when`); the app's preview over `_HAPTIC` (`0x17`); the `NO_HAPTIC_*` groups gone; `_IDENT` layers 13, byte 18 |
 | 5.37.0 | 2026-12-20 | trackball per app profile | minor | no | yes | an app profile can set the trackballs as a layer does, at `_APP`'s place in the layer walk (trackball-and-haptics.md, T3): profile entry type 6 on slot `0xFC`; `_IDENT` profiles 7. A profile without one behaves as before. Also: a link flash reports what the other half sent while it synced (`rom_link.c`'s `flash_report_capture`, `_FIRMWARE` `0x08` progress step 10; issue 42), and its sync sends one 0x7f per 50 ms however much junk the line delivers (issue 42) |
 | 5.36.0 | 2026-12-20 | trackball per layer | minor | no | yes | a layer can set each trackball's mode (pointer, scroll, off), CPI, scroll divisor and axes, and the automouse (on, timeout), falling through the layer stack to the keyboard's own settings (trackball-and-haptics.md, T1): `layers.json`'s `trackball`, compiled in or from `layers.bin` (entry kind 13); `_IDENT` layers 12. Nothing set behaves as before |
@@ -126,6 +127,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.39.0 (2026-12-21, haptics per app profile)
+
+- minor; one half is enough (the master walks the haptics); host: qmk-hid-host with `profiles.json`'s haptics
+  (trackball-and-haptics.md, T3's haptic part).
+- Profile entry type 7 (`app-profiles.md`): on a key slot its effect and when, on an encoder direction slot that
+  turn's effect, on slot `0xFD` the profile's own field (ring, upper, lower, keys, when) and value; `0xFF` leaves one
+  to the layers below. `app_profile.c` keeps them on the master (`key_haptic`, `enc_haptic`, `haptic`), and
+  `haptics.c`'s walk reads them at `_APP`'s place instead of the compiled layer's (`app_profile_key_haptic`,
+  `app_profile_encoder_haptic`, `app_profile_haptic`).
+- `_IDENT` profiles 8.
 
 ### 5.38.0 (2026-12-21, haptics per layer and per key)
 

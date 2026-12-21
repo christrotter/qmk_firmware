@@ -9,6 +9,7 @@
 #include "transactions.h"
 #include "haptic_names.h"
 #include "haptic_layers.h"
+#include "app_profile.h"
 
 #define HAPTICS_NONE 0xFF // no buzz waiting
 
@@ -156,6 +157,15 @@ static uint8_t haptics_compiled(uint8_t value) {
 static uint8_t haptics_cell(uint8_t layer, const keyrecord_t *record, uint8_t field) {
     const keypos_t key = record->event.key;
     uint8_t        value;
+    if (layer == _APP) { // the app profile's (T3), not a compiled layer's
+        if (IS_KEYEVENT(record->event)) return app_profile_key_haptic(key, field);
+#if defined(ENCODER_ENABLE)
+        if (IS_ENCODEREVENT(record->event) && field == HAPTIC_CELL_EFFECT) {
+            return app_profile_encoder_haptic(key.col, key.row == KEYLOC_ENCODER_CW ? 1 : 0);
+        }
+#endif
+        return HAPTIC_NONE;
+    }
     if (IS_KEYEVENT(record->event)) {
 #if defined(LAYERS_OVERLAY_ENABLE)
         if (layers_overlay_key_haptic(layer, key, field, &value)) return value;
@@ -177,6 +187,7 @@ static uint8_t haptics_cell(uint8_t layer, const keyrecord_t *record, uint8_t fi
 // a layer's own field (enum haptic_device, or HAPTIC_LAYER_WHEN): the layer file's, else the compiled one
 static uint8_t haptics_layer_field(uint8_t layer, uint8_t field) {
     uint8_t value;
+    if (layer == _APP) return app_profile_haptic(field); // the app profile's own (T3)
 #if defined(LAYERS_OVERLAY_ENABLE)
     if (layers_overlay_layer_haptic(layer, field, &value)) return value;
 #endif

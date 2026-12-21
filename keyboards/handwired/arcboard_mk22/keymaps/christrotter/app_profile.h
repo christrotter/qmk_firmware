@@ -52,3 +52,8 @@ const led_anim_t *app_profile_anim(uint8_t target);
 const led_anim_t *app_profile_encoder_anim(uint8_t encoder, uint8_t *turn);
 // the live profile's trackball field (pointing_layers.h's numbering), false when it leaves it to the layers below (5.37.0)
 bool app_profile_trackball(uint8_t field, uint16_t *value);
+// the live profile's haptics, at _APP's place in haptics.c's walk: a key's cell (HAPTIC_CELL_*), an encoder turn's
+// effect (direction 0 ccw), the profile's own field (enum haptic_device, or HAPTIC_LAYER_WHEN); HAPTIC_NONE unset (5.39.0)
+uint8_t app_profile_key_haptic(keypos_t key, uint8_t field);
+uint8_t app_profile_encoder_haptic(uint8_t encoder, uint8_t direction);
+uint8_t app_profile_haptic(uint8_t field);

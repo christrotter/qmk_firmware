@@ -8,7 +8,7 @@ menu-bar app's board"; Host and WLED: "trackball per app layer").
 
 Status (2026-12-21): T0 (global), T1 (trackball per layer, firmware 5.36.0) and T3's trackball part (per app profile,
 5.37.0) done and checked on the keyboard by the user. **T2, haptics per layer and per key, designed 2026-12-21** (the
-user's answers below) and being built (firmware 5.38.0). T3's haptic part (a profile slot's `haptic`) follows T2.
+user's answers below) and being built (firmware 5.38.0). T3's haptic part (a profile slot's `haptic`, and the profile's own) built 2026-12-21 (firmware 5.39.0).
 
 ## Where it starts from
 
@@ -257,3 +257,8 @@ proposal and the questions are kept for the reasoning.
   gone), the host (`haptics.rs`, kinds 14-16 and the preview provider, tested) and the app (the key editor's Haptic
   section with its effect list and When, the layer's Haptics… popover, the board's squiggle, Settings' Keys buzz on;
   `pipeline.sh render`). Waiting for build.sh's checks, a flash and the user's check on the keyboard.
+- 2026-12-21: 5.38.0 flashed; the user checked T2 on the keyboard ("haptics work", the preview click felt). They
+  found no way to set a haptic on an app profile, which was T3's part still to come; built the same day: firmware
+  5.39.0 (profile entry type 7 on key and encoder direction slots and slot `0xFD`, `_IDENT` profiles 8), the host
+  (`haptics::profile_*`, tested) and the app (the key editor's Haptic section on a profile slot, the profile's
+  Haptics… beside Layer colour, the squiggle on its board).

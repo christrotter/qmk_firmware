@@ -21,6 +21,7 @@
 #include "rgb_ledmaps.h"
 #include "led_anims.h"
 #include "pointing_layers.h"
+#include "haptic_layers.h"
 #if defined(LAYERS_OVERLAY_ENABLE)
 #    include "layers_overlay.h"
 #endif
@@ -39,7 +40,7 @@
 #define PROTOCOL_VERSION 1
 enum { PROFILE_BEGIN = 0x01, PROFILE_ENTRIES = 0x02, PROFILE_COMMIT = 0x03, PROFILE_ACK = 0x04, PROFILE_KEYCODE = 0x06 };
 enum { ACK_APPLIED = 0, ACK_STAGED = 1, ACK_INCOMPLETE = 2, ACK_UNSUPPORTED = 3 };
-enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4, ENTRY_ENCODER_TURN = 5, ENTRY_TRACKBALL = 6 };
+enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE = 4, ENTRY_ENCODER_TURN = 5, ENTRY_TRACKBALL = 6, ENTRY_HAPTIC = 7 };
 // the profile's trackball (5.37.0, trackball-and-haptics.md T3): ENTRY_TRACKBALL on SLOT_PROFILE_TRACKBALL, byte 2 the
 // part (pointing_layers.h's TB_RIGHT, TB_LEFT, TB_AUTOMOUSE), 3 the field, 4-5 its value big-endian, as layers.bin's
 // kind 13. a field it doesn't send falls through _APP to the layers below
@@ -52,6 +53,11 @@ enum { ENTRY_KEYCODE = 1, ENTRY_ANIM = 2, ENTRY_ANIM_COLOURS = 3, ENTRY_ANIM_USE
 #define SLOT_ANIM_TABLE 0xFA
 #define SLOT_PROFILE_ANIM 0xFB
 #define SLOT_PROFILE_TRACKBALL 0xFC
+// haptics (5.39.0, trackball-and-haptics.md T3's haptic part): ENTRY_HAPTIC on a key slot, byte 2 its effect and 3 its
+// when; on an encoder direction slot, byte 2 that turn's effect; on SLOT_PROFILE_HAPTIC, byte 2 the field (enum
+// haptic_device, or HAPTIC_LAYER_WHEN) and 3 its value, as a layer's. HAPTIC_NONE (0xff) for one it leaves alone. read
+// at _APP's place in haptics.c's walk; the master's only
+#define SLOT_PROFILE_HAPTIC 0xFD
 #define APP_ANIMS_MAX 8
 #define ENTRY_SIZE 8
 #define ENTRIES_PER_PACKET 3
@@ -151,6 +157,9 @@ typedef struct {
     uint8_t    enc_anims[NUM_ENCODERS];                     // each encoder's still animation, an entry + 1 (5.33.0)
     uint8_t    enc_turns[NUM_ENCODERS];                     // its turn style, LED_ANIM_TURN_*, 0 none
     uint16_t   trackball[TB_FIELDS];                        // each field or TB_UNSET (5.37.0); the master's only
+    uint8_t    key_haptic[SLOT_KEYS_END][HAPTIC_CELL_FIELDS]; // effect, when; HAPTIC_NONE unset (5.39.0); the master's only
+    uint8_t    enc_haptic[NUM_ENCODERS * NUM_DIRECTIONS];      // each turn's effect, slot order
+    uint8_t    haptic[HAPTIC_LAYER_FIELDS];                    // the profile's own, as a layer's
     app_view_t view;
 } app_profile_t;
 
@@ -216,6 +225,9 @@ static void clear_profile(app_profile_t *p) {
     for (uint8_t i = 0; i < TB_FIELDS; i++) {
         p->trackball[i] = TB_UNSET;
     }
+    memset(p->key_haptic, HAPTIC_NONE, sizeof(p->key_haptic));
+    memset(p->enc_haptic, HAPTIC_NONE, sizeof(p->enc_haptic));
+    memset(p->haptic, HAPTIC_NONE, sizeof(p->haptic));
 }
 
 static uint8_t key_led_for_slot(uint8_t slot);
@@ -303,6 +315,32 @@ static bool any_key_down(void) {
     return false;
 }
 
+// an ENTRY_HAPTIC into the staged profile; false if it can't be used (or haptics aren't built in)
+static bool stage_haptic(const uint8_t *e) {
+#if defined(HAPTIC_ENABLE)
+    const uint8_t slot = e[0], a = e[2], b = e[3];
+    const bool    effect_ok = a == HAPTIC_NONE || a < DRV2605L_EFFECT_COUNT;
+    if (slot < SLOT_KEYS_END) {
+        if (!effect_ok || (b != HAPTIC_NONE && b >= HAPTIC_WHENS)) return false;
+        staged.key_haptic[slot][HAPTIC_CELL_EFFECT] = a;
+        staged.key_haptic[slot][HAPTIC_CELL_WHEN]   = b;
+        return true;
+    }
+    if (slot >= SLOT_ENCODER_FIRST && slot < SLOT_ENCODER_END) {
+        if (!effect_ok) return false;
+        staged.enc_haptic[slot - SLOT_ENCODER_FIRST] = a;
+        return true;
+    }
+    if (slot == SLOT_PROFILE_HAPTIC && a < HAPTIC_LAYER_FIELDS) {
+        if (b != HAPTIC_NONE && b >= (a == HAPTIC_LAYER_WHEN ? HAPTIC_WHENS : DRV2605L_EFFECT_COUNT)) return false;
+        staged.haptic[a] = b;
+        return true;
+    }
+#endif
+    (void)e;
+    return false;
+}
+
 // one 8-byte entry into the staged profile; false if this firmware can't use it
 static bool stage_entry(const uint8_t *e) {
     const uint8_t  slot    = e[0];
@@ -319,6 +357,9 @@ static bool stage_entry(const uint8_t *e) {
         if (!tb_valid(field, value)) return false;
         staged.trackball[field] = value;
         return true;
+    }
+    if (e[1] == ENTRY_HAPTIC) {
+        return stage_haptic(e);
     }
     if (e[1] != ENTRY_KEYCODE) {
         return false;
@@ -795,4 +836,19 @@ static uint16_t key_to_keycode(uint8_t layer, keypos_t key) {
 // a custom tap / hold, wherever it came from, as the tap dance qmk runs it (custom_keycodes.c)
 uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
     return custom_keycodes_translate(key_to_keycode(layer, key));
+}
+
+// the live profile's haptic cell for a key (HAPTIC_CELL_*) or an encoder turn's effect, and its own field (enum
+// haptic_device, or HAPTIC_LAYER_WHEN); HAPTIC_NONE when it leaves them to the layers below (5.39.0)
+uint8_t app_profile_key_haptic(keypos_t key, uint8_t field) {
+    const uint16_t slot = key.row * MATRIX_COLS + key.col;
+    return slot < SLOT_KEYS_END && field < HAPTIC_CELL_FIELDS ? live.key_haptic[slot][field] : HAPTIC_NONE;
+}
+
+uint8_t app_profile_encoder_haptic(uint8_t encoder, uint8_t direction) {
+    return encoder < NUM_ENCODERS && direction < NUM_DIRECTIONS ? live.enc_haptic[encoder * NUM_DIRECTIONS + direction] : HAPTIC_NONE;
+}
+
+uint8_t app_profile_haptic(uint8_t field) {
+    return field < HAPTIC_LAYER_FIELDS ? live.haptic[field] : HAPTIC_NONE;
 }

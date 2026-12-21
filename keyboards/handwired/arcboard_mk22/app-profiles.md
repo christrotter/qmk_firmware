@@ -628,7 +628,8 @@ A slot ID is one byte, worked out from the matrix so the firmware can index its 
 | `0xF6`–`0xF9` | wing panel | `0xF6 + half × 2 + part`: the left half's logo (`L_PANEL_LOGO`), its surround (`L_PANEL_SURROUND`), then the right's (`R_PANEL_*`); only a colour, the keycode means nothing and the host sends `KC_TRNS` (firmware 5.29.0) |
 | `0xFA`–`0xFB` | led animations | the profile's animation table and its own animation (5.32.0, below) |
 | `0xFC` | trackball | the profile's trackball settings (5.37.0, below) |
-| `0xFD`–`0xFE` | reserved | |
+| `0xFD` | haptics | the profile's own haptics (5.39.0, below) |
+| `0xFE` | reserved | |
 | `0xFF` | none | padding |
 
 The firmware takes any key position, so later phases can widen what the editor offers without a flash. The first iteration's editor offers only the left dpad and the encoders.
@@ -779,12 +780,15 @@ to 8 animations, resolved by the host from the board's presets (`layers.json`'s 
 | 4 animate | a key or dpad slot, an encoder's led slot `0xF0 + encoder` (5.33.0), or `0xFB` for the profile's own | the table entry, then on `0xFB` its targets (1 the leds that fall through it, 2 the fin, 4 WLED), else 0; then 0s |
 | 5 encoder turn (5.33.0) | an encoder's led slot `0xF0 + encoder` | its style (1 sides, 2 meter), then 0s |
 | 6 trackball (5.37.0) | `0xFC` | the part (0 the right ball, 1 the left, 2 the automouse), the field, its value (big-endian), 0, 0: `layers.bin`'s kind 13 (`layers-overlay.md`), only the fields the profile sets |
+| 7 haptic (5.39.0) | a key slot, an encoder direction slot (`0x90 + encoder × 2 + direction`), or `0xFD` | on a key: its effect, its when (0 press, 1 both, 2 release); on an encoder direction: that turn's effect; on `0xFD`: the field (0 ring, 1 upper, 2 lower, 3 keys, 4 when) and its value, as a layer's (`trackball-and-haptics.md` T3); `0xFF` for one left to the layers below; then 0s. Only what the profile sets |
 
 In the file a slot's `anim` and the profile's `animation` are cells as `layers.json`'s (a preset's name, or `{"preset",
 ...tuning}`, the profile's with `targets`). A slot's animation runs on its led whatever colour it shows (the profile's,
 or a lower layer's when it sets none, unless that layer animates it itself). An encoder slot's `anim` animates its
 still colour and its `turn` (`sides` or `meter`) is how a turn shows (5.33.0, R4). Older firmware counts the entries
-as ignored.
+as ignored. A slot's `haptic` is a cell as `layers.json`'s `haptics` (an effect, `OFF`, or `{"effect"?, "when"?}`; an
+encoder's turn only an effect) and the profile's `haptic` is a layer's (`{keys, ring, upper, lower, when}`); the
+keyboard reads them at `_APP`'s place in its haptics walk (5.39.0).
 
 **Rules:**
 - **Empty profile:** count 0 and no label. `_APP` turns off, and the board behaves exactly like the base layer. That's what the host sends for an app with no profile.
