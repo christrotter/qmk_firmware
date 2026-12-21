@@ -249,6 +249,7 @@ Added with `/add-idea`, not sorted yet: move each into its group below.
 |---|---|---|
 | **improvement**: pedals do not follow the sleep animation - all pedal leds should. | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: during any flashing procedure, the 'construction' wled animation should actually be rotating stripes as an animation. | the user, `/add-idea` | 2026-12-21 |
+| Add a /add-idea command | the user, `/add-idea` | 2026-12-21 |
 
 ### Display and UI
 
