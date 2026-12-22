@@ -26,3 +26,5 @@ uint32_t   firmware_crc32_update(uint32_t crc, const uint8_t *p, uint32_t n); //
 bool       firmware_send_command(const uint8_t command[4]); // master: a request for the other half over RPC_ID_USER_FW_SYNC
 void       firmware_receive(const uint8_t *data); // master: a _FIRMWARE packet from the host
 const uint8_t *firmware_version(void);           // this firmware's version, major, minor, patch (ARCBOARD_VERSION)
+bool       firmware_other_connected(void);       // the other half's identity arrived lately: the split link is up
+bool       firmware_other_uid(uint8_t out[12]);  // the other half's chip id (its usb serial), while the link is up

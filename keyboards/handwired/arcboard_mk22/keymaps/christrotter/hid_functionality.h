@@ -33,6 +33,7 @@
         _TELEMETRY  = 0x15, // keyboard to host, once a second while the host's heartbeat is there: scans and where the main loop's time went; telemetry.c
         _DEMO       = 0x16, // host to keyboard: type_id 1 starts demo mode, 0 ends it (a key press ends it too); led_anims.c, led-animations.md R5
         _HAPTIC     = 0x17, // host to keyboard: type_id 1 plays payload[0]'s effect on payload[1]'s half (0 left, 1 right, 2 both), the app's preview; haptics.c, trackball-and-haptics.md T2
+        _INACTIVE   = 0x18, // host to keyboard, no data: once a second to a board the host sees but isn't using, another being the active one (multiple-boards.md); the appsense cell shows INACTIVE
         _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
     } hid_types;
     
@@ -76,3 +77,5 @@ void palette_host_task(void);
 
 extern bool heartbeat_state;
 extern uint32_t heartbeat_timer;
+extern bool host_inactive_state;   // the host's _INACTIVE arrives: it sees this board but uses another
+extern uint32_t host_inactive_timer;

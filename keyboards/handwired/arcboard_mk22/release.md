@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.41.0 | 2026-12-22 | the config screen tells boards apart | minor | yes | yes | the config screen's GENERAL tab shows this half's USB serial (the chip id the host lists), which half it is and whether it has USB, and whether the host uses this board; its old lines are a new DIAG tab. The appsense cell shows INACTIVE in medium blue while the host sends `_INACTIVE` (`0x18`): it sees this board but another is the active one (multiple-boards.md); `_IDENT` byte 19 |
 | 5.40.0 | 2026-12-21 | the pedals sleep with the keyboard | minor | no | no | `_LAYER_STATE` says when the keyboard sleeps, with its sparkle palette, so the pedals (1.7.0) twinkle with it; sent at once on sleeping and waking; `_IDENT` byte 15 at 3 |
 | 5.39.0 | 2026-12-21 | haptics per app profile | minor | no | yes | an app profile's key, encoder turn and the profile itself can set a haptic as a layer does, read at `_APP`'s place in the walk (trackball-and-haptics.md, T3): profile entry type 7 on a key or encoder direction slot and slot `0xFD`; `_IDENT` profiles 8 |
 | 5.38.0 | 2026-12-21 | haptics per layer and per key | minor | no | yes | a layer, a key and an encoder turn can set its haptic effect and when it buzzes (press, release, both), falling through the layers to the global settings (trackball-and-haptics.md, T2): `layers.json`'s `haptic`, `haptics` and `encoderHaptics`, compiled into `layers.c` or from `layers.bin` entry kinds 14-16; a global when in the user settings (`haptic_when`); the app's preview over `_HAPTIC` (`0x17`); the `NO_HAPTIC_*` groups gone; `_IDENT` layers 13, byte 18 |
@@ -128,6 +129,24 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.41.0 (2026-12-22, the config screen tells boards apart)
+
+- minor; **both halves** (`ui_state_t` gains `host_inactive`, so the ui sync's size changes); host: qmk-hid-host's
+  multiple boards phase 1 sends `_INACTIVE`. No `EE_CLR`. Phase 1 of `multiple-boards.md`.
+- The config screen's GENERAL tab is about the board: `SERIAL` over two lines (this half's chip id, the USB serial
+  qmk sends, grouped in fours as the app shows it), `HALF` (left or right, `USB` on the master), `HOST` (`active`,
+  `INACTIVE`, `none`), and the other half: `OTHER` and its `SERIAL`, or `link down`.
+- The halves swap their chip ids over `RPC_ID_USER_FW_SYNC` as a 12-byte `fw_uid_t`, told apart from the identity swap
+  (26 bytes) and a live layer edit (30) by its size, as every split transaction is taken: from the master on its
+  once-a-second identity swap until it has the other's, then every `FW_UID_RESEND_SYNCS` (10) swaps, and again after the
+  link was down long enough for the other half to count as gone (5 s). No new rpc id. Its old lines (`EEPROM` to `APPSENSE`) moved unchanged to a new last tab, DIAG.
+- `_INACTIVE` (`0x18`, host to keyboard, no data): the host sends it once a second to a board it sees but isn't using.
+  While it arrives and the heartbeat doesn't, the appsense cell reads INACTIVE on medium blue
+  (`UI_APPSENSE_INACTIVE_COLOUR`), timed out like the heartbeat (`UI_HEARTBEAT_TIMEOUT`), and losing it pulses as
+  losing the heartbeat does. An inactive board sends the host nothing (no telemetry, palette or layer state: those
+  wait for the heartbeat).
+- `_IDENT` byte 19 (the inactive look) 1.
 
 ### 5.40.0 (2026-12-21, the pedals sleep with the keyboard)
 

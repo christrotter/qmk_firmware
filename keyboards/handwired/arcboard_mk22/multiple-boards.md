@@ -1,0 +1,103 @@
+# Multiple boards on one Mac
+
+Design and phases for having more than one mk22 (and more than one set of pedals) plugged into one Mac at once, as when a development board sits beside the daily one. Spans this firmware and qmk-hid-host. Started 2026-12-22 (the user: "a blocker for development work"); `improvements.md`'s Inbox has the idea.
+
+## The problem today
+
+- The host's config lists devices by USB product id and usage page (`qmk-hid-host.json`'s `devices`, `Device` in `src/config.rs`). Each entry's connect thread opens **the first** HID device that matches (`Keyboard::get_device_info` in `src/keyboard.rs`). With two mk22s, which one the host talks to depends on the order of the HID list, and can change across reconnects.
+- Everything the host keeps about "the keyboard" assumes there is one. The worst is the file sync: `sync/base/` holds each file as of the last sync, the base of the three-way merge (`src/sync/store.rs`). A second board compared against the first board's base looks like a keyboard whose files all changed, so its files are pulled into this Mac (or come up as conflicts). Also single: `sync/state.json`'s per-file checksums, `settings-backups/`, `layers-factory.json`, `layer-names.json`, `board-marks.json`, and the `*-status.json` files the app reads.
+
+## What's there already
+
+- Both devices already send a USB serial number: QMK's ChibiOS platform defaults `SERIAL_NUMBER_USE_HARDWARE_ID` to `TRUE` (`platforms/chibios/config.h`), so the descriptor carries the chip's 96-bit unique id as 32 hex characters (`tmk_core/protocol/usb_descriptor.c`). Seen on 2026-12-22 in `ioreg`: the mk22 `4C004100165135333837303700000000`, the pedals `E4629C95935523270000000000000000` (the RP2040's flash id, 64 bits, zero-padded). hidapi gives it as `DeviceInfo::serial_number()`.
+- So no firmware change is needed to tell two plugged-in boards apart.
+
+## Does the other half's serial matter?
+
+Yes, for one reason: **the serial is the USB half's, not the board's.** Each half has its own chip, and either half can be the master. The same keyboard shows up as a different serial when the cable goes into the other half. That happens:
+
+- when the user swaps sides, and
+- in the middle of a Build & Flash run: moving the cable is its fallback for flashing the other half (`build-and-flash.md`).
+
+If the host knew the board only by the USB half's serial, it would lose the active board as soon as the cable moved, and see an unknown board come back. So a board's identity is the pair of chip ids. It doesn't matter for picking a board while it's plugged in, only for recognising it after the cable moves.
+
+**Board id**: the left half's chip id (`is_keyboard_left()`, the handedness pin), whichever half has USB. It stays the same when the cable moves, and the app can show it as one board. A half swapped onto another board makes a new board id. That's correct, since the pair really is a different board. The pedals get the same treatment later, by their left foot.
+
+To learn the board id the host needs the other half's chip id, which only the firmware can give (phase 2). Until then the host identifies a board by its USB half's serial, and the cable-moving case is handled as described under phase 1.
+
+## Decisions (the user, 2026-12-22)
+
+- The serial shows in the Settings tab's Host devices list, read-only, as live state (not something you type in).
+- The Keyboard tab is for one keyboard, plus one set of pedals (and possibly accessory devices later). You don't customise two boards at once in the UI. You pick the **active board** in the Settings tab.
+- The serial also shows on the keyboard, so you can tell which board you're holding: the config screen's GENERAL tab is about the board (serial, half, host), and its old lines moved to a new DIAG tab.
+- The serial approach applies to every device type, not just the mk22.
+- A board that can see the host and is otherwise healthy, but isn't the active one, shows INACTIVE in medium blue in its appsense cell. So the host does talk to it, but only to send that.
+
+## Design
+
+### The host opens only the active board
+
+- A device entry gets an optional `serial` (`"serial": "4C0041…"`, the active board; later its board id). The connect thread lists **every** matching HID device with its serial and opens only the one that matches.
+- With no `serial` set: if exactly one matches, open it (today's behaviour). If more than one matches, open the board this Mac synced with last (the newest per-board sync folder, below). If none of them has synced here, open none and say so: the app shows a band asking you to pick a board in Settings. It never guesses.
+- An inactive board is opened only to send it `_INACTIVE` (`0x18`, `BA CE 18`) once a second, on its own small thread, which reads and drops whatever the board sends. It gets no heartbeat, clock, profiles, WLED or sync, and none of its packets reach the host's channels (the relay, the profile acks). Its appsense cell reads INACTIVE on medium blue, and the config screen's `HOST` line reads `INACTIVE` (firmware 5.41.0). An older firmware ignores the packet.
+- The host writes `usb-devices.json` next to the config whenever the list changes (checked on each connect-loop pass, ~1 s): for each device entry, every matching device's serial, the product string, and whether it's the one opened. The app reads this file. It doesn't call hidapi itself.
+- Log: `<name>: connected` stays exactly as it is (`pipeline.sh status` and `Core.swift` parse it). A new line, `<name>: serial <serial>`, follows it.
+
+### Choosing the active board in the app
+
+As built (phase 1):
+
+- Each row of Settings › Host settings › Devices has a **Board** popup under it: Automatic, then every board of that kind plugged in, by its serial, plus the one the entry names if it's unplugged. Beside it is the live line from `usb-devices.json`: `In use: 4C00 4100 1651 3533 3837 3037 (already connected). Also plugged in, shown INACTIVE: …`, or why none is in use. This works for every device entry, the pedals included.
+- Picking a board writes the entry's `serial` with the rest of the form when you click Save & Restart Host. Changing the active board is rare, so a restart is acceptable, and it means the host never has to hand over a live connection.
+- Serials are shown in fours without QMK's zero padding (`formatSerial`), the same way the keyboard's config screen shows them.
+- While two or more boards of a kind are plugged in and none is in use, an orange band across the window says to pick one (`MainWindow.followBoards`).
+- The This Mac Keyboard and Pedals rows still pick the definition the board is drawn from, not the physical board.
+
+### Per-board state
+
+Everything the host keeps about "the keyboard" moves under the board's id:
+
+| Today | Per board |
+|---|---|
+| `sync/base/`, `sync/state.json`'s per-file part, `sync/snapshots/` | `sync/boards/<id>/…`; `state.json`'s machine name and `id` stay shared (they're this Mac's) |
+| `settings-backups/<side>-<time>.json` | `settings-backups/<serial>/…`. A serial belongs to one half, so each half's backups sit in its own folder, whichever board it's in; the app's restore check reads the connected half's folder (`firmware-status.json`'s `board`) |
+| `layers-factory.json`, `layer-names.json` (pulled from the keyboard) | not moved in phase 1: they're pulled again on every connect, so they always describe the active board |
+| `board-marks.json` | not moved: it marks this Mac's `layers.json`, not a board |
+
+The runtime `*-status.json` files stay where they are and describe the active board. They gain a `board` field so the app can tell if one is stale.
+
+**Migration**: the first time the new host runs, it adopts the existing single-board files as the first board it connects to, but only if exactly one mk22 is plugged in at that moment. If more than one is plugged in, it waits until only one is. That way the dev board can't inherit the daily board's base by accident.
+
+**A new board's first sync** works as with any keyboard the host hasn't seen: there's no base, so this Mac's files are pushed to it, and `layers.json` follows the home base rules. Nothing comes back into this Mac's files without a base, except what the home base rules already allow (the `incoming` hold).
+
+### Build & Flash
+
+- A flash targets the active board only. The bootloader request already goes over the active board's HID connection.
+- **Finding its drive**: with two boards, two tinyuf2 drives could be mounted. Phase 3 matches the drive by its USB serial: tinyuf2 on the STM32F4 uses the chip id as its serial (to be checked on the board), so it's the same serial the half had in QMK. Until then, while more than one mk22 is plugged in, the preflight's `One board` check fails ("unplug the one you're not flashing"), rather than guess.
+- Moving the cable mid-run: with phase 2 the board id carries across. In phase 1 the run already knows which board it is flashing, so while it waits for the other half it accepts a mk22 that is (a) a serial it hasn't seen, (b) on the run's new image crc, and (c) the only new one. It then records that serial as the same board.
+
+## Phases
+
+1. **Host and app: pick by serial, per-board state; firmware 5.41.0's config screen and INACTIVE.** Built 2026-12-22, not yet checked on the board. This makes two boards safe.
+   - The `serial` field, the device listing and `usb-devices.json`.
+   - The per-board folders and the migration.
+   - The Settings popup, the serial in the devices list, and the no-board-picked band.
+   - The Build & Flash preflight block.
+   - `cargo test`: choosing between matching devices, the migration rules, a new board's first sync never pulling.
+2. **The board id** (both halves flashed, since the split link changes).
+   - Done early, in 5.41.0 (the user wanted the other half on the config screen): the halves swap chip ids over `RPC_ID_USER_FW_SYNC` as a 12-byte `fw_uid_t`, told apart by its size since every split transaction is taken, and each config screen shows the other's serial or `link down`.
+   - A new `_FIRMWARE` subtype (`FW_UID`, `0x0A`) gives both halves' ids and which is left. Its `_IDENT` feature byte is added to `ident.md`'s table.
+   - The host keys boards by board id and keeps every serial it has seen for a board.
+   - The config screen shows the board id's short form.
+3. **Build & Flash with two boards**: match the tinyuf2 drive by USB serial (via IOKit's IOMedia → USB device), and lift phase 1's block.
+4. **Pedals**: the same for the arcpedals_mk2 (a foot's id over its split link, the board id from the left foot), and their own flash path.
+
+## Known gaps in phase 1
+
+- Moving the cable to the other half counts as a different board until phase 2: its sync has no base, so the first pass merges this Mac's files with the keyboard's instead of comparing against a base. Nothing is pulled without a base. A mid-run cable move during Build & Flash is the case to watch.
+- A board whose serial isn't set in the config and that this Mac has never synced with isn't opened while another board of its kind is plugged in. The band asks you to pick one.
+
+## Open questions
+
+- Does tinyuf2 on this board report the chip id as its USB serial? To check: put one half in the bootloader and read `ioreg -p IOUSB -l | grep -i serial`.
+- Should the inactive board get anything from the host at all, such as the clock? Recommended: no. Opening it would make it a second device on every broadcast (the relay, profile acks), which is the problem this design avoids.

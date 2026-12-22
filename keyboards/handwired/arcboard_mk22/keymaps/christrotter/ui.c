@@ -18,6 +18,7 @@
 #include "display_backlight.h"
 #include "sync_ui.h"
 #include "led_anims.h"
+#include "hardware_id.h"
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
@@ -121,6 +122,10 @@ static const char *const sparkle_palette_names[UI_SPARKLE_COUNT] = {
 #define APPSENSE_CONNECTED APPSENSE_PULSE_LEVELS
 #define APPSENSE_DISCONNECTED (APPSENSE_PULSE_LEVELS + 1)
 #define MESSAGE_PLAIN (APPSENSE_PULSE_LEVELS + 2) // the slave's message area as plain text, no fill
+#define APPSENSE_INACTIVE (APPSENSE_PULSE_LEVELS + 3) // the host sees this board but uses another (multiple-boards.md)
+#ifndef UI_APPSENSE_INACTIVE_COLOUR
+#    define UI_APPSENSE_INACTIVE_COLOUR 170, 255, 170 // medium blue: the host is there and this board is fine, just not the one in use
+#endif
 #ifndef UI_APPSENSE_CONNECTED_COLOUR
 #    define UI_APPSENSE_CONNECTED_COLOUR 92, 255, 200 // between pure HSV_GREEN (looks yellowish on this panel) and 100, 255, 150 (looks grey-green)
 #endif
@@ -207,6 +212,7 @@ typedef struct {
     uint8_t sparkle_palette;
     uint8_t taps; // keypresses, counted while bongocat is showing
     bool    heartbeat;
+    bool    host_inactive; // the host's _INACTIVE arrives and its heartbeat doesn't: another board is the active one
     bool    mouse_lock;
     bool    bootloader; // the master is about to jump to its bootloader
     bool    flash_run;  // the menu-bar app is running a flash (firmware_flash_run): the panel shows construction stripes
@@ -256,6 +262,8 @@ static struct {
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
     uint8_t  config_sparkle;        // sparkle palette last drawn on the config screen
+    uint8_t  config_host;           // the host line last drawn on the config screen: 0 none, 1 active, 2 inactive
+    uint32_t config_other;          // the other half's lines last drawn: 0 link down, else 1 + a sum of its chip id
 #if defined(HAPTIC_ENABLE)
     uint8_t  config_haptic[HAPTIC_DEVICE_COUNT]; // haptic effects last drawn on the config screen
 #endif
@@ -321,6 +329,8 @@ static void toggle_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const ch
 static void alert_cell(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const char *text, uint8_t fill) {
     if (fill == APPSENSE_CONNECTED) {
         filled_cell(x, y, w, h, text, HSV_WHITE, UI_APPSENSE_CONNECTED_COLOUR);
+    } else if (fill == APPSENSE_INACTIVE) {
+        filled_cell(x, y, w, h, text, HSV_WHITE, UI_APPSENSE_INACTIVE_COLOUR);
     } else if (fill == APPSENSE_DISCONNECTED) {
         filled_cell(x, y, w, h, text, HSV_WHITE, HSV_RED);
     } else {
@@ -549,17 +559,14 @@ static void draw_mismatch(bool lit, bool full, fw_match_t match) {
 
 // the config screen's lines, every tab's, grouped by tab (config_tabs[]) and top to bottom within one
 enum config_line {
-    // general
-    CONFIG_STORAGE, // where the settings live, and which half: first, so the top half stays readable on a cracked panel
-    CONFIG_SPARKLE,
-#if defined(STORAGE_EEPROM)
-    CONFIG_EE, // issue 35's diagnostic
-#endif
-    CONFIG_FLASH,
-    CONFIG_FILES,
-    CONFIG_FAILS,
-    CONFIG_SCANS,
-    CONFIG_APPSENSE,
+    // general: which board this is, for telling boards apart (multiple-boards.md)
+    CONFIG_SERIAL,  // this half's usb serial, as the host shows it: the chip id's first 6 bytes
+    CONFIG_SERIAL2, // and its last 6
+    CONFIG_HALF,    // left or right, and whether it has usb
+    CONFIG_HOST,    // whether the host uses this board, or sees it and uses another
+    CONFIG_OTHER,         // the other half: which, or that the split link is down
+    CONFIG_OTHER_SERIAL,  // its usb serial (firmware.c swaps the chip ids), first 6 bytes
+    CONFIG_OTHER_SERIAL2, // and its last 6
 #if defined(HAPTIC_ENABLE)
     // haptic: one line per device, by enum haptic_device
     CONFIG_HAPTIC,
@@ -571,6 +578,17 @@ enum config_line {
     CONFIG_LBALL,
     CONFIG_DRAGSCRL,
 #endif
+    // diag
+    CONFIG_STORAGE, // where the settings live, and which half: first, so the top half stays readable on a cracked panel
+    CONFIG_SPARKLE,
+#if defined(STORAGE_EEPROM)
+    CONFIG_EE, // issue 35's diagnostic
+#endif
+    CONFIG_FLASH,
+    CONFIG_FILES,
+    CONFIG_FAILS,
+    CONFIG_SCANS,
+    CONFIG_APPSENSE,
     CONFIG_LINES,
 };
 #define CONFIG_ON_TABS 0xFF // config_line while the tab strip is highlighted, above a tab's first line
@@ -580,13 +598,14 @@ static const struct {
     const char *name;
     uint8_t     first, end; // its lines, enum config_line, end excluded
 } config_tabs[] = {
-    {"GENERAL", CONFIG_STORAGE, CONFIG_APPSENSE + 1},
+    {"GENERAL", CONFIG_SERIAL, CONFIG_OTHER_SERIAL2 + 1},
 #if defined(HAPTIC_ENABLE)
     {"HAPTIC", CONFIG_HAPTIC, CONFIG_HAPTIC_LAST + 1},
 #endif
 #if defined(POINTING_DEVICE_ENABLE)
     {"MOUSE", CONFIG_RBALL, CONFIG_DRAGSCRL + 1},
 #endif
+    {"DIAG", CONFIG_STORAGE, CONFIG_APPSENSE + 1},
 };
 #define CONFIG_TABS (sizeof(config_tabs) / sizeof(config_tabs[0]))
 #define CONFIG_X 5      // 23 characters wide
@@ -681,6 +700,43 @@ static void config_draw_tabs(void) {
     }
 }
 
+// a chip id over two lines, SERIAL then its second half under it, as draw_config shows this half's
+static void config_serial_lines(uint8_t first, const uint8_t *b) {
+    char line[CONFIG_CHARS + 1];
+    snprintf(line, sizeof(line), "SERIAL   %02X%02X %02X%02X %02X%02X", b[0], b[1], b[2], b[3], b[4], b[5]);
+    config_set_line(first, line);
+    snprintf(line, sizeof(line), "         %02X%02X %02X%02X %02X%02X", b[6], b[7], b[8], b[9], b[10], b[11]);
+    config_set_line(first + 1, line);
+}
+
+// the other half: which it is and its serial while the split link is up, else that it's down. firmware.c has its chip
+// id once the halves have swapped them (a second or so after the link comes up)
+static void config_other_lines(void) {
+    uint8_t        id[12];
+    const bool     linked = firmware_other_connected();
+    const bool     known  = linked && firmware_other_uid(id);
+    uint32_t       sig    = linked ? 1 : 0;
+    if (known) {
+        for (uint8_t i = 0; i < sizeof(id); i++) sig += (uint32_t)id[i] << (i % 4 * 8);
+        sig |= 0x80000000; // never 0 or 1
+    }
+    if (drawn.config_other == sig) return;
+    drawn.config_other = sig;
+    if (!linked) {
+        config_set_line(CONFIG_OTHER, "link down");
+        config_set_line(CONFIG_OTHER_SERIAL, "");
+        config_set_line(CONFIG_OTHER_SERIAL + 1, "");
+        return;
+    }
+    config_set_line(CONFIG_OTHER, is_keyboard_left() ? "OTHER    RIGHT" : "OTHER    LEFT");
+    if (known) {
+        config_serial_lines(CONFIG_OTHER_SERIAL, id);
+    } else {
+        config_set_line(CONFIG_OTHER_SERIAL, "SERIAL   asking");
+        config_set_line(CONFIG_OTHER_SERIAL + 1, "");
+    }
+}
+
 // this half's settings, plus the live scan rate and appsense state, over tabs. the fixed lines are drawn once on
 // entering the screen, the live ones (and the settings the dpad changes) by config_live_task. UI_CONFIG again, or
 // leaving _MGMT, goes back
@@ -700,6 +756,16 @@ static void draw_config(void) {
     config_tab_offset = 0;
     config_draw_tabs();
     config_draw_line(config_lit); // the bar, even on a line with nothing to show yet
+    {
+        // the usb serial qmk sends (SERIAL_NUMBER_USE_HARDWARE_ID, tmk_core's usb_descriptor.c): the chip id's bytes as
+        // hex, in memory order. the stm32's id is 12 bytes, the rest of hardware_id_t is zero; grouped in fours as
+        // qmk-hid-host's app shows it, so the two can be matched by eye
+        const hardware_id_t id = get_hardware_id();
+        char                line[CONFIG_CHARS + 1];
+        config_serial_lines(CONFIG_SERIAL, (const uint8_t *)&id);
+        snprintf(line, sizeof(line), "HALF     %-5s %s", is_keyboard_left() ? "LEFT" : "RIGHT", is_keyboard_master() ? "USB" : "");
+        config_set_line(CONFIG_HALF, line);
+    }
 #if defined(STORAGE_EEPROM)
     // settings on the spi flash (keyboard rules.mk STORAGE_EEPROM), not the mcu's internal sector
     config_set_line(CONFIG_STORAGE, is_keyboard_left() ? "EEPROM   SPI LEFT" : "EEPROM   SPI RIGHT");
@@ -854,6 +920,7 @@ static void config_live_task(void) {
     }
     config_flash_line();
     config_files_line();
+    config_other_lines();
     if (drawn.config_fails != sync_ui_fails()) {
         drawn.config_fails = sync_ui_fails();
         snprintf(buf, sizeof(buf), "SYNCFAILS %-13u", drawn.config_fails);
@@ -872,6 +939,13 @@ static void config_live_task(void) {
     const uint16_t app_generation = 0;
     const char    *app            = "-";
 #endif
+    const uint8_t host = ui_state.heartbeat ? 1 : ui_state.host_inactive ? 2 : 0;
+    if (drawn.config_host != host) {
+        drawn.config_host = host;
+        static const char *const host_text[] = {"none", "active", "INACTIVE"};
+        snprintf(buf, sizeof(buf), "HOST     %-14s", host_text[host]);
+        config_set_line(CONFIG_HOST, buf);
+    }
     if (drawn.config_app_generation != app_generation || drawn.heartbeat != ui_state.heartbeat) {
         drawn.config_app_generation = app_generation;
         drawn.heartbeat             = ui_state.heartbeat;
@@ -1147,6 +1221,9 @@ static void labels_task(void) {
     uint8_t appsense_fill = APPSENSE_CONNECTED;
     if (ui_state.heartbeat) {
         appsense = APPSENSE_ON;
+    } else if (ui_state.host_inactive) {
+        appsense      = APPSENSE_ON; // losing the host from here pulses as losing it from active does
+        appsense_fill = APPSENSE_INACTIVE;
     } else if (appsense == APPSENSE_OFF) {
         appsense_fill = APPSENSE_DISCONNECTED;
     } else {
@@ -1164,7 +1241,7 @@ static void labels_task(void) {
     }
     if (drawn.appsense_fill != appsense_fill) {
         drawn.appsense_fill = appsense_fill;
-        alert_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, "APPSENSE", appsense_fill);
+        alert_cell(APPSENSE_X, ROW_C_Y, LCD_WIDTH - APPSENSE_X, ROW_C_H, appsense_fill == APPSENSE_INACTIVE ? "INACTIVE" : "APPSENSE", appsense_fill);
     }
 }
 
@@ -1523,6 +1600,10 @@ static void ui_sync_task(void) {
         heartbeat_state = false;
     }
     ui_state.heartbeat  = heartbeat_state;
+    if (host_inactive_state && timer_elapsed32(host_inactive_timer) > UI_HEARTBEAT_TIMEOUT) {
+        host_inactive_state = false;
+    }
+    ui_state.host_inactive = host_inactive_state && !heartbeat_state;
     ui_state.mouse_lock = get_auto_mouse_toggle();
     ui_state.sync       = sync_ui_state();
     ui_state.flash_run  = firmware_flash_run();

@@ -20,6 +20,7 @@
 #include "hid_functionality.h"
 #include "settings_schema.h"
 #include "firmware.h"
+#include "hardware_id.h"
 #if defined(LAYERS_OVERLAY_ENABLE)
 #    include "layers_overlay.h"
 #endif
@@ -77,8 +78,28 @@ _Static_assert(sizeof(fw_sync_t) <= RPC_M2S_BUFFER_SIZE && sizeof(fw_sync_t) <= 
 _Static_assert(sizeof(fw_sync_t) != LAYERS_OVERLAY_RPC_SIZE, "fw_sync_t and a live layer edit's rpc are told apart by size");
 #endif
 
+// each half's chip id, the usb serial qmk sends (multiple-boards.md): swapped over the same rpc, told apart by its size,
+// so each half's config screen can show the other's. it only changes when a half is swapped, so once known it's sent
+// again only every FW_UID_RESEND_SYNCS identity swaps
+#define FW_UID_LEN 12 // the stm32's unique id; the rest of hardware_id_t is zero
+#ifndef FW_UID_RESEND_SYNCS
+#    define FW_UID_RESEND_SYNCS 10 // identity swaps (FW_SYNC_MS each) between chip id swaps once the other's is known
+#endif
+typedef struct __attribute__((packed)) {
+    uint8_t id[FW_UID_LEN];
+} fw_uid_t;
+_Static_assert(sizeof(fw_uid_t) != sizeof(fw_sync_t), "fw_uid_t and fw_sync_t are told apart by size");
+#if defined(LAYERS_OVERLAY_ENABLE)
+_Static_assert(sizeof(fw_uid_t) != LAYERS_OVERLAY_RPC_SIZE, "fw_uid_t and a live layer edit's rpc are told apart by size");
+#endif
+static fw_uid_t      self_uid, other_uid;
+static bool          other_uid_known;
+static fw_uid_t      incoming_uid; // slave: the master's, left by the handler for firmware_task
+static volatile bool incoming_uid_ready;
+
 static fw_sync_t self;
 static fw_sync_t other;
+static bool      other_fresh(void);
 static bool      other_seen;  // other holds an identity
 static uint32_t  other_at;    // when it arrived
 static uint32_t  crc_running; // the crc so far, while crc_at < __flash0_free__
@@ -131,6 +152,12 @@ static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     // live layer edits share this rpc (qmk's 32 split transactions are all taken), told apart by their size
     if (layers_overlay_rpc(in_len, in_data, out_len, out_data)) return;
 #endif
+    if (in_len == sizeof(fw_uid_t)) {
+        memcpy(&incoming_uid, in_data, sizeof(incoming_uid));
+        incoming_uid_ready = true;
+        if (out_len == sizeof(fw_uid_t)) memcpy(out_data, &self_uid, sizeof(self_uid));
+        return;
+    }
     if (in_len == sizeof(fw_sync_t)) {
         memcpy(&incoming, in_data, sizeof(incoming));
         incoming_ready = true;
@@ -152,6 +179,8 @@ void firmware_post_init(void) {
     memcpy(self.qmk_hash, QMK_GIT_HASH, MIN(sizeof(self.qmk_hash), strlen(QMK_GIT_HASH)));
     crc_running = 0xffffffff;
     crc_at      = __flash0_base__;
+    const hardware_id_t id = get_hardware_id();
+    memcpy(self_uid.id, &id, FW_UID_LEN);
     transaction_register_rpc(RPC_ID_USER_FW_SYNC, fw_sync_handler);
 }
 
@@ -171,18 +200,36 @@ void firmware_task(void) {
         static uint32_t last_sync;
         if (is_transport_connected() && timer_elapsed32(last_sync) >= FW_SYNC_MS) {
             last_sync = timer_read32();
+            if (!other_fresh()) other_uid_known = false; // back after a while without the link: it may be another half
             fw_sync_t reply;
             if (transaction_rpc_exec(RPC_ID_USER_FW_SYNC, sizeof(self), &self, sizeof(reply), &reply)) {
                 other      = reply;
                 other_seen = true;
                 other_at   = timer_read32();
             }
+            // the chip ids: until the other's is known, then now and then in case a half was swapped
+            static uint8_t uid_skips;
+            if (!other_uid_known || ++uid_skips >= FW_UID_RESEND_SYNCS) {
+                uid_skips = 0;
+                fw_uid_t uid_reply;
+                if (transaction_rpc_exec(RPC_ID_USER_FW_SYNC, sizeof(self_uid), &self_uid, sizeof(uid_reply), &uid_reply)) {
+                    other_uid       = uid_reply;
+                    other_uid_known = true;
+                }
+            }
         }
-    } else if (incoming_ready) {
-        other          = incoming; // a handler landing mid-copy is caught by the next sync, a second later
-        incoming_ready = false;
-        other_seen     = true;
-        other_at       = timer_read32();
+    } else {
+        if (incoming_ready) {
+            other          = incoming; // a handler landing mid-copy is caught by the next sync, a second later
+            incoming_ready = false;
+            other_seen     = true;
+            other_at       = timer_read32();
+        }
+        if (incoming_uid_ready) {
+            other_uid          = incoming_uid;
+            incoming_uid_ready = false;
+            other_uid_known    = true;
+        }
     }
 
     if (flash_run) {
@@ -223,6 +270,16 @@ bool firmware_send_command(const uint8_t command[4]) {
 
 static bool other_fresh(void) {
     return other_seen && timer_elapsed32(other_at) < FW_OTHER_TIMEOUT_MS;
+}
+
+bool firmware_other_connected(void) {
+    return other_fresh();
+}
+
+bool firmware_other_uid(uint8_t out[12]) {
+    if (!other_uid_known || !other_fresh()) return false;
+    memcpy(out, other_uid.id, FW_UID_LEN);
+    return true;
 }
 
 bool firmware_flash_run(void) {

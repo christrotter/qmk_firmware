@@ -8,7 +8,7 @@ Drawn by `draw_config` (fixed lines, read once on entering the screen), `config_
 
 The right dpad on `_MGMT` (`UI_CFG_UP`/`DOWN`/`LEFT`/`RIGHT`) drives the screen; outside it the four keys do nothing.
 
-- The top row is a strip of tabs: `GENERAL`, `HAPTIC`, `MOUSE` (a tab whose feature isn't built isn't there). The current tab is inverted while the highlight is on the strip, and underlined while it's on one of the tab's lines. If the strip ever gets wider than the screen, it scrolls just enough to show the current tab whole. The screen opens on `GENERAL`, with the strip highlighted.
+- The top row is a strip of tabs: `GENERAL`, `HAPTIC`, `MOUSE`, `DIAG` (a tab whose feature isn't built isn't there). The current tab is inverted while the highlight is on the strip, and underlined while it's on one of the tab's lines. If the strip ever gets wider than the screen, it scrolls just enough to show the current tab whole. The screen opens on `GENERAL`, with the strip highlighted.
 - **up/down** move an inverted highlight from the strip down the tab's lines, stopping at the strip and the tab's last line. A tab with more than the eight rows between the strip and the version scrolls: only once the highlight would leave it, and then by one line. None does yet. The master syncs the tab, the highlight and the scroll, so both halves show the same rows.
 - **left/right** on the strip go to the tab on either side, stopping at the ends. On a line they step its setting, on the lines that have one; on the others they do nothing.
   - `HAPTIC` tab: the device's effect, one at a time through the DRV2605L's library (0 `off` to 123), round in either direction. The new effect plays on both halves as it changes (unless haptics are off). It takes effect straight away, and is saved to both halves' EEPROM (the user datablock, `haptics.c`).
@@ -18,14 +18,26 @@ The right dpad on `_MGMT` (`UI_CFG_UP`/`DOWN`/`LEFT`/`RIGHT`) drives the screen;
 ## Layout
 
 ```
- GENERAL  HAPTIC  MOUSE   the tab strip
+ GENERAL HAPTIC MOUSE DIAG  the tab strip
 --------------------------
 (the tab's lines, up to eight rows)
 --------------------------
 v5.0.0+<hash>             version and git hash
 ```
 
-`GENERAL`:
+`GENERAL` (which board this is; since 5.41.0, `multiple-boards.md`):
+
+```
+SERIAL   4C00 4100 1651   this half's usb serial, the chip id's first 6 bytes
+         3533 3837 3037   and its last 6
+HALF     LEFT  USB        which half, and USB on the one with the cable
+HOST     active           live: active, INACTIVE or none
+OTHER    RIGHT            live: the other half, or "link down"
+SERIAL   2E00 3100 1851   live: its usb serial, swapped over the split link
+         3334 3836 3136
+```
+
+`DIAG` (`GENERAL`'s lines until 5.41.0):
 
 ```
 EEPROM   SPI RIGHT        where the settings live, and which half
@@ -59,6 +71,11 @@ DRAGSCRL 100              live; left/right change it
 
 | line | shows | healthy | when it isn't |
 |---|---|---|---|
+| `SERIAL` | this half's chip id as hex, in memory order: the USB serial QMK sends (`SERIAL_NUMBER_USE_HARDWARE_ID`), which the menu-bar app's Host devices list shows grouped the same way (its trailing zeros dropped). Each half shows its own; the host sees the one with the cable | the serial the app lists for the board you mean | it doesn't match any in the app: you're looking at the other half (check `HALF`), or the host has another board open |
+| `HALF` | `LEFT` or `RIGHT` (the handedness pin), and `USB` on the master | the half you expect | a wrong side means the handedness pin reads wrong |
+| `HOST` | `active` while qmk-hid-host's heartbeat arrives; `INACTIVE` while its `_INACTIVE` arrives instead (it sees this board, but another is the active one: Settings' Keyboard row picks it); `none` with neither | `active` on the board you're using | `INACTIVE`: pick this board in the app if you meant to use it. `none`: the host isn't running, or isn't talking to this board |
+| `OTHER` | the other half (`LEFT` or `RIGHT`) while the split link is up, from the halves' identity swap (`firmware.c`, every second; up means one arrived in the last 5 s, as FIRMWARE MISMATCH goes by); `link down` without it | the other half | `link down` with both halves plugged in: the link cable, or the other half isn't running |
+| other `SERIAL` | the other half's chip id, its USB serial when the cable is in it, which the halves swap over `RPC_ID_USER_FW_SYNC` (told apart from the identity swap by its size): once the link is up, then every 10 s. `asking` for a moment after the link comes up. Blank while the link is down | the serial the app lists when the cable is in that half | `asking` that stays: the other half runs firmware older than 5.41.0 |
 | `EEPROM` | `SPI LEFT`/`RIGHT` with settings on the SPI flash (`STORAGE_EEPROM`, on since 4.0.0), `MCU LEFT`/`RIGHT` with them in the MCU's flash. The screen's title until 5.0.0 | the half you expect | a wrong side means the handedness pin reads wrong |
 | `SPARKLE` | the saved sparkle palette, redrawn when it changes | the one you picked | `?`: a saved number past the end of the palette list |
 | `EE` | issue 35's diagnostic (since 4.3.1, to come out once it's solved): `EE <keymap> L<entries> B<erases> R<reads> V<writes>`, below | `1400`, `L` about 7 or more, the rest `0` | see below |
@@ -66,7 +83,7 @@ DRAGSCRL 100              live; left/right change it
 | `FILES` | LittleFS on the flash (`storage_fs.c`): `<boots>b <used>K <write ms>` (boots counted on this chip, space used, the last test-file write) | the boot count goes up by one per replug | `mounting` or `testing` briefly after boot. `<step> <error>`: the step that failed (`mount`, `boots`, `write`, `read`, `check`) and LittleFS's error, e.g. `-5` I/O, `-84` corrupt, `-28` no space |
 | `SYNCFAILS` | failed host syncs, counted on the master, cleared after 3 good syncs in a row (RAM only) | `0` | a sync didn't finish; `keyboard-files.md` has the sync design |
 | `SCANS` | this half's matrix scans per second | about what `performance.md`'s measurements table shows (~3,500 on the master with the slave connected, 2026-12-01) | lower while something blocks the main loop. This is the only measured scan rate, and only you can read it |
-| `APPSENSE` | `on <app>` while qmk-hid-host's heartbeat arrives, with the app profile's label (`-` without one), else `off` | `on` with the front app | `off`: qmk-hid-host isn't running or isn't talking to this keyboard |
+| `APPSENSE` | `on <app>` while qmk-hid-host's heartbeat arrives, with the app profile's label (`-` without one), else `off` (also while the board is inactive: `HOST` says so) | `on` with the front app | `off`: qmk-hid-host isn't running or isn't talking to this keyboard |
 | `RING`, `TOP UP`, `TOP LO`, `KEYS` | the effect each plays: the ring encoder's steps, the upper and lower top encoders' steps (both halves' encoders share a setting), and every key and combo. Names are shortened to fit; `haptic_names.h` says how, and `haptics.md` has the effects by number. `HAPTIC_*_EFFECT` in the keymap `config.h` until changed here | what you set | `off`: that device doesn't buzz. a value you didn't set: the saved one is lost, or `EE_CLR` put the `config.h` default back |
 | `R BALL` | the right trackball's CPI as a mouse (`PMW33XX_CPI` until changed here) | what you set | a value you didn't set: the saved one is lost, or `EE_CLR` put the `config.h` default back |
 | `L BALL` | the left trackball's CPI, always scroll (`LEFT_SCROLL_CPI` until changed) | what you set | as `R BALL` |

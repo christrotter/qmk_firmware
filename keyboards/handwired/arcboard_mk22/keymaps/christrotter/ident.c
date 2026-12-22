@@ -92,6 +92,7 @@ static const uint8_t features[] = {
     1,                // 16 scan telemetry (_TELEMETRY, 0x15)
     1,                // 17 demo mode (_DEMO, 0x16; led-animations.md R5, 5.34.0)
     FEATURE_HAPTIC,   // 18 haptic preview (_HAPTIC, 0x17; trackball-and-haptics.md T2, 5.38.0)
+    1,                // 19 the inactive look (_INACTIVE, 0x18; multiple-boards.md, 5.41.0)
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");
 

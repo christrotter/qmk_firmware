@@ -30,6 +30,8 @@
 
 bool heartbeat_state = false;
 uint32_t heartbeat_timer = 0; // add this line
+bool host_inactive_state = false;
+uint32_t host_inactive_timer = 0;
 #if defined(RAW_ENABLE) && defined(QUANTUM_PAINTER_ENABLE)
 static uint8_t palette_heartbeats; // heartbeats since palette_host_task last sent the palette
 #endif
@@ -456,6 +458,10 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
                     palette_heartbeats++;
                 }
 #    endif
+                break;
+            case _INACTIVE: // multiple-boards.md: the host has another board as its active one; ui_sync_task times it out as the heartbeat
+                host_inactive_state = true;
+                host_inactive_timer = timer_read32();
                 break;
             case _LAYER:
                 switch (msg->type_id) {
