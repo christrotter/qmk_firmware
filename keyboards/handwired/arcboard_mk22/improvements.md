@@ -211,6 +211,7 @@ wled-pipeline's own features, removals and ideas are in its `improvements.md` (`
 - `CLAUDE.md`, `issues.md` / `issues-fixed.md` / `wont-do.md` in both firmware and qmk-hid-host (2026-12-01); `CLAUDE.md` in wled-pipeline (2026-12-06)
 - `claude-tools/firmware-baseline.sh` and `firmware-compare.sh` for no-behaviour-change edits (2026-12-01)
 - debugging write-ups: `drv2605l-debugging.md`, `haptic-issue-24.md`
+- faster `pipeline.sh deploy` (qmk-hid-host `install.sh`, 2026-12-22): the menu-bar app builds one Swift file per job across the cores instead of one whole-module build on one core (61 s to ~13 s), and the built binaries are cached in `target/install-swift/` with a hash of their sources, flags and compiler, so a deploy that doesn't touch `macos/` reuses them (~0.2 s). Checked with a deploy 2026-12-22: the install step 21 s with nothing cached (was ~70 s), the whole deploy 41 s; the host came up and Accessibility stayed granted
 
 ## Tried and removed
 
