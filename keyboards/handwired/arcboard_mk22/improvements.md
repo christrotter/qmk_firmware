@@ -251,6 +251,7 @@ Added with `/idea`, not sorted yet: move each into its group below.
 |---|---|---|
 | **improvement**: the haptic config should be in its own area, like separate by lines or a box outline or something | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: the base layer/app profile layer level 'haptics' button's label should be 'layer haptics' | the user, `/add-idea` | 2026-12-21 |
+| **improvement**: when entering sleep, the leds on wled, keyboard, and pedals should fade off, then fade back in with the sleep pattern. it should be a slow fade, say 5000ms. right now it's instant and this is visually jarring. | the user, `/idea` | 2026-12-21 |
 
 ### Display and UI
 
