@@ -17,6 +17,7 @@ QMK firmware for handwired split foot pedals: a Waveshare RP2040-Plus per foot, 
 - `improvements.md`: the pedals' current feature set, features tried and removed, and ideas. Keep it current in the same change as the work: a feature added, changed or removed updates its entry; an idea the user mentions, or one you suggest that they don't reject, goes under Ideas right away. A feature that spans the mk22 or the host also gets a line in the mk22's `improvements.md`.
 - `release.md`: firmware versions (semver, in `VERSION`) and what counts as major, minor or patch here. A change that alters the firmware bumps `VERSION` with `claude-tools/bump-version.sh` and adds its release entry, in the same change; docs and tooling changes don't.
 - `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.
+- Claude skills (slash commands such as `/idea`) go in `~/.claude/skills/`, one folder per skill with its scripts, never in a repo's `.claude/skills/`: a project skill loads only in sessions started in that repo, and the mk22 setup spans several repos. A skill calls its own scripts by absolute path under `~/.claude/skills/` (the user, 2026-12-22; a skills repo of their own is planned).
 
 ## Building
 

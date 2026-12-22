@@ -211,7 +211,7 @@ wled-pipeline's own features, removals and ideas are in its `improvements.md` (`
 - `CLAUDE.md`, `issues.md` / `issues-fixed.md` / `wont-do.md` in both firmware and qmk-hid-host (2026-12-01); `CLAUDE.md` in wled-pipeline (2026-12-06)
 - `claude-tools/firmware-baseline.sh` and `firmware-compare.sh` for no-behaviour-change edits (2026-12-01)
 - debugging write-ups: `drv2605l-debugging.md`, `haptic-issue-24.md`
-- `/log-triage` skill (qmk-hid-host `.claude/skills/log-triage/`, 2026-12-22): `log-digest.py` boils a week of the host, Build & Flash and scan telemetry logs into signatures (`target/log-triage/digest.md`); Claude checks each against every repo's issue lists and writes up the untracked ones
+- `/log-triage` skill (`~/.claude/skills/log-triage/`, 2026-12-22; moved from qmk-hid-host's `.claude/skills/` with `/idea`, `/commit-improvements` and `/ok-whats-next` the same day, so they load in any repo's session): `log-digest.py` boils a week of the host, Build & Flash and scan telemetry logs into signatures (`target/log-triage/digest.md`); Claude checks each against every repo's issue lists and writes up the untracked ones
 - faster `pipeline.sh deploy` (qmk-hid-host `install.sh`, 2026-12-22): the menu-bar app builds one Swift file per job across the cores instead of one whole-module build on one core (61 s to ~13 s), and the built binaries are cached in `target/install-swift/` with a hash of their sources, flags and compiler, so a deploy that doesn't touch `macos/` reuses them (~0.2 s). Checked with a deploy 2026-12-22: the install step 21 s with nothing cached (was ~70 s), the whole deploy 41 s; the host came up and Accessibility stayed granted
 
 ## Tried and removed
@@ -259,6 +259,7 @@ Added with `/idea`, not sorted yet: move each into its group below.
 | **improvement**: the UI in general will need a standardizing overhaul, which will probably require standardizing on the containers of 'base layer' and 'app profile' into a single entity; today these are considered different things by claude (evidenced by how often i have had to say 'base layers work, app profiles do not' - that should never happen) | the user, `/idea` | 2026-12-22 |
 | **improvement**: the bootloader process really needs a visual process flow to follow, with each step greyed out/hashed until completed (then it gets coloured). it can be confusing to know what step we are on and what steps remain. (The Bootloader sub-tab in Build & Flash, qmk-hid-host `macos/BootloaderPage.swift`; [`bootloader.md`](bootloader.md)) | the user, `/idea` | 2026-12-22 |
 | **improvement**: the Bootloader tab's "are you sure? this is the ACTIVE board" warning (when the board the host uses is picked) should be inside the app's UI, not an external popup: today it's an `NSAlert` with a blinking band (`BootloaderPage.confirmActiveBoard`, 2026-12-22). | the user | 2026-12-22 |
+| **idea**: a skills repo of my own for the Claude skills now in `~/.claude/skills/` (`idea`, `commit-improvements`, `log-triage`, `ok-whats-next`, moved out of qmk-hid-host 2026-12-22, which left them without version control) | the user | 2026-12-22 |
 
 ### Display and UI
 
