@@ -20,6 +20,7 @@
 #include "wear_leveling_internal.h"
 #include "storage_flash.h"
 #include "storage_eeprom.h"
+#include "storage_wipe.h"
 
 _Static_assert(STORAGE_EEPROM_ADDR >= STORAGE_FS_START + STORAGE_FS_BLOCKS * (uint32_t)STORAGE_FLASH_SECTOR_SIZE, "the settings block overlaps littlefs");
 _Static_assert(STORAGE_EEPROM_ADDR + WEAR_LEVELING_BACKING_SIZE <= STORAGE_TEST_SECTOR, "the settings block overlaps the self-test sector");
@@ -109,6 +110,7 @@ bool backing_store_init(void) {
     gpio_set_pin_output(DISPLAY_CS_PIN);
     gpio_write_pin_high(DISPLAY_CS_PIN);
 #endif
+    storage_wipe_boot(); // a factory wipe asked for before this reset erases the settings before qmk reads them
     return true;
 }
 

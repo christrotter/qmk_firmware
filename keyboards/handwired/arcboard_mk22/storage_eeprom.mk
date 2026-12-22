@@ -4,5 +4,5 @@
 # driver, which has no lock, and the file thread shares the chip, so storage_eeprom.c is a custom backing store instead
 EEPROM_DRIVER = wear_leveling
 WEAR_LEVELING_DRIVER = custom
-SRC += storage_eeprom.c
+SRC += storage_eeprom.c storage_wipe.c # the factory wipe runs from its backing_store_init
 OPT_DEFS += -DSTORAGE_EEPROM

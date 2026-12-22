@@ -72,6 +72,13 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 #    define FEATURE_CLOCK 0
 #endif
 
+#if defined(STORAGE_EEPROM)
+#    define FEATURE_REBOOT 3 // with the factory wipe (_FIRMWARE 0x0A), which needs the settings on the spi flash: 2 this
+                             // half only (5.42.0), 3 both halves unless [10] says this one (5.43.0)
+#else
+#    define FEATURE_REBOOT 1
+#endif
+
 static const uint8_t features[] = {
     FEATURE_PROFILES, // 0 app profiles, acking the commit
     FEATURE_KEYCODES, // 1 custom keycodes (_PROFILE 0x06)
@@ -79,7 +86,7 @@ static const uint8_t features[] = {
     FEATURE_LAYERS,   // 3 the layers overlay
     1,                // 4 firmware info (_FIRMWARE INFO)
     1,                // 5 settings (_FIRMWARE schema, read, write)
-    1,                // 6 reboot and bootloader from the host
+    FEATURE_REBOOT,   // 6 reboot and bootloader from the host; 2-3 the factory wipe too
     1,                // 7 flashing the other half over the split link
     FEATURE_MEETING,  // 8 meeting keys
     FEATURE_PALETTE,  // 9 the keyboard palette

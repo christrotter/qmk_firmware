@@ -181,7 +181,8 @@ elif [ "$1" == "flash" ];then
     else
         do_build
     fi
-    echo "INFO: Flashing $UF2_NAME; put the board in its bootloader..."
+    echo "INFO: Flashing $UF2_NAME"
+    echo ">>> Press reset twice now, on the half plugged into USB. Waiting for its bootloader drive (Ctrl-C to stop)..."
     python3 "$HOME_DIR/util/uf2conv.py" --wait --deploy "$UF2"
 elif [ "$1" == "revert" ];then
     cur=$(current_name)

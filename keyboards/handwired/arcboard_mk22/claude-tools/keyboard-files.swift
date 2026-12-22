@@ -23,6 +23,9 @@
 //   swift claude-tools/keyboard-files.swift put ~/Documents/qmk-hid-host/profiles.json
 //   swift claude-tools/keyboard-files.swift get profiles.json /tmp/profiles.json --version 1
 //
+// With more than one keyboard plugged in, KEYBOARD_SERIAL=<usb serial, or a prefix> picks one; without it, whichever
+// the system lists first.
+//
 // Only the half with usb answers (raw hid is master only). Each packet waits for its reply, so a lost one is resent.
 //
 // exit codes: 0 done, 1 bad arguments, 2 keyboard not found or a send failed, 3 no reply, 4 the keyboard answered
@@ -127,7 +130,10 @@ IOHIDManagerSetDeviceMatching(manager, [
     kIOHIDPrimaryUsagePageKey: 0xFF60, kIOHIDPrimaryUsageKey: 0x61,
 ] as CFDictionary)
 IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, let device = devices.first else {
+let serialWanted = ProcessInfo.processInfo.environment["KEYBOARD_SERIAL"]?.uppercased()
+guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, let device = devices.first(where: {
+    serialWanted == nil || ((IOHIDDeviceGetProperty($0, kIOHIDSerialNumberKey as CFString) as? String) ?? "").uppercased().hasPrefix(serialWanted!)
+}) else {
     fail("keyboard not found (vid \(String(vendorID, radix: 16)), pid \(String(productID, radix: 16)), raw hid)", 2)
 }
 guard IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { fail("can't open the keyboard", 2) }

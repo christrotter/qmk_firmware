@@ -26,6 +26,9 @@
 #endif
 #include "storage_files.h"
 #include "rom_link.h"
+#if defined(STORAGE_EEPROM)
+#    include "storage_wipe.h"
+#endif
 
 #ifndef SPLIT_FINGERPRINT
 #    error "build_info.py didn't run or failed: run keymaps/christrotter/build_info.py to see why"
@@ -47,8 +50,8 @@
 #define FW_ACTION_DELAY_MS 50 // a reboot or the bootloader waits this long after its reply, so the reply gets out
 
 // requests (data[3]) of the host's _FIRMWARE packets; replies echo data[3..5]
-enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06, FW_FLASH_RUN = 0x09 }; // and rom_link.h's 0x07, 0x08
-enum { FW_OK = 0, FW_BAD_RANGE = 1, FW_BAD_KEY = 2 };
+enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06, FW_FLASH_RUN = 0x09, FW_FACTORY_WIPE = 0x0A }; // and rom_link.h's 0x07, 0x08
+enum { FW_OK = 0, FW_BAD_RANGE = 1, FW_BAD_KEY = 2, FW_UNSUPPORTED = 3, FW_OTHER_NO_ANSWER = 4, FW_OTHER_NO_WIPE = 5 };
 #define FW_INFO_FORMAT 1
 #define FW_READ_MAX 22  // settings bytes in one read reply
 #define FW_WRITE_MAX 16 // in one write request
@@ -58,12 +61,16 @@ static const uint8_t key_reboot[4]     = {'R', 'B', 'O', 'T'};
 static const uint8_t key_bootloader[4] = {'F', 'L', 'S', 'H'};
 static const uint8_t key_rom_probe[4]  = {'R', 'O', 'M', 'P'}; // rom_link.c's spike: it resets the other half
 static const uint8_t key_flash_other[4] = {'F', 'L', 'O', 'T'}; // rom_link.c's flash of the other half
+static const uint8_t key_wipe[4]        = {'W', 'I', 'P', 'E'}; // the factory wipe: both halves' settings and files; also the command to the other half
 
 // the linker's bounds of the image in flash (ChibiOS rules_memory.ld): its first byte, and the first after it
 extern const uint8_t __flash0_base__[];
 extern const uint8_t __flash0_free__[];
 
 #define FW_CRC_READY 0x01
+#define FW_WIPE_ACCEPTED 0x02 // the slave's reply to a sync carrying the wipe command: it took it and resets to wipe
+#define FW_WIPED 0x04         // a factory wipe erased this half's settings and files this boot (storage_wipe.c)
+#define FW_WIPE_FAILED 0x08   // one was asked for and didn't finish
 typedef struct __attribute__((packed)) {
     uint8_t  version[3]; // ARCBOARD_VERSION
     uint8_t  flags;      // FW_CRC_READY
@@ -108,13 +115,14 @@ static const uint8_t *crc_at;
 // slave: the master's identity, left by the handler (serial thread) for firmware_task
 static fw_sync_t     incoming;
 static volatile bool incoming_ready;
+static volatile bool wipe_commanded; // slave: the master's sync carried the wipe command
 
 // master: the menu-bar app's Build & Flash is running a flash, from its start until the whole walkthrough is over
 // (both halves, the checks). the host says so (FW_FLASH_RUN) and resends it; the ui shows it on both halves
 static bool     flash_run;
 static uint32_t flash_run_at; // when the host last said it's on
 
-static enum { ACTION_NONE, ACTION_REBOOT, ACTION_BOOTLOADER } action;
+static enum { ACTION_NONE, ACTION_REBOOT, ACTION_BOOTLOADER, ACTION_WIPE } action;
 static uint32_t action_at;
 
 // crc-32 (zlib's: reflected 0x04c11db7), a nibble at a time from a 16-entry table
@@ -162,9 +170,14 @@ static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
         memcpy(&incoming, in_data, sizeof(incoming));
         incoming_ready = true;
         rom_link_command(incoming.command); // only copies a flag
+#if defined(STORAGE_EEPROM)
+        if (!memcmp(incoming.command, key_wipe, sizeof(key_wipe))) wipe_commanded = true;
+#endif
     }
     if (out_len == sizeof(fw_sync_t)) {
         memcpy(out_data, &self, sizeof(self));
+        // the master wipes only if this half says it will too
+        if (wipe_commanded) ((fw_sync_t *)out_data)->flags |= FW_WIPE_ACCEPTED;
     }
 }
 
@@ -179,6 +192,11 @@ void firmware_post_init(void) {
     memcpy(self.qmk_hash, QMK_GIT_HASH, MIN(sizeof(self.qmk_hash), strlen(QMK_GIT_HASH)));
     crc_running = 0xffffffff;
     crc_at      = __flash0_base__;
+#if defined(STORAGE_EEPROM)
+    // both halves say how a wipe went, so the master's INFO can report the other half's too
+    const storage_wipe_t wipe = storage_wipe_result();
+    self.flags |= (wipe == STORAGE_WIPE_DONE ? FW_WIPED : 0) | (wipe == STORAGE_WIPE_FAILED ? FW_WIPE_FAILED : 0);
+#endif
     const hardware_id_t id = get_hardware_id();
     memcpy(self_uid.id, &id, FW_UID_LEN);
     transaction_register_rpc(RPC_ID_USER_FW_SYNC, fw_sync_handler);
@@ -225,6 +243,10 @@ void firmware_task(void) {
             other_seen     = true;
             other_at       = timer_read32();
         }
+        if (wipe_commanded && action == ACTION_NONE) {
+            action    = ACTION_WIPE; // reset FW_ACTION_DELAY_MS from now, as the master does
+            action_at = timer_read32();
+        }
         if (incoming_uid_ready) {
             other_uid          = incoming_uid;
             incoming_uid_ready = false;
@@ -251,6 +273,9 @@ void firmware_task(void) {
         if (action == ACTION_BOOTLOADER) {
             reset_keyboard(); // as QK_BOOT: shutdown_user shows the flashing screen and tells the other half
         } else {
+#if defined(STORAGE_EEPROM)
+            if (action == ACTION_WIPE) storage_wipe_request(); // the erase happens early in the boot this reset starts
+#endif
             soft_reset_keyboard();
         }
     }
@@ -308,7 +333,8 @@ static void put32(uint8_t *p, uint32_t v) {
 
 #if defined(RAW_ENABLE)
 // INFO: [6] 0 this half, 1 the other. reply [6] that, [7] flags (1 known, 2 crc ready, 4 master, 8 left, 16 the halves
-// differ), [8..10] version, [11..14] image length, [15..18] image crc, [19..22] split fingerprint, [23..28] qmk's git
+// differ, 32 a factory wipe erased that half's settings and files this boot, 64 one was asked for and failed),
+// [8..10] version, [11..14] image length, [15..18] image crc, [19..22] split fingerprint, [23..28] qmk's git
 // hash (6 characters), [29..30] settings bytes, [31] schema fields. the other half's is what it last sent, and only
 // "known" while that's fresh
 static void put_info(uint8_t *out, uint8_t which) {
@@ -321,6 +347,7 @@ static void put_info(uint8_t *out, uint8_t which) {
     out[6]                  = which;
     out[7]                  = (known ? 0x01 : 0) | (known && (id->flags & FW_CRC_READY) ? 0x02 : 0) | (master ? 0x04 : 0) | (left ? 0x08 : 0) | (match >= FW_MISMATCH_FLASH_THIS ? 0x10 : 0);
     if (!known) return;
+    out[7] |= (id->flags & FW_WIPED ? 0x20 : 0) | (id->flags & FW_WIPE_FAILED ? 0x40 : 0);
     memcpy(&out[8], id->version, 3);
     put32(&out[11], id->length);
     put32(&out[15], id->crc);
@@ -403,6 +430,35 @@ void firmware_receive(const uint8_t *data) {
             action_at = timer_read32();
             break;
         }
+        case FW_FACTORY_WIPE:
+            // [6..9] key, [10] 0 both halves, 1 this half only. reply [6] status; FW_ACTION_DELAY_MS later the half
+            // (or both) resets and erases its settings and littlefs early in the next boot (storage_wipe.c), which
+            // then goes as a factory-new half's does. INFO's flags say how it went. both halves, or neither: the
+            // other half's files would otherwise copy back onto this one (storage_replicate.c), so it's told first
+            // over the split link, and nothing is wiped unless it says it will. only with the settings on the spi
+            // flash, which the erase runs alongside
+#if defined(STORAGE_EEPROM)
+            if (memcmp(&data[6], key_wipe, sizeof(key_wipe))) {
+                out[6] = FW_BAD_KEY;
+                break;
+            }
+            if (data[10] == 0) {
+                if (!firmware_send_command(key_wipe)) {
+                    out[6] = FW_OTHER_NO_ANSWER; // the link is down or the other half didn't answer
+                    break;
+                }
+                if (!(other.flags & FW_WIPE_ACCEPTED)) {
+                    out[6] = FW_OTHER_NO_WIPE; // it answered without taking it: older firmware, or no wipe built
+                    break;
+                }
+            }
+            out[6]    = FW_OK;
+            action    = ACTION_WIPE;
+            action_at = timer_read32();
+#else
+            out[6] = FW_UNSUPPORTED;
+#endif
+            break;
         case FW_FLASH_RUN:
             // [6] 1 a flash run is under way, 0 it's over. no reply: the host resends it every 2 s while it's on
             flash_run    = data[6] == 1;

@@ -116,6 +116,7 @@
 #        define WEAR_LEVELING_BACKING_SIZE 65536   // bytes of log: one block erase every few hundred settings writes
 #        define WEAR_LEVELING_LOGICAL_SIZE 1024    // bytes of settings, as the internal store has, so the same ones fit
 #        define BACKING_STORE_WRITE_SIZE 8         // bytes per log write, as qmk's spi flash driver uses
+#        define STORAGE_WIPE_MARKER_ADDR 0x1000FFF8u // the factory wipe's marker (storage_wipe.c): ccm ram's next-to-last word, beside rom_link.c's last
 #    endif // STORAGE_EEPROM
 #endif // STORAGE_ENABLE
 

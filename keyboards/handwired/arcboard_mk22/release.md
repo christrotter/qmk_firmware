@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.43.0 | 2026-12-22 | the factory wipe takes both halves | minor | yes | yes | the factory wipe also wipes the other half over the split link, and wipes neither unless the other half says it will (`[10]` 0 both, 1 this half only; statuses 4 no answer, 5 the other half doesn't wipe), since otherwise the other half's files copy back; INFO's wipe flags for either half; `_IDENT` byte 6 at 3 |
+| 5.42.0 | 2026-12-22 | the factory wipe | minor | no | yes | `_FIRMWARE` `FW_FACTORY_WIPE` (`0x0A`, key `WIPE`): the USB half resets and, early in the next boot, erases its settings block and littlefs's superblocks, then boots as a factory-new half does (default settings, a fresh file system, the factory layers seeded, boot 1); INFO's flags 32 wiped, 64 the wipe failed; `_IDENT` byte 6 at 2 (bootloader.md, step 3) |
 | 5.41.0 | 2026-12-22 | the config screen tells boards apart | minor | yes | yes | the config screen's GENERAL tab shows this half's USB serial (the chip id the host lists), which half it is and whether it has USB, and whether the host uses this board; its old lines are a new DIAG tab. The appsense cell shows INACTIVE in medium blue while the host sends `_INACTIVE` (`0x18`): it sees this board but another is the active one (multiple-boards.md); `_IDENT` byte 19 |
 | 5.40.0 | 2026-12-21 | the pedals sleep with the keyboard | minor | no | no | `_LAYER_STATE` says when the keyboard sleeps, with its sparkle palette, so the pedals (1.7.0) twinkle with it; sent at once on sleeping and waking; `_IDENT` byte 15 at 3 |
 | 5.39.0 | 2026-12-21 | haptics per app profile | minor | no | yes | an app profile's key, encoder turn and the profile itself can set a haptic as a layer does, read at `_APP`'s place in the walk (trackball-and-haptics.md, T3): profile entry type 7 on a key or encoder direction slot and slot `0xFD`; `_IDENT` profiles 8 |
@@ -129,6 +131,40 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.43.0 (2026-12-22, the factory wipe takes both halves)
+
+- minor; **both halves** for the both-halves wipe (the other half must run 5.43.0 to take the command; the sync's
+  struct and size are unchanged, so the halves still talk); host: the Bootloader sub-tab sends it. No `EE_CLR`.
+- The user (2026-12-22): the other half's files are backups and conveniences, and the run has already pulled what's
+  kept, so wiping one half wipes the other. 5.42.0 on the board showed why: a file on the other half came back onto
+  the wiped half within 15 s (`storage_replicate.c`, newer wins).
+- `_FIRMWARE` `FW_FACTORY_WIPE` gains `[10]`: 0 (the default) both halves, 1 this half only (a half on its own, the
+  split cable out, as the Bootloader run has it). For both, the master first sends the wipe command on an identity swap
+  (`firmware_send_command`, `RPC_ID_USER_FW_SYNC`'s `command`); the other half answers with `FW_WIPE_ACCEPTED` in its
+  reply's flags and resets to wipe 50 ms later, as the master does. No answer is status 4 (`FW_OTHER_NO_ANSWER`), an
+  answer without the flag status 5 (`FW_OTHER_NO_WIPE`: older firmware), and then nothing is wiped.
+- Each half's sync carries its own wipe result (`FW_WIPED`, `FW_WIPE_FAILED`), so INFO's flags 32 and 64 now describe
+  either half: `INFO 1` says whether the other half wiped.
+- `_IDENT` byte 6 3.
+
+### 5.42.0 (2026-12-22, the factory wipe)
+
+- minor; one half is enough (only the half on USB is wiped, and nothing synced changed); host: the Bootloader sub-tab's
+  pull, wipe and push (`bootloader.md` step 4) sends it. No `EE_CLR`: it is one, and more, on request. Step 3 of
+  `bootloader.md`.
+- `_FIRMWARE` `FW_FACTORY_WIPE` (`0x0A`, `[6..9]` the key `WIPE`): replies `[6]` status (0 ok, 2 bad key, 3 not built:
+  `STORAGE_EEPROM` off), then 50 ms later sets a marker in ccm ram (`STORAGE_WIPE_MARKER_ADDR`, `0x1000FFF8`) and soft
+  resets. `storage_wipe.c`, called from `backing_store_init` before qmk reads the settings, clears the marker and
+  erases the settings' 64 KB block at `0x400000` and littlefs's blocks 0 and 1. The boot then takes the factory-new
+  path: qmk's defaults, a format, the layers seeded, the boot count from 1. Nothing runs yet, so nothing is mid-write
+  and no scans are lost; the boot is ~0.25 s longer (datasheet typical, from memory). The rest of littlefs's 4 MB keeps
+  stale bytes until reused; the self-test sector, the program flash, the rtc and the other half aren't touched.
+- INFO for this half: flags 32, a wipe erased this boot; 64, one was asked for and an erase didn't finish (or the
+  marker wouldn't clear, so nothing was erased).
+- The other half's files come back onto the wiped half over the split link when they're newer (`storage_replicate.c`,
+  and seeded files are mtime 0), so a wiped half beside an unwiped one isn't a clean slate for the host's files.
+- `_IDENT` byte 6 (reboot and bootloader) 2.
 
 ### 5.41.0 (2026-12-22, the config screen tells boards apart)
 
