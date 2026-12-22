@@ -253,6 +253,7 @@ Added with `/idea`, not sorted yet: move each into its group below.
 | **improvement**: the base layer/app profile layer level 'haptics' button's label should be 'layer haptics' | the user, `/add-idea` | 2026-12-21 |
 | **improvement**: when entering sleep, the leds on wled, keyboard, and pedals should fade off, then fade back in with the sleep pattern. it should be a slow fade, say 5000ms. right now it's instant and this is visually jarring. | the user, `/idea` | 2026-12-21 |
 | have the app able to flash a board from factory bootloader state. actually do this next. | the user, `/idea` | 2026-12-21 |
+| **issue**: no way to handle more than one mk22 plugged in at once, a real problem for development work; needs a serial number. Today the host takes the first HID device with the right pid and usage page (qmk-hid-host `keyboard.rs`), and the firmware sends no USB serial. QMK core can send the STM32's unique ID as the serial (`SERIAL_NUMBER_USE_HARDWARE_ID`, `tmk_core/protocol/usb_descriptor.c`); the host would then pick by serial (config entry per device, `_IDENT` carrying it too), and the sync, Build & Flash and the board view would need to say which board. Either half can be master, so a board is two serials (firmware, qmk-hid-host) | the user, `/idea` | 2026-12-22 |
 
 ### Display and UI
 
