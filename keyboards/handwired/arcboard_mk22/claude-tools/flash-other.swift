@@ -7,6 +7,7 @@
 //   swift claude-tools/flash-other.swift --latest  the same with the newest build in the firmware archive
 //   swift claude-tools/flash-other.swift --staged  flash what's already staged (after a failed try)
 //   --dry-run                                      only read the image and print it, touching nothing
+//   KEYBOARD_SERIAL=<usb serial or prefix>         which board, needed with more than one mk22 plugged in
 //
 // 1. reads the .uf2 (stm32f4 family, contiguous from 0x08010000) and its build's sidecar .json beside it (the image's
 //    true length and crc: the .uf2 pads to 256-byte blocks), and stages it on the usb half's spi flash as
@@ -109,6 +110,24 @@ for arg in CommandLine.arguments.dropFirst() {
 }
 guard stagedOnly != (uf2 != nil) else { fail("usage: swift claude-tools/flash-other.swift UF2 | --latest | --staged", 1) }
 
+// with more than one mk22 plugged in, KEYBOARD_SERIAL (its usb serial, or a prefix) says which: the menu-bar app sets it
+// to the board it's flashing, and keyboard-files.swift, which stages the image, reads it too (multiple-boards.md phase 3).
+// checked before anything is staged, so nothing goes to the wrong board
+let serialWanted = ProcessInfo.processInfo.environment["KEYBOARD_SERIAL"].map { $0.uppercased() }.flatMap { $0.isEmpty ? nil : $0 }
+func serialOf(_ d: IOHIDDevice) -> String { ((IOHIDDeviceGetProperty(d, kIOHIDSerialNumberKey as CFString) as? String) ?? "").uppercased() }
+if serialWanted == nil, !dryRun {
+    let probe = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+    IOHIDManagerSetDeviceMatching(probe, [
+        kIOHIDVendorIDKey: vendorID, kIOHIDProductIDKey: productID,
+        kIOHIDPrimaryUsagePageKey: 0xFF60, kIOHIDPrimaryUsageKey: 0x61,
+    ] as CFDictionary)
+    IOHIDManagerOpen(probe, IOOptionBits(kIOHIDOptionsTypeNone))
+    let all = (IOHIDManagerCopyDevices(probe) as? Set<IOHIDDevice>) ?? []
+    if all.count > 1 {
+        fail("\(all.count) keyboards are plugged in: say which with KEYBOARD_SERIAL=<usb serial> (\(all.map(serialOf).sorted().joined(separator: ", ")))", 1)
+    }
+}
+
 // MARK: staging
 
 var expectedCRC: UInt32? = nil
@@ -145,8 +164,9 @@ IOHIDManagerSetDeviceMatching(manager, [
     kIOHIDPrimaryUsagePageKey: 0xFF60, kIOHIDPrimaryUsageKey: 0x61,
 ] as CFDictionary)
 IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-guard let devices = IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>, let device = devices.first else {
-    fail("keyboard not found (vid \(String(vendorID, radix: 16)), pid \(String(productID, radix: 16)), raw hid)", 2)
+let found = (IOHIDManagerCopyDevices(manager) as? Set<IOHIDDevice>) ?? []
+guard let device = found.first(where: { serialWanted == nil || serialOf($0).hasPrefix(serialWanted!) }) else {
+    fail("keyboard not found (vid \(String(vendorID, radix: 16)), pid \(String(productID, radix: 16)), raw hid\(serialWanted.map { ", serial \($0)" } ?? ""))", 2)
 }
 guard IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone)) == kIOReturnSuccess else { fail("can't open the keyboard", 2) }
 

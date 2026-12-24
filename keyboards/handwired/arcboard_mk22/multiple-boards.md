@@ -73,7 +73,7 @@ The runtime `*-status.json` files stay where they are and describe the active bo
 ### Build & Flash
 
 - A flash targets the active board only. The bootloader request already goes over the active board's HID connection.
-- **Finding its drive**: with two boards, two tinyuf2 drives could be mounted. Phase 3 matches the drive by its USB serial. tinyuf2's serial isn't QMK's: it's 6 bytes mixed from the chip id, as 12 hex characters (`~/git/tinyuf2` `ports/stm32f4/boards.c`, `board_usb_get_serial`: `uid[11]`, `uid[10]+uid[2]`, `uid[9]`, `uid[8]+uid[0]`, `uid[7]`, `uid[6]`, the uid bytes in the order QMK's serial prints them). The host can work it out from a half's chip id: `4C004100165135333837303700000000` is `377137843335` in the bootloader, `4C0042…` is `377237843335` (computed, not yet seen on the board). Until then, while more than one mk22 is plugged in, the preflight's `One board` check fails ("unplug the one you're not flashing"), rather than guess.
+- **Finding its drive**: with two boards, two tinyuf2 drives could be mounted. Phase 3 matches the drive by its USB serial. tinyuf2's serial isn't QMK's: it's 6 bytes mixed from the chip id, as 12 hex characters (`~/git/tinyuf2` `ports/stm32f4/boards.c`, `board_usb_get_serial`: `uid[11]`, `uid[10]+uid[2]`, `uid[9]`, `uid[8]+uid[0]`, `uid[7]`, `uid[6]`, the uid bytes in the order QMK's serial prints them). The host can work it out from a half's chip id: `4C004100165135333837303700000000` is `377137843335` in the bootloader, `4C0042…` is `377237843335` (the second seen on the board 2026-12-24). Before phase 3, while more than one mk22 was plugged in, the preflight's `One board` check failed ("unplug the one you're not flashing"), rather than guess.
 - Moving the cable mid-run: with phase 2 the board id carries across. In phase 1 the run already knows which board it is flashing, so while it waits for the other half it accepts a mk22 that is (a) a serial it hasn't seen, (b) on the run's new image crc, and (c) the only new one. It then records that serial as the same board.
 
 ## Phases
@@ -96,7 +96,13 @@ The runtime `*-status.json` files stay where they are and describe the active bo
      - Settings backups stay per serial (one folder per half, as phase 1 has it).
      - `in_use()`, which the Bootloader tab's refusal uses, now covers both halves of the board picked in Settings.
    - The config screen: no new line. The board id is the left half's serial, which GENERAL already shows on both halves (`SERIAL` on the left, `OTHER LEFT` and its serial on the right).
-3. **Build & Flash with two boards**: match the tinyuf2 drive by USB serial (via IOKit's IOMedia → USB device), and lift phase 1's block.
+3. **Build & Flash with two boards**: match the tinyuf2 drive by USB serial (via IOKit's IOMedia → USB device), and lift phase 1's block. Built 2026-12-24 (qmk-hid-host's app, and `claude-tools/flash-other.swift`), not yet run on the board:
+   - The run keeps the USB serial of the board on the cable when it starts (`FlashRun.runBoard`). Its drive is the one whose USB serial is the tinyuf2 serial of either half of that board (`BootloaderDrive.expected`: the half's serials from the host's `boards.json`, through `tinyuf2Serial`). It reads a volume's serial from DiskArbitration's media, up through the IOKit parents.
+   - Another board's bootloader drive is left alone, and the instructions name it. A drive whose serial can't be read is taken only when it's the one mounted. A run started with no keyboard talking takes any one drive, as before, and none while two are mounted.
+   - The app writes `NEW.UF2` to that drive itself. `uf2conv.py --deploy` writes to every bootloader drive mounted, and its `-d` does nothing. A write that stops after bytes went still waits for the half to come back, as before (issue 38).
+   - The link flash runs `flash-other.swift` with `KEYBOARD_SERIAL` set to the board on the cable. The `keyboard-files.swift` it stages with reads it too. Without it and with two mk22s plugged in, the script stops before staging.
+   - The preflight's `One board` fail is now `Boards`: a pass when the host is using a board (that's the one flashed), a fail when it's using none.
+   - The host and the app also find a Settings pick by either half (`boards.rs` `present_in`, `usb-devices.json`'s `wanted_board` and `wanted_serials`). Found on the board 2026-12-24: a pick saved as the right half's serial told the left half it was INACTIVE when the cable moved.
 4. **Pedals**: the same for the arcpedals_mk2 (a foot's id over its split link, the board id from the left foot), and their own flash path.
 
 ## Known gaps in phase 1
@@ -106,5 +112,5 @@ The runtime `*-status.json` files stay where they are and describe the active bo
 
 ## Open questions
 
-- Answered 2026-12-24: tinyuf2 doesn't report QMK's serial (see Build & Flash above). The user's `ioreg -p IOUSB -l | grep -i serial` with a half in the bootloader showed only the other board, not the half in the bootloader. Not explained yet; the next look is `ioreg -r -c IOUSBHostDevice -l -w0 | grep -E '"(USB Product Name|USB Serial Number)"'` with a half in tinyuf2, expecting `377137843335` or `377237843335`.
+- Answered 2026-12-24: tinyuf2 doesn't report QMK's serial (see Build & Flash above). The user's first `ioreg -p IOUSB -l | grep -i serial` didn't show the half in the bootloader. `ioreg -r -c IOUSBHostDevice -l -w0` did: `"USB Serial Number" = "377237843335"` for `4C0042…`, as computed.
 - Should the inactive board get anything from the host at all, such as the clock? Recommended: no. Opening it would make it a second device on every broadcast (the relay, profile acks), which is the problem this design avoids.
