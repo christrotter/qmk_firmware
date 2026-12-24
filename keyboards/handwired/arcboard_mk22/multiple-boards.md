@@ -111,6 +111,11 @@ The runtime `*-status.json` files stay where they are and describe the active bo
      - So the run works as it does on the board in use: the settings backup, the bootloader request, the drive by its serial and the link flash all go through the host's connection to the picked board.
      - Back on the board in use, leaving the tab or switching to the Bootloader side (with no run going) deletes the file, and the host goes back to the board it would use without the pick. `usb-devices.json`'s `default_active` / `default_board` are that board. Its "already connected" rule goes by the last such board, not the one open, so the picked board doesn't stay. If the app quits, the file goes stale in 15 s.
      - The preflight's `Boards` line says which board is flashed, and fails ("the host is switching…") until the host is on the picked board.
+     - While a board is picked, the file sync is paused, as during a flash run (`boards::flash_pick_in_effect`). The picked board is there to be flashed, not synced with.
+     - First try on the board, 2026-12-24, picking the dev board `4C0042…` (5.43.0):
+       - The sync took it for a sync partner. It found another Mac's `qmk-hid-host.json` on it and asked about it; the user's answer pushed this Mac's copy. It also pushed `layers.json` and `layers.bin`.
+       - The settings backup went into the daily board's folder (`settings-backups/4C0041…/right-20261224-092747.json`, moved by hand to `4C0042…/`). The backup ran before the sync had noted the new board. `FirmwareSync::read_all` now takes the board itself first.
+       - The build list lost its selection every few seconds, so nothing could be flashed. The host wrote `usb-devices.json` with the boards in hidapi's order, which changes between passes. Each rewrite refilled the popup and refreshed the preflight. The host now sorts them, and the app goes by what it shows.
 4. **Pedals**: the same for the arcpedals_mk2 (a foot's id over its split link, the board id from the left foot), and their own flash path.
 
 ## Known gaps in phase 1
