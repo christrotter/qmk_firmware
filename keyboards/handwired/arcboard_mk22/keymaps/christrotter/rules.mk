@@ -2,6 +2,9 @@ ifeq ($(strip $(RAW_ENABLE)), yes)
 	SRC += keymaps/christrotter/hid_functionality.c
 endif
 
+# the self-test: chips, the split link and stuck keys, at boot and from DIAG; see selftest.c and input-test.md
+SRC += keymaps/christrotter/selftest.c
+
 ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	SRC += keymaps/christrotter/rgb_ledmaps.c
 	SRC += keymaps/christrotter/encoder_leds.c

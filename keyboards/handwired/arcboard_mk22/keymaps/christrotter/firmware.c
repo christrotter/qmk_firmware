@@ -26,6 +26,7 @@
 #endif
 #include "storage_files.h"
 #include "rom_link.h"
+#include "selftest.h"
 #if defined(STORAGE_EEPROM)
 #    include "storage_wipe.h"
 #endif
@@ -96,6 +97,10 @@ typedef struct __attribute__((packed)) {
     uint8_t id[FW_UID_LEN];
 } fw_uid_t;
 _Static_assert(sizeof(fw_uid_t) != sizeof(fw_sync_t), "fw_uid_t and fw_sync_t are told apart by size");
+_Static_assert(SELFTEST_RPC_SIZE != sizeof(fw_sync_t) && SELFTEST_RPC_SIZE != sizeof(fw_uid_t), "the self-test's rpc and firmware.c's are told apart by size");
+#if defined(LAYERS_OVERLAY_ENABLE)
+_Static_assert(SELFTEST_RPC_SIZE != LAYERS_OVERLAY_RPC_SIZE, "the self-test's rpc and a live layer edit's are told apart by size");
+#endif
 #if defined(LAYERS_OVERLAY_ENABLE)
 _Static_assert(sizeof(fw_uid_t) != LAYERS_OVERLAY_RPC_SIZE, "fw_uid_t and a live layer edit's rpc are told apart by size");
 #endif
@@ -160,6 +165,8 @@ static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     // live layer edits share this rpc (qmk's 32 split transactions are all taken), told apart by their size
     if (layers_overlay_rpc(in_len, in_data, out_len, out_data)) return;
 #endif
+    // and the self-test's ask for this half's results (selftest.c), by its size and tag
+    if (selftest_rpc(in_len, in_data, out_len, out_data)) return;
     if (in_len == sizeof(fw_uid_t)) {
         memcpy(&incoming_uid, in_data, sizeof(incoming_uid));
         incoming_uid_ready = true;

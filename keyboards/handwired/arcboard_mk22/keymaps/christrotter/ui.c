@@ -19,6 +19,7 @@
 #include "sync_ui.h"
 #include "led_anims.h"
 #include "hardware_id.h"
+#include "selftest.h"
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
@@ -220,6 +221,7 @@ typedef struct {
     uint8_t config_tab;  // the config screen's tab (config_tabs[]); both halves are built alike
     uint8_t config_line; // the config screen's highlighted line (enum config_line), or CONFIG_ON_TABS for the tab strip
     uint8_t config_scroll; // the config screen's line in its top row
+    uint8_t selftest_run;  // the self-test's run, counted up from DIAG; each half runs it again when it changes (selftest.c)
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
     bool    demo;       // demo mode (led_anims.c, R5), since demo_at (g_rgb_timer)
     uint32_t demo_at;
@@ -251,6 +253,23 @@ static bool              startup_up = true;    // the startup screen is still sh
 static uint16_t   startup_fade = 1000;  // how lit the startup screen is while it fades out, 0-1000, for the fins to follow
 static uint32_t   last_rx;              // when the other half last answered: the master's state arriving (slave) or a send succeeding (master)
 
+// the config screen's GLITCH and LINK GAP lines, since boot, RAM only: how often the normal panel was swapped out for a
+// moment (the slave's screen flicker, issue 44), and the longest wait between answers from the other half, against
+// UI_NO_LINK_TIMEOUT_MS. the gap is written on the serial thread on the slave, so it's volatile
+static struct {
+    uint16_t no_link, flash_run, mismatch, selftest; // times each took the panel's place
+} glitches;
+static volatile uint32_t link_gap_max; // ms
+
+// a new answer from the other half at now: the gap since the last one, once the link has been up
+static void note_rx(uint32_t now) {
+    if (link_up) {
+        const uint32_t gap = TIMER_DIFF_32(now, last_rx);
+        if (gap > link_gap_max) link_gap_max = gap;
+    }
+    last_rx = now;
+}
+
 static uint8_t sparkle_saved; // the palette this half's eeprom holds, resolved, so a default isn't written back
 
 // what's currently on screen, so labels are only redrawn when their value changes
@@ -264,6 +283,9 @@ static struct {
     uint8_t  config_sparkle;        // sparkle palette last drawn on the config screen
     uint8_t  config_host;           // the host line last drawn on the config screen: 0 none, 1 active, 2 inactive
     uint32_t config_other;          // the other half's lines last drawn: 0 link down, else 1 + a sum of its chip id
+    uint16_t config_selftest;       // selftest_generation() last drawn on the config screen
+    uint32_t config_glitch;         // the glitch counts last drawn on the config screen, summed
+    uint32_t config_link_gap;       // the longest link gap last drawn on the config screen, ms
 #if defined(HAPTIC_ENABLE)
     uint8_t  config_haptic[HAPTIC_DEVICE_COUNT]; // haptic effects last drawn on the config screen
 #endif
@@ -580,6 +602,9 @@ enum config_line {
 #endif
     // diag
     CONFIG_STORAGE, // where the settings live, and which half: first, so the top half stays readable on a cracked panel
+    CONFIG_SELFTEST, // the self-test's summary; right runs it again on both halves (selftest.c, input-test.md)
+    CONFIG_SELFTEST_CHECK, // one line per check, by selftest_check_t; FLASH has its own line below
+    CONFIG_SELFTEST_LAST = CONFIG_SELFTEST_CHECK + SELFTEST_SHOWN - 1,
     CONFIG_SPARKLE,
 #if defined(STORAGE_EEPROM)
     CONFIG_EE, // issue 35's diagnostic
@@ -589,6 +614,8 @@ enum config_line {
     CONFIG_FAILS,
     CONFIG_SCANS,
     CONFIG_APPSENSE,
+    CONFIG_GLITCH,   // the normal panel's swaps since boot (issue 44)
+    CONFIG_LINK_GAP, // the longest wait for the other half since boot
     CONFIG_LINES,
 };
 #define CONFIG_ON_TABS 0xFF // config_line while the tab strip is highlighted, above a tab's first line
@@ -605,7 +632,7 @@ static const struct {
 #if defined(POINTING_DEVICE_ENABLE)
     {"MOUSE", CONFIG_RBALL, CONFIG_DRAGSCRL + 1},
 #endif
-    {"DIAG", CONFIG_STORAGE, CONFIG_APPSENSE + 1},
+    {"DIAG", CONFIG_STORAGE, CONFIG_LINK_GAP + 1},
 };
 #define CONFIG_TABS (sizeof(config_tabs) / sizeof(config_tabs[0]))
 #define CONFIG_X 5      // 23 characters wide
@@ -860,6 +887,31 @@ static void config_files_line(void) {
 #endif
 }
 
+// this half's self-test (selftest.c): a summary, then a line per check, redrawn when a result changes
+static void config_selftest_lines(void) {
+    const uint16_t generation = selftest_generation();
+    if (drawn.config_selftest == generation) return;
+    drawn.config_selftest = generation;
+
+    char                      buf[CONFIG_CHARS + 1];
+    char                      detail[20];
+    const selftest_results_t *r = selftest_results();
+    if (!selftest_done()) {
+        snprintf(buf, sizeof(buf), "%-17s%s", "SELFTEST running", ">run");
+    } else if (selftest_fails()) {
+        snprintf(detail, sizeof(detail), "SELFTEST %u FAIL", selftest_fails());
+        snprintf(buf, sizeof(buf), "%-17s%s", detail, ">run");
+    } else {
+        snprintf(buf, sizeof(buf), "%-17s%s", "SELFTEST ok", ">run");
+    }
+    config_set_line(CONFIG_SELFTEST, buf);
+    for (uint8_t i = 0; i < SELFTEST_SHOWN; i++) {
+        selftest_describe(r, i, detail, sizeof(detail));
+        snprintf(buf, sizeof(buf), "%-8.8s %.14s", selftest_name(i), detail); // 9 + 14: the screen's 23
+        config_set_line(CONFIG_SELFTEST_CHECK + i, buf);
+    }
+}
+
 static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
@@ -918,6 +970,7 @@ static void config_live_task(void) {
         snprintf(buf, sizeof(buf), "SPARKLE  %s", saved < UI_SPARKLE_COUNT ? sparkle_palette_names[saved] : "?");
         config_set_line(CONFIG_SPARKLE, buf);
     }
+    config_selftest_lines();
     config_flash_line();
     config_files_line();
     config_other_lines();
@@ -955,6 +1008,19 @@ static void config_live_task(void) {
             snprintf(buf, sizeof(buf), "APPSENSE %-14s", "off");
         }
         config_set_line(CONFIG_APPSENSE, buf);
+    }
+    const uint32_t glitch = glitches.no_link + glitches.flash_run + glitches.mismatch + glitches.selftest;
+    if (drawn.config_glitch != glitch) {
+        drawn.config_glitch = glitch;
+        char glitch_buf[40]; // the worst case runs past the screen's 23 characters (cut there); real counts don't
+        snprintf(glitch_buf, sizeof(glitch_buf), "GLITCH   L%u F%u M%u S%u", glitches.no_link, glitches.flash_run, glitches.mismatch, glitches.selftest);
+        config_set_line(CONFIG_GLITCH, glitch_buf);
+    }
+    const uint32_t gap = link_gap_max;
+    if (drawn.config_link_gap != gap) {
+        drawn.config_link_gap = gap;
+        snprintf(buf, sizeof(buf), "LINK GAP %lu ms", gap);
+        config_set_line(CONFIG_LINK_GAP, buf);
     }
 }
 
@@ -1507,6 +1573,7 @@ static void panel_task(void) {
     const bool    enter = drawn.panel_mode != mode;
 
     if (enter) {
+        if (mode == PANEL_FLASH_RUN && drawn.panel_mode != 0xFF) glitches.flash_run++; // from a live panel, not after a banner or a screen change
         drawn.panel_mode = mode;
         if (mode != PANEL_FLASH_RUN) {
             fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, UI_BG); // the stripes cover every pixel themselves
@@ -1537,8 +1604,8 @@ static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     if (in_len == sizeof(ui_state)) {
         memcpy(&ui_state, in_data, sizeof(ui_state));
         led_anim_demo_set(ui_state.demo, ui_state.demo_at);
+        note_rx(timer_read32());
         link_up = true;
-        last_rx = timer_read32();
         if (!startup_begun && ui_state.startup_in != UI_STARTUP_UNKNOWN) {
             startup_at    = last_rx + ui_state.startup_in;
             startup_timed = true;
@@ -1631,8 +1698,8 @@ static void ui_sync_task(void) {
     ui_state_t msg = ui_state;
     msg.startup_in = ui_startup_in();
     if (is_transport_connected() && transaction_rpc_send(RPC_ID_USER_UI_SYNC, sizeof(msg), &msg)) {
+        note_rx(timer_read32());
         link_up = true;
-        last_rx = timer_read32();
         if (msg.startup_in != UI_STARTUP_UNKNOWN) {
             startup_sent = true;
         } else if (!startup_timed) {
@@ -1689,7 +1756,7 @@ void ui_config_move(int8_t step) {
 // bound to UI_CFG_LEFT/RIGHT (master): on the tab strip, the tab to either side, stopping at the ends; on a line, steps
 // its setting, for the lines that have one. a cpi goes by the sensor's increment and stops at its range; the sparkle
 // palette goes round in either direction, and is saved like UI_PALETTE's; a haptic effect goes round the library and
-// plays as it changes
+// plays as it changes; right on SELFTEST runs the self-test again
 void ui_config_adjust(int8_t step) {
     if (!ui_state.config) return;
     if (ui_state.config_line == CONFIG_ON_TABS) {
@@ -1720,6 +1787,9 @@ void ui_config_adjust(int8_t step) {
 #endif
         case CONFIG_SPARKLE:
             ui_state.sparkle_palette = (ui_state.sparkle_palette + UI_SPARKLE_COUNT + step) % UI_SPARKLE_COUNT;
+            break;
+        case CONFIG_SELFTEST:
+            if (step > 0) ui_state.selftest_run++; // both halves run it again, the slave through the ui sync
             break;
         default:
             break;
@@ -1797,6 +1867,36 @@ static bool startup_held(void) {
 }
 
 typedef enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen_t;
+
+// this half's boot self-test found something (selftest.c): a red band in place of the panel saying how many checks
+// failed and where to look. drawn once; it's there until the config screen opens or SELFTEST_BAND_MS from boot
+static void draw_selftest_band(uint8_t fails) {
+    const uint16_t small = font->line_height, big = layer_font->line_height;
+    const uint16_t top   = PANEL_Y + (PANEL_H - (small + big + small)) / 2;
+    char           text[16];
+    snprintf(text, sizeof(text), "%u FAILED", fails);
+    fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, HSV_RED);
+    text_centred(0, top, LCD_WIDTH, small, "SELF-TEST", 0, HSV_WHITE, HSV_RED);
+    text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, text, 0, HSV_WHITE, HSV_RED);
+    text_centred(0, top + small + big, LCD_WIDTH, small, "CONFIG > DIAG", 0, HSV_WHITE, HSV_RED);
+}
+
+// the band's wanted while the boot's results have a failure, until the config screen has been opened or
+// SELFTEST_BAND_MS have passed since the screens started. only reads a timer while there's a failure to show
+static bool selftest_band(void) {
+    static bool over;
+    if (over) return false;
+    if (ui_state.config) {
+        over = true;
+        return false;
+    }
+    if (!selftest_done() || !selftest_fails()) return false;
+    if (startup_begun && timer_elapsed32(startup_at) >= SELFTEST_BAND_MS) {
+        over = true;
+        return false;
+    }
+    return true;
+}
 
 // master: rom_link.c is flashing the other half (ui_flashing_begin), or has just finished, for ui_task to redraw
 static bool flashing_other, flashed_other;
@@ -1883,11 +1983,13 @@ static void ui_task(void) {
         haptics_set_effects(ui_state.haptic_effects); // likewise
 #endif
     }
+    selftest_request(ui_state.selftest_run); // the master's own counter, or the slave's copy from the ui sync
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on;
-    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_MISMATCH } banner;
+    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_MISMATCH, BANNER_SELFTEST } banner;
     static fw_match_t banner_match;
+    static uint8_t    banner_fails;
     static uint16_t backlight = UINT16_MAX; // last level set, so the pwm is only touched on a change
     if (flashed_other) {
         flashed_other = false;
@@ -1958,13 +2060,27 @@ static void ui_task(void) {
         default: // SCREEN_NORMAL
             labels_task();
             // the other half gone quiet shows the no-connection icon; the halves on different firmware, the mismatch
-            // band. either takes the panel's place, and the normal panel starts fresh when it's over
+            // band; a failed boot self-test, its band. each takes the panel's place, and the normal panel starts fresh
+            // when it's over
             const fw_match_t match = firmware_match();
             const bool       quiet = timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS;
-            const uint8_t    want  = quiet ? BANNER_NO_LINK : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : BANNER_NONE;
+            const uint8_t    want  = quiet ? BANNER_NO_LINK : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : selftest_band() ? BANNER_SELFTEST : BANNER_NONE;
+            if (want != banner) {
+                if (want == BANNER_NO_LINK) glitches.no_link++;
+                if (want == BANNER_MISMATCH) glitches.mismatch++;
+                if (want == BANNER_SELFTEST) glitches.selftest++;
+            }
             if (want == BANNER_NONE) {
                 banner = BANNER_NONE;
                 panel_task();
+                break;
+            }
+            if (want == BANNER_SELFTEST) {
+                const uint8_t fails = selftest_fails();
+                if (banner != want || fails != banner_fails) draw_selftest_band(fails); // still: no blink
+                banner           = want;
+                banner_fails     = fails;
+                drawn.panel_mode = 0xFF;
                 break;
             }
             const bool enter = banner != want || (want == BANNER_MISMATCH && match != banner_match);

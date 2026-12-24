@@ -30,6 +30,7 @@
 #include "telemetry.h"
 #include "custom_keycodes.h"
 #include "rom_link.h"
+#include "selftest.h"
 
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
@@ -54,6 +55,7 @@ uint16_t sup_alt_tab_timer = 0;
 void keyboard_post_init_user(void) {
     custom_keycodes_post_init(); // before the layers overlay: its file's keycode section is checked against the factory's
     firmware_post_init();
+    selftest_post_init(); // after firmware.c, whose swap its LINK check reads
 #if defined(HAPTIC_ENABLE)
     haptics_post_init();
 #endif
@@ -77,6 +79,7 @@ void keyboard_post_init_user(void) {
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
 void housekeeping_task_user(void) {
     firmware_task();
+    selftest_task();
     telemetry_task();
     if (is_keyboard_master()) {
         custom_keycodes_task();

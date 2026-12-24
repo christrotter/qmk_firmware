@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.45.0 | 2026-12-24 | glitch counters | minor | no | no | the config screen's DIAG tab counts since boot each time the normal panel was swapped out (`GLITCH`: no-connection panel, flash-run stripes, mismatch band, self-test band) and shows the longest wait for the other half (`LINK GAP`), to find the slave's screen flicker (issue 44) |
+| 5.44.0 | 2026-12-23 | the self-test | minor | yes | no | each half checks its trackball sensor, haptic driver, SPI flash, split link and stuck keys at boot and from the config screen's DIAG tab (`SELFTEST`, right to run again); a red band at boot when one fails; both halves' results on the qmk console (input-test.md, phase 1) |
 | 5.43.0 | 2026-12-22 | the factory wipe takes both halves | minor | yes | yes | the factory wipe also wipes the other half over the split link, and wipes neither unless the other half says it will (`[10]` 0 both, 1 this half only; statuses 4 no answer, 5 the other half doesn't wipe), since otherwise the other half's files copy back; INFO's wipe flags for either half; `_IDENT` byte 6 at 3 |
 | 5.42.0 | 2026-12-22 | the factory wipe | minor | no | yes | `_FIRMWARE` `FW_FACTORY_WIPE` (`0x0A`, key `WIPE`): the USB half resets and, early in the next boot, erases its settings block and littlefs's superblocks, then boots as a factory-new half does (default settings, a fresh file system, the factory layers seeded, boot 1); INFO's flags 32 wiped, 64 the wipe failed; `_IDENT` byte 6 at 2 (bootloader.md, step 3) |
 | 5.41.0 | 2026-12-22 | the config screen tells boards apart | minor | yes | yes | the config screen's GENERAL tab shows this half's USB serial (the chip id the host lists), which half it is and whether it has USB, and whether the host uses this board; its old lines are a new DIAG tab. The appsense cell shows INACTIVE in medium blue while the host sends `_INACTIVE` (`0x18`): it sees this board but another is the active one (multiple-boards.md); `_IDENT` byte 19 |
@@ -131,6 +133,38 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.45.0 (2026-12-24, glitch counters)
+
+- minor: two new lines at the end of the config screen's `DIAG` tab, for issue 44 (the slave's screen flashing for a
+  moment). `GLITCH L<n> F<n> M<n> S<n>`: how many times since boot the normal screen's panel was swapped out for the
+  no-connection panel, the flash run's stripes, the FIRMWARE MISMATCH band or the self-test band, each of which blanks
+  and redraws the panel when it ends. `LINK GAP <ms>`: the longest wait since boot between answers from the other half
+  (the slave: the master's ui state arriving; the master: a send succeeding), to set against the 2 s that shows the
+  no-connection panel. RAM only, each half its own. Nothing synced changes, but flash both so the halves match (a
+  different version puts up the mismatch band). No host change, no `EE_CLR`: nothing saved changes. Cost: a few
+  compares per frame on the normal screen, ~0 scans (estimated). `config-screen.md`.
+
+### 5.44.0 (2026-12-23, the self-test)
+
+- minor; **both halves**: `ui_state_t` gains the self-test's run counter, and firmware.c's sync rpc carries the
+  self-test's request (`selftest_rpc_t`, by size and tag) and reply; no new rpc (qmk's 32 are all taken). Host: none.
+  No `EE_CLR`: nothing saved changes.
+- `selftest.c` (input-test.md, phase 1): each half checks what can answer back. `BALL` qmk's pointing init result
+  (its init checks the PMW3360's signature; not read again at runtime, as a register read could knock the sensor out
+  of burst mode); `HAPTIC` the DRV2605L's status register over I2C, its device id 7; `LINK` the other half there and on
+  the same build (live, failing only after 10 s from boot); `KEYS` this half's matrix with nothing held, waiting for
+  every key to be up 500 ms, and a position closed for the whole 5 s reported stuck (half-local `R<row>C<col>`);
+  `FLASH` storage.c's boot test, counted but shown on its own line as before.
+- The config screen's `DIAG` tab: `SELFTEST` (summary; right runs it again on both halves, through the ui sync's
+  counter) and a line per check, after `EEPROM`; the tab now scrolls. `config-screen.md`.
+- At boot a failure shows a red band in place of the panel (`SELF-TEST` / `N FAILED` / `CONFIG > DIAG`) on that
+  half, behind the no-link and mismatch bands, until the config screen opens or 60 s pass.
+- The qmk console: the master prints a line per half when its results are complete or change
+  (`selftest: right (usb), run 0: BALL ok, HAPTIC ok, LINK ok, KEYS ok, FLASH ok: all ok`), fetching the other
+  half's over the split link.
+- Encoders aren't checked: with `ENCODER_RESOLUTIONS` 2 an encoder rests at both 00 and 11, so a stuck line passes
+  half the time (input-test.md). The input test (phase 2) covers them.
 
 ### 5.43.0 (2026-12-22, the factory wipe takes both halves)
 

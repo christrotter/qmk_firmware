@@ -166,6 +166,16 @@ extern const bool custom_keycodes_runtime;
     #define UI_FLASH_STRIPE_ROWS 12             // rows drawn per frame as the stripes go up, so it wipes in top to bottom (~0.4 s) instead of one ~13 ms spi write
 #endif
 
+// the self-test (selftest.c, input-test.md): each half checks its chips, the split link and its keys at boot and from
+// the config screen's DIAG tab
+#define SELFTEST_TASK_PASSES 64       // main loop passes between its checks (~18 ms at 3,500 scans/s), so most passes read no timer
+#define SELFTEST_QUIET_MS 500         // ms every key on the half must be up before KEYS passes
+#define SELFTEST_KEYS_TIMEOUT_MS 5000 // ms from a run's start: a position closed all that time is reported stuck
+#define SELFTEST_LINK_GRACE_MS 10000  // ms from boot before LINK can fail: the link and both halves' image crcs take a few seconds
+#define SELFTEST_POLL_MS 500          // master: ms between asks for the other half's results, until they're complete
+#define SELFTEST_I2C_TIMEOUT_MS 10    // ms for the haptic driver's status read; a missing chip nacks at once, a stuck bus takes this long
+#define SELFTEST_BAND_MS 60000        // ms from boot the failure band can show for, unless the config screen is opened first
+
 // a host sync on the board (sync_ui.c, keyboard-files.md): the fins fill front to back as a progress bar, and the
 // slave's message area says what's happening. the bar's expected time is the larger of SYNC_MIN_MS and the bytes at the
 // last sync's speed; each fin is a quarter of it
