@@ -4,6 +4,11 @@ Review of the keyboard and `christrotter` keymap code for main-loop (scan rate) 
 
 Figures are estimates from reading the code, not measurements. The `SCANS` label on the display (`DEBUG_MATRIX_SCAN_RATE`) is the way to check them.
 
+## Reporting a change
+
+- Give every performance improvement, proposed or applied, an estimated change in master scans/s (e.g. `+250 scans`), worked out from the latest measured rate in `performance.md`. If it only helps in some states or only shortens stalls, say so (e.g. `+25 scans while APPSENSE pulses`, `~0 scans, latency only`). Put it in the `Est. scans` column when adding the item there.
+- Say whether a performance claim is measured or estimated. Measured means the on-screen `SCANS` label, or since 5.23.0 the scan telemetry on the host (`./pipeline.sh scans` and `savetest` in qmk-hid-host).
+
 ## Summary
 
 - Most of each scan was two fixed waits in QMK core, not keymap logic:
