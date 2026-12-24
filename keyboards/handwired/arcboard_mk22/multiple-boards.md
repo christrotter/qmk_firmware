@@ -104,6 +104,13 @@ The runtime `*-status.json` files stay where they are and describe the active bo
    - The link flash runs `flash-other.swift` with `KEYBOARD_SERIAL` set to the board on the cable. The `keyboard-files.swift` it stages with reads it too. Without it and with two mk22s plugged in, the script stops before staging.
    - The preflight's `One board` fail is now `Boards`: a pass when the host is using a board (that's the one flashed), a fail when it's using none.
    - The host and the app also find a Settings pick by either half (`boards.rs` `present_in`, `usb-devices.json`'s `wanted_board` and `wanted_serials`). Found on the board 2026-12-24: a pick saved as the right half's serial told the left half it was INACTIVE when the cable moved.
+   - **Flashing another board** (the user, 2026-12-24: "it defaults to the active board, but you should not be prevented from flashing other devices"). Built 2026-12-24, not yet run on the board:
+     - Build & Flash's Firmware side has a Board popup beside Flash Keyboard, shown when two or more mk22s are plugged in. It lists them by board id, marks the one Settings uses `(in use)`, and starts on it.
+     - Picking another board writes `flash-board.json` next to the config (`{"entry", "board", "updated"}`), refreshed every 5 s. The host's watcher takes it over the Settings pick while it's under 15 s old and the board is plugged in (`boards.rs` `flash_pick`; reason `picked in Build & Flash`). The board in use then shows INACTIVE.
+     - The connect thread lets go of a board once it has stopped being the active one for 2 s (`keyboard.rs`, `HANDOVER_TICKS`), and the next pass opens the new one. That's the first live handover; until now a change of board needed a restart.
+     - So the run works as it does on the board in use: the settings backup, the bootloader request, the drive by its serial and the link flash all go through the host's connection to the picked board.
+     - Back on the board in use, leaving the tab or switching to the Bootloader side (with no run going) deletes the file, and the host goes back to the board it would use without the pick. `usb-devices.json`'s `default_active` / `default_board` are that board. Its "already connected" rule goes by the last such board, not the one open, so the picked board doesn't stay. If the app quits, the file goes stale in 15 s.
+     - The preflight's `Boards` line says which board is flashed, and fails ("the host is switching…") until the host is on the picked board.
 4. **Pedals**: the same for the arcpedals_mk2 (a foot's id over its split link, the board id from the left foot), and their own flash path.
 
 ## Known gaps in phase 1
