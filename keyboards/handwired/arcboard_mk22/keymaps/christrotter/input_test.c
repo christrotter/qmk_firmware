@@ -25,6 +25,10 @@
 #if defined(STORAGE_EEPROM)
 #    include "storage_wipe.h"
 #endif
+#if defined(STORAGE_ENABLE)
+#    include "storage.h"
+#    include "storage_fs.h"
+#endif
 
 _Static_assert(sizeof(input_test_view_t) == INPUT_TEST_RPC_SIZE, "input_test_view_t isn't INPUT_TEST_RPC_SIZE");
 _Static_assert(sizeof(input_test_view_t) <= RPC_M2S_BUFFER_SIZE, "input_test_view_t doesn't fit the split rpc buffer");
@@ -48,6 +52,8 @@ static int32_t  ball_x[2], ball_y[2];
 static uint16_t last_press_time;
 static uint8_t  last_press = IT_NONE, pair_a = IT_NONE, pair_b = IT_NONE; // half << 6 | index
 static bool     send_pending; // a change, or the end, the slave hasn't had yet
+static bool     all_sound;    // every input is in: the duet starts once the slave has been told (or couldn't be)
+static bool     first_boot;   // waiting for the file system's mount, to see whether this is the board's first boot
 
 // slave: the master's view of this half
 static input_test_view_t          shown;
@@ -115,8 +121,12 @@ static void mark(uint8_t side, uint8_t index) {
     xprintf("inputtest: %s, %u/%u\n", name, half[0].total, INPUT_TEST_TOTAL);
     if (half[0].total >= INPUT_TEST_TOTAL) {
         xprintf("inputtest: all %u ok\n", INPUT_TEST_TOTAL);
-        done_at = timer_read32();
+        done_at   = timer_read32();
+        all_sound = true;
         set_state(INPUT_TEST_DONE);
+    } else if (input_test_half_count(&half[side]) == INPUT_TEST_PER_HALF) {
+        xprintf("inputtest: %s half all ok\n", side == 0 ? "left" : "right");
+        if (side == (is_keyboard_left() ? 0 : 1)) input_test_sound(false); // the slave plays its own when its map says so
     }
     changed();
 }
@@ -155,10 +165,12 @@ void input_test_start(input_test_reason_t reason) {
     memset(ball_x, 0, sizeof(ball_x));
     memset(ball_y, 0, sizeof(ball_y));
     exit_armed = false;
+    all_sound  = false;
+    first_boot = false;
     last_press = pair_a = pair_b = IT_NONE;
     clear_keyboard(); // nothing held over into the test: keys, mods, mouse buttons
     set_state(INPUT_TEST_ON);
-    xprintf("inputtest: started %s: keys, encoders and balls go nowhere; hold any key %u s to quit\n", reason == INPUT_TEST_FROM_WIPE ? "after a factory wipe" : "from DIAG", INPUT_TEST_EXIT_HOLD_MS / 1000);
+    xprintf("inputtest: started %s: keys, encoders and balls go nowhere; hold any key %u s to quit\n", reason == INPUT_TEST_FROM_WIPE ? "after a factory wipe" : reason == INPUT_TEST_FROM_FIRST_BOOT ? "on the board's first boot" : "from DIAG", INPUT_TEST_EXIT_HOLD_MS / 1000);
 }
 
 // done, quit, or all registered: the closing console line, then input still dropped until every key is up
@@ -192,13 +204,38 @@ static bool any_key_down(void) {
 }
 
 void input_test_post_init(void) {
-    if (!is_keyboard_master()) return;
+    if (!is_keyboard_master()) return; // the master decides; the slave follows its map
 #if defined(STORAGE_EEPROM)
     // ccm ram keeps the marker over a reset but not a power cut: the host's settings write after a wipe reboots the half
     // (bootloader.md), and the test starts again rather than vanishing
     if (storage_wipe_result() == STORAGE_WIPE_DONE) *IT_MARKER = IT_MARKER_MAGIC;
 #endif
-    if (*IT_MARKER == IT_MARKER_MAGIC) input_test_start(INPUT_TEST_FROM_WIPE);
+    if (*IT_MARKER == IT_MARKER_MAGIC) {
+        input_test_start(INPUT_TEST_FROM_WIPE);
+        return;
+    }
+#if defined(STORAGE_ENABLE)
+    first_boot = true; // the boot count is known once the file thread has mounted, a few seconds in
+#endif
+}
+
+#if defined(AUDIO_ENABLE)
+// piezo.c has it
+#else
+void input_test_sound(bool all) {}
+#endif
+
+// master: a board's first boot starts the test too: the file system's boot 1, a spi flash that was new or wiped
+static void first_boot_task(void) {
+#if defined(STORAGE_ENABLE)
+    if (!first_boot) return;
+    const storage_test_t     chip = storage_test_result();
+    const storage_fs_state_t fs   = storage_fs_state();
+    if (chip == STORAGE_TEST_PENDING || chip == STORAGE_TEST_RUNNING) return; // the chip's own test first
+    if (chip == STORAGE_TEST_OK && (fs == STORAGE_FS_OFF || fs == STORAGE_FS_MOUNTING || fs == STORAGE_FS_TESTING)) return;
+    first_boot = false;
+    if (fs == STORAGE_FS_READY && storage_fs_boots() == 1) input_test_start(INPUT_TEST_FROM_FIRST_BOOT);
+#endif
 }
 
 bool input_test_record(const keyrecord_t *record) {
@@ -258,6 +295,7 @@ bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t *rep
 
 // master: the exit hold, the end after ALL OK, the wait for every key to be up, and the slave's map
 static void master_task(void) {
+    first_boot_task();
     if (half[0].state == INPUT_TEST_OFF && !send_pending) return; // no timer read while it's off
     const uint32_t now = timer_read32();
     switch (half[0].state) {
@@ -278,10 +316,15 @@ static void master_task(void) {
     }
     // the slave's half: a change at once (at most every IT_SYNC_MIN_MS), and resent every INPUT_TEST_SYNC_MS while it's on.
     // once it's off, until one send gets through. with the link down rpc_send fails without touching the serial line
+    // the end goes at once, so the duet's two voices start together
     const uint32_t since = TIMER_DIFF_32(now, sent_at);
-    if ((send_pending && since >= IT_SYNC_MIN_MS) || (half[0].state != INPUT_TEST_OFF && since >= INPUT_TEST_SYNC_MS)) {
+    if ((send_pending && (since >= IT_SYNC_MIN_MS || all_sound)) || (half[0].state != INPUT_TEST_OFF && since >= INPUT_TEST_SYNC_MS)) {
         sent_at = now;
         if (transaction_rpc_send(RPC_ID_USER_FW_SYNC, sizeof(input_test_view_t), &half[is_keyboard_left() ? 1 : 0])) send_pending = false;
+        if (all_sound) {
+            all_sound = false;
+            input_test_sound(true); // the slave started its voice in the same transaction, or isn't there
+        }
     }
 }
 
@@ -293,6 +336,12 @@ static void slave_task(void) {
         memcpy(&next, (const void *)&incoming, sizeof(next));
         incoming_ready = false;
         if (memcmp(&next, &shown, sizeof(shown)) || lost) generation++;
+        // the success sounds: the duet's voice when it's all over, else this half's own when its inputs are all in
+        if (next.state == INPUT_TEST_DONE && shown.state != INPUT_TEST_DONE) {
+            input_test_sound(true);
+        } else if (next.state == INPUT_TEST_ON && input_test_half_count(&next) == INPUT_TEST_PER_HALF && input_test_half_count(&shown) < INPUT_TEST_PER_HALF) {
+            input_test_sound(false);
+        }
         shown    = next;
         lost     = false;
         shown_at = timer_read32();

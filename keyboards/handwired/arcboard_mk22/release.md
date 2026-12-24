@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.47.0 | 2026-12-24 | input test: success sounds, first boot, new map | minor | yes | no | `THIS HALF / INPUTS OK` and a short major trill when a half's inputs are all in, `ALL / INPUTS OK` and a duet twice as long when both are; starts by itself on a board's first boot too; the map's title and footer centred and the counter gone, thicker paddles, the ball a circle with four arcs inside, in the thumbs' arc, the encoders as split thick arcs |
 | 5.46.0 | 2026-12-24 | the input test | minor | yes | no | every key, encoder direction and ball direction lights on a map on its own half's screen, with input to the Mac off; from DIAG (`INPUTS`, right) and by itself after a factory wipe; quit by holding any key 3 s; every input on the qmk console (input-test.md, phase 2) |
 | 5.45.0 | 2026-12-24 | glitch counters | minor | no | no | the config screen's DIAG tab counts since boot each time the normal panel was swapped out (`GLITCH`: no-connection panel, flash-run stripes, mismatch band, self-test band) and shows the longest wait for the other half (`LINK GAP`), to find the slave's screen flicker (issue 44) |
 | 5.44.0 | 2026-12-23 | the self-test | minor | yes | no | each half checks its trackball sensor, haptic driver, SPI flash, split link and stuck keys at boot and from the config screen's DIAG tab (`SELFTEST`, right to run again); a red band at boot when one fails; both halves' results on the qmk console (input-test.md, phase 1) |
@@ -134,6 +135,25 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.47.0 (2026-12-24, input test: success sounds, first boot, new map)
+
+- minor; **both halves**: the slave now plays its own success sounds from the master's map, and the map's layout
+  changed on both. No new rpc, the map's payload unchanged. Host: none. No `EE_CLR`: nothing saved changes.
+- A half whose 47 inputs have all registered shows a green `THIS HALF` / `INPUTS OK` band and plays `INPUT_OK_HALF`
+  (`piezo_songs.h`: an upward trill in A major, C#-D, E-F#, G#-A, 559 ms) on that half alone. Both halves done:
+  `ALL` / `INPUTS OK` and `INPUT_OK_ALL`, the same trill at half speed as a duet in thirds (1119 ms), the master's
+  melody started once the message carrying it has reached the slave, which starts the harmony as it lands. Checked
+  with `song_tool.py`.
+- Starts by itself on a board's first boot as well (title `FIRST BOOT: INPUT TEST`): the master's file system on boot
+  1, a new or wiped SPI flash, known a few seconds in once it has mounted.
+- The map: the title centred (`INPUT TEST`, `AFTER WIPE: INPUT TEST`, `FIRST BOOT: INPUT TEST`), `keys off` gone; the
+  footer centred (`hold any key 3s to quit`), the count gone; paddles 16 px tall (were 8); the ball a circle with a thick
+  arc inside for each direction, centred in the thumbs' arc, the thumbs round it; the ring two thick arcs under the
+  thumbs across their width, split at the bottom; each top wheel a thick `(` split in the middle. Arrows are gone.
+  Rendered on the Mac with `claude-tools/render-screen/render.sh input-map` (QMK's painter into its surface, the real fonts).
+- Cost: as 5.46.0; an arc redraw scans its bounding box (the ring's half ~80 x 45 px) with integer and float compares,
+  only while the test is on (estimated ~0 scans otherwise).
 
 ### 5.46.0 (2026-12-24, the input test)
 

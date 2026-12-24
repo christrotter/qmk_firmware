@@ -7,7 +7,7 @@ Two checks for a newly built or repaired board, both on the keyboard itself, bot
 
 A third check, the outputs (leds, screens, piezo, haptic motor), needs eyes and ears and comes later (Phases).
 
-Status: **phase 1 (the self-test) built 2026-12-23, firmware 5.44.0, checked on the board 2026-12-24 (both halves flashed, every line `ok`; the fault cases not yet tried). Phase 2 (the input test) built 2026-12-24, firmware 5.46.0, checked on the board the same day (both halves flashed; works).** Firmware only for phases 1-2. Replaces the first plan of the same day, which put the input test in the menu-bar app: the user agreed (2026-12-23) to put the self-test first and keep both on the keyboard. The board then needs no host to be checked, which matters on a first build, and needs no new `_IDENT` page (its 20 feature bytes are full). The app view is kept as a later phase.
+Status: **phase 1 (the self-test) built 2026-12-23, firmware 5.44.0, checked on the board 2026-12-24 (both halves flashed, every line `ok`; the fault cases not yet tried). Phase 2 (the input test) built 2026-12-24, firmware 5.46.0, checked on the board the same day (both halves flashed; works); its success sounds, first-boot start and new map in 5.47.0, checked on the board the same day (both halves flashed; works; the first-boot start itself not yet tried).** Firmware only for phases 1-2. Replaces the first plan of the same day, which put the input test in the menu-bar app: the user agreed (2026-12-23) to put the self-test first and keep both on the keyboard. The board then needs no host to be checked, which matters on a first build, and needs no new `_IDENT` page (its 20 feature bytes are full). The app view is kept as a later phase.
 
 ## Why two checks
 
@@ -90,12 +90,13 @@ Each direction counts on its own: a broken encoder line or a bad sensor axis oft
 
 ### Starting and ending
 
-- **Starts** from `DIAG`'s `INPUTS` line (below), and by itself on the first boot after a factory wipe (`bootloader.md`; the user, 2026-12-23), since that's a new or rebuilt board. Then both screens' titles say why (`AFTER WIPE: TEST INPUTS`), and the qmk console says so too (`inputtest: started after a factory wipe: ...`), with how to leave it.
+- **Starts** from `DIAG`'s `INPUTS` line (below), and by itself on the first boot after a factory wipe (`bootloader.md`; the user, 2026-12-23), since that's a new or rebuilt board. It also starts by itself on a board's first boot (the user, 2026-12-24): the master's file system on boot 1, a new or wiped SPI flash, known a few seconds in once it has mounted. Then both screens' titles say why (`AFTER WIPE: INPUT TEST`, `FIRST BOOT: INPUT TEST`), and the qmk console says so too (`inputtest: started after a factory wipe: ...`), with how to leave it.
 - **After a wipe that keeps the settings** (the Bootloader run's default), the host writes the settings back and reboots the half on USB a few seconds later (`bootloader.md`). So the wipe boot leaves a marker in CCM RAM (`INPUT_TEST_MARKER_ADDR`, `0x1000FFF4`, beside the wipe's and rom_link.c's words; kept over a reset, not a power cut), and the test starts again on that reboot rather than vanishing. The test's end clears it. Only the master starts the test; the slave follows its map.
 - **Ends** when:
-  - every input on both halves has registered: `ALL 94 OK` on both screens for `INPUT_TEST_DONE_MS` (5000), then back to the config screen (or the normal screen, after a wipe);
+  - every input on both halves has registered: `ALL` / `INPUTS OK` on both screens for `INPUT_TEST_DONE_MS` (5000), then back to the config screen (or the normal screen, after a wipe or a first boot);
   - any one key is held for `INPUT_TEST_EXIT_HOLD_MS` (3000): it still counts as tested. This needs only one working key, so a board with dead keys can still leave;
   - a replug or reset (the test isn't saved).
+- **Success sounds** (the user, 2026-12-24): when a half's 47 inputs are all in (and the other's aren't), that half shows `THIS HALF` / `INPUTS OK` and plays `INPUT_OK_HALF` (`piezo_songs.h`), an upward trill in A major (C#-D, E-F#, G#-A, settling on A), 559 ms, alone. When both are, `INPUT_OK_ALL`: the same trill at half speed, 1119 ms, as a duet in thirds, the master the melody and the slave the harmony. The master sends the slave the news at once and starts its voice as the send returns; the slave starts its voice as the news lands, so they start together, as the boot chime does. The slave plays its own sounds from its map; the console says `inputtest: left half all ok`.
 - Ending clears every mark, so the next run starts dark. Input stays off after the end until every key is up (`let go of keys`), so QMK sees no release of a press it never had.
 - **The qmk console**, the backup as for the self-test (the half on USB): a line when the test starts (and why), a line for each input as it first registers, with the count (`inputtest: left key R2C3, 12/94`, `inputtest: right ring cw, 13/94`, `inputtest: left ball up, 14/94`; matrix inputs with their half-local position), a line for a matrix position that isn't a key going down (`... R7C3 went down, which isn't a key: a short?`), one per suspected short, and a closing line: `all 94 ok`, or `ended at 80/94; untested:` and the first 8 by name, then `+N more`.
 
@@ -113,26 +114,28 @@ While the test is on, nothing reaches the Mac and nothing on the keyboard acts o
 Each half draws its own half, the right as seen from above (inner side to the left), the left its mirror, as the app does. Laid out after the app's device definition (qmk-hid-host `devices/arcboard_mk22.json`) but schematic: the dpad, the ball and the display overlap there, so they're spread out here. As built (the right half, 240 x 280):
 
 ```
- INPUT TEST    keys off      (after a wipe: AFTER WIPE: TEST INPUTS)
+        INPUT TEST           (AFTER WIPE: / FIRST BOOT: INPUT TEST), centred
  ────────────────────────
-  ▢     ▲  ▢▢▢▢▢▢            dpad, upper wheel, keys (outer columns lower)
- ▢▢▢    ▼  ▢▢▢▢▢▢
-  ▢     ▲  ▢▢▢▢▢▢            lower wheel
-        ▼  ▢▢▢▢▢▢
-               ▬ ▬ ▬         paddles
-             ▢      ▲
- ▢       ▢ ▢     ◀ ○ ▶       thumbs; the ball, four ways
-      ▢ ▢           ▼
-     ◀  ▶                    the ring
- 41/94  hold 3s: quit        (link down: other: no link; at the end: let go of keys)
+  ▢     (  ▢▢▢▢▢▢            dpad, upper wheel (a split thick arc), keys (outer columns lower)
+ ▢▢▢    (  ▢▢▢▢▢▢
+  ▢     (  ▢▢▢▢▢▢            lower wheel
+        (  ▢▢▢▢▢▢
+              ▬ ▬ ▬          paddles, 16 px
+    ( ▬ )
+ ▢  (   ) ▢                  the ball: a circle with a thick arc inside for each way, gaps between, the thumbs round it
+    ( ▬ )
+   ▢     ▢
+       ▢
+  ╰────╯ ╰────╯              the ring: two thick arcs under the thumbs, across their width
+  hold any key 3s to quit    (link down: other half: no link; at the end: let go of the keys), centred
 ```
 
 - untested: an outline; down now: filled white; registered: filled green; suspected short: orange.
-- An encoder is two arrows, clockwise first: the wheels up and down (which way is clockwise on the board isn't checked: the map only needs both to light), the ring left and right. The ball is four arrows around it. In the left half's mirror the ball's and the ring's arrows keep their meaning (left points left).
-- The count is both halves', of 94.
-- The geometry is a table in `input_map.c`. The final look is decided on the board.
+- An encoder is a thick arc split in two with a gap, one piece each way: each top wheel a `(`, its upper piece clockwise (which way is clockwise on the board isn't checked: the map only needs both to light); the ring under the thumbs, its left piece clockwise (the bottom of a ring turned clockwise moves left). In the left half's mirror the ball's arcs and the ring's pieces keep their meaning (left stays left, clockwise stays left).
+- No count on the map (the user, 2026-12-24); the console counts.
+- The geometry is a table in `input_map.c`. `claude-tools/render-screen/render.sh input-map` renders it on the Mac, pixel for pixel, with QMK's own painter and the board's fonts: use it when changing the map.
 - Drawn whole once on entry (a one-off screen, which `CLAUDE.md`'s display rule allows). After that only a changed cell is redrawn, up to `INPUT_TEST_CELLS_PER_FRAME` (6) a frame. The screen it came from comes back in full on exit, after the usual fade.
-- `ALL 94 OK` and `NO LINK` are bands across the middle; the cells under one are drawn when it goes.
+- `THIS HALF` / `INPUTS OK` (dim green), `ALL` / `INPUTS OK` (green) and `NO LINK` (red) are bands across the middle; the cells under one are drawn when it goes.
 - The slave's map: the master sends the slave its half's view (`input_test_view_t`, 22 bytes: state, reason, total, and the held, registered and suspect bits) on change (at most every 30 ms) and every `INPUT_TEST_SYNC_MS` (500) while the test is on, then once more when it's over. QMK's 32 split transactions are all taken, so it rides firmware.c's sync rpc, told apart by size and tag, as the self-test's does (`build_info.py`'s `RPC_PAYLOADS` lists it). With none for `INPUT_TEST_SLAVE_TIMEOUT_MS` (1500) mid-test, the slave says `NO LINK` / `can't test this half` while the link is down; if the link is up and nothing comes, the master was reset, and the slave leaves the test. The master's map works with the link down, its footer saying `other: no link`.
 
 ### Settings
@@ -202,7 +205,7 @@ Both halves flashed.
   - hold a key through a `DIAG` run: `KEYS wait`, then `FAIL R?C?` after 5 s;
   - unplug the split cable: `LINK FAIL link down` on both;
   - the band shows at boot with a failure and goes when the config screen opens.
-- **Input test** (checked on the board 2026-12-24: works): start it from `DIAG` (`INPUTS`, right), with `qmk console` open. Typing, encoders, both balls and the paddles do nothing on the Mac (a text field open, the pointer still, the fins' layer unchanged). Each input lights its mark on its own half's screen, white while held, then green, and the console prints it with the count. Every key on its own half's map in the right place (the left mirrored), each wheel's two arrows and the ring's two, each ball's four. All 94: `ALL 94 OK`, then back to the config screen and the keyboard works; `INPUTS` reads `all ok`. Then start it again and hold a key 3 s: it ends (the console lists what was untested), the keyboard works once the key is let go, and no stray key or layer change reaches the Mac. Unplug the split cable mid-test: the slave says `NO LINK`, the master's footer `other: no link`; plug it back: the slave's map comes back.
+- **Input test** (checked on the board 2026-12-24: works): start it from `DIAG` (`INPUTS`, right), with `qmk console` open. Typing, encoders, both balls and the paddles do nothing on the Mac (a text field open, the pointer still, the fins' layer unchanged). Each input lights its mark on its own half's screen, white while held, then green, and the console prints it with the count. Every key on its own half's map in the right place (the left mirrored), each wheel's two arcs and the ring's two, each ball's four arcs. One half done: `THIS HALF` / `INPUTS OK` and the short trill on that half. All 94: `ALL` / `INPUTS OK` and the long trill on both halves together, then back to the config screen and the keyboard works; `INPUTS` reads `all ok`. Then start it again and hold a key 3 s: it ends (the console lists what was untested), the keyboard works once the key is let go, and no stray key or layer change reaches the Mac. Unplug the split cable mid-test: the slave says `NO LINK`, the master's footer `other: no link`; plug it back: the slave's map comes back.
 - **After a wipe:** a factory wipe from the Bootloader sub-tab (on the bench board, never the active one): the test starts by itself with `AFTER WIPE: TEST INPUTS`, and again after the settings reboot if the run kept them. Holding a key 3 s ends it; a reset afterwards doesn't start it again.
 - **Tuning:** `INPUT_TEST_BALL_MM`: a hand resting on a ball shouldn't light anything; a deliberate roll should.
 - **Wrong if (input test):** a key lights another position, or its mirror; a direction lights with the ball untouched; anything reaches the Mac; the keyboard stays dead after the end; the slave stays on its map after the master is replugged.

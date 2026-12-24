@@ -35,6 +35,7 @@ typedef enum {
     INPUT_TEST_NEVER, // not run since boot
     INPUT_TEST_FROM_DIAG,
     INPUT_TEST_FROM_WIPE, // by itself, on the first boot after a factory wipe
+    INPUT_TEST_FROM_FIRST_BOOT, // by itself, on a board's first boot (the file system's boot 1: a new or wiped spi flash)
 } input_test_reason_t;
 
 // what one half's screen draws: the master's own, or the slave's, sent over RPC_ID_USER_FW_SYNC on change and every
@@ -55,7 +56,14 @@ static inline bool input_test_bit(const uint8_t *bits, uint8_t index) {
     return bits[index / 8] & (1u << (index % 8));
 }
 
-void                     input_test_post_init(void);  // master: starts the test after a factory wipe
+// a half's inputs registered: INPUT_TEST_PER_HALF when that half is done
+static inline uint8_t input_test_half_count(const input_test_view_t *v) {
+    uint8_t n = 0;
+    for (uint8_t i = 0; i < INPUT_TEST_PER_HALF; i++) n += input_test_bit(v->tested, i);
+    return n;
+}
+
+void                     input_test_post_init(void);  // master: starts the test after a factory wipe, or (once mounted) on the first boot
 void                     input_test_task(void);       // both halves, every pass; nothing while the test is off
 bool                     input_test_record(const keyrecord_t *record); // master, first in pre_process_record_user: true when the test took it
 void                     input_test_start(input_test_reason_t reason); // master
@@ -63,4 +71,5 @@ bool                     input_test_on(void);         // this half shows the map
 bool                     input_test_lost(void);       // slave: the master's map stopped arriving mid-test (the link's down)
 const input_test_view_t *input_test_view(void);       // this half's
 uint16_t                 input_test_generation(void); // changes whenever this half's view does
+void                     input_test_sound(bool all);  // a success sound on this half: one half done, or all (piezo.c; weak no-op without audio)
 bool                     input_test_rpc(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data); // slave, firmware.c's handler

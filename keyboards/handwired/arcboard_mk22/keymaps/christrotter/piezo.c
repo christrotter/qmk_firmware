@@ -22,6 +22,22 @@
 static float startup_melody[][2]  = SONG(PIEZO_VOICE(PIEZO_STARTUP_CHIME, MELODY));
 static float startup_harmony[][2] = SONG(PIEZO_VOICE(PIEZO_STARTUP_CHIME, HARMONY));
 
+// the input test's success sounds (input_test.c): a half's inputs all registered, played alone on that half; then
+// every input on both, a duet the master starts once the slave has heard it's over
+static float input_ok_half[][2]         = SONG(INPUT_OK_HALF_MELODY);
+static float input_ok_all_melody[][2]   = SONG(INPUT_OK_ALL_MELODY);
+static float input_ok_all_harmony[][2]  = SONG(INPUT_OK_ALL_HARMONY);
+
+void input_test_sound(bool all) {
+    if (!all) {
+        PLAY_SONG(input_ok_half);
+    } else if (is_keyboard_master()) {
+        PLAY_SONG(input_ok_all_melody);
+    } else {
+        PLAY_SONG(input_ok_all_harmony);
+    }
+}
+
 typedef struct __attribute__((packed)) {
     bool     fresh; // the master owes a chime
     uint16_t delay; // ms from this message until both halves start the chime

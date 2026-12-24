@@ -104,6 +104,7 @@ It exits non-zero if a song breaks a rule.
 - `piezo.c` builds `startup_melody` / `startup_harmony` from `PIEZO_STARTUP_CHIME` with the `PIEZO_VOICE()` macro in `piezo_songs.h`.
 - QMK's own `STARTUP_SONG` is `NO_SOUND` (keymap `config.h`). It only plays at boot, and flashing just the master doesn't reboot the slave.
 - Instead the master polls the slave every `PIEZO_LINK_POLL_MS` (250 ms) with the `RPC_ID_USER_PIEZO_SYNC` split transaction. If either half has booted (or the master saw the link drop) since they last chimed, the slave starts the harmony in the RPC handler and replies, and the master starts the melody. They start less than 1 ms apart.
+- The input test's success sounds (`INPUT_OK_HALF`, `INPUT_OK_ALL`, `input_test_sound` in `piezo.c`) are the exception: the slave plays them itself when the master's input test map tells it to (`input_test.c`), the short one alone on the half that finished, the long one as a duet started by the map's last message.
 - `PLAY_SONG(...)` anywhere else in the keymap only sounds on the **master** (the slave doesn't run keymap logic).
   To play a duet at other times (e.g. a layer jingle), extend the sync RPC to carry a song id and have `piezo_sync_handler()` pick the harmony.
 - Volume: lower `AUDIO_DAC_SAMPLE_MAX` (default `4095U`). Pins and amp details are in the keyboard `readme.md` audio section.
