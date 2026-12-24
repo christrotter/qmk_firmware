@@ -32,6 +32,7 @@
 #include QMK_KEYBOARD_H
 #include <string.h>
 #include "transactions.h"
+#include "split_util.h"
 #include "raw_hid.h"
 #include "serial_usart.h"
 #include "hid_functionality.h"
@@ -394,6 +395,11 @@ static uint8_t rom_reset_other(void) {
 static void rom_leave(void) {
     sdStop(link);
     sdStart(link, &split_config);
+#if defined(SPLIT_WATCHDOG_ENABLE)
+    // the flash blocked our scans, so no failed scan ever marked the link down and qmk still thinks the other half
+    // has had its watchdog ping; without a new one the reflashed half resets 3 s after boot, over and over (issue 45)
+    split_watchdog_update(false);
+#endif
 }
 
 // MARK: the probe

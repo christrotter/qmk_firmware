@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.48.1 | 2026-12-24 | the split watchdog after a link flash | patch | no | no | after a link flash the half on USB pings the reflashed half again, which otherwise reset itself 3 s after every boot, over and over (issue 45) |
 | 5.48.0 | 2026-12-24 | the board id | minor | no | yes | `_FIRMWARE` `FW_UID` (`0x0B`): the half on USB gives both halves' chip ids and which is the left, so the host keys a board by its left half's id and moving the cable keeps the same board (multiple-boards.md, phase 2); `_IDENT` byte 4 at 2 |
 | 5.47.0 | 2026-12-24 | input test: success sounds, first boot, new map | minor | yes | no | `THIS HALF / INPUTS OK` and a short major trill when a half's inputs are all in, `ALL / INPUTS OK` and a duet twice as long when both are; starts by itself on a board's first boot too; the map's title and footer centred and the counter gone, thicker paddles, the ball a circle with four arcs inside, in the thumbs' arc, the encoders as split thick arcs |
 | 5.46.0 | 2026-12-24 | the input test | minor | yes | no | every key, encoder direction and ball direction lights on a map on its own half's screen, with input to the Mac off; from DIAG (`INPUTS`, right) and by itself after a factory wipe; quit by holding any key 3 s; every input on the qmk console (input-test.md, phase 2) |
@@ -136,6 +137,15 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.48.1 (2026-12-24, the split watchdog after a link flash)
+
+- patch; nothing the halves send each other changes, so the link is unchanged. No `EE_CLR`: nothing saved changes.
+- `rom_link.c`'s `rom_leave` clears qmk's split watchdog state on the half doing a link flash
+  (`split_watchdog_update(false)`), so its next scan sends `PUT_WATCHDOG`. The flash blocks that half's scans, so no
+  failed scan marked the link down and it never pinged the reflashed half, which reset itself 3 s after each boot
+  until one restart happened to take long enough to be noticed (issue 45; seen twice on the dev board, mechanism from
+  the code). It only takes effect on a link flash done by a half already on 5.48.1.
 
 ### 5.48.0 (2026-12-24, the board id)
 
