@@ -22,7 +22,7 @@ QMK firmware for handwired split foot pedals: a Waveshare RP2040-Plus per foot, 
 ## Building
 
 - `./build.sh build` lints and compiles both halves (each has its own firmware; see Split) in under a minute. Run it after every code change.
-- Don't run `./build.sh flash left|right` unless asked. It needs that half in its bootloader (double-press its boot button).
+- Never flash the pedals yourself (the user, 2026-12-21; the mk22's CLAUDE.md). A person flashes, through the menu-bar app's Build & Flash › Pedals or `./build.sh flash left|right`. Build, say it's ready to flash, and stop.
 - `./build.sh revert` puts the previous archived pair in the root `.uf2`s, and `flash` then flashes it without building; `build` returns to the latest; `history` lists the archive (in `~/git/keyboards/qmk_userspace/firmware-history/arcpedals_mk2/`). `keep [label]` copies the current pair into `known-good/`, which is never pruned, and `restore [name]` puts a known-good pair back for `flash` (the newest if no name). Don't revert, restore or delete known-good builds unless asked.
 - Lint should pass; report any lint error. The script carries on to compile even if lint fails, so check both results.
 - For changes that shouldn't alter behaviour (comments, renames, moving code), run `claude-tools/firmware-baseline.sh` before editing and `claude-tools/firmware-compare.sh` after. Identical means no flashing or board check is needed. A difference isn't necessarily a bug, but explain it or report it. Skip this for behaviour changes.

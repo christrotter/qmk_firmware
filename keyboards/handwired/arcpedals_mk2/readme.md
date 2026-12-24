@@ -72,8 +72,9 @@ Everything else the host relays (the mk22's WLED packets and so on) is ignored. 
 
 - **Each half has its own firmware.** Handedness is `EE_HANDS`, kept in EEPROM, and `EE_CLR` erases it. Each half's build (`PEDAL_HAND=left|right`) writes it back at boot. Flash the left foot with the left firmware: the wrong one swaps the feet until it's reflashed.
 - **Bootloader:** double-press the half's boot button within 200 ms, hold that half's left pedal while plugging it in (bootmagic), or `QK_BOOT` on `_MGMT` (right foot toe). `flash` waits for the `RPI-RP2` drive and copies the `.uf2` to it.
+- **From the menu-bar app** (1.8.0 with qmk-hid-host's `pedals.rs`): Build & Flash › Pedals puts the foot on the cable in its bootloader over HID, copies that side's `.uf2`, checks it came back running it (each foot checksums its image, `firmware.c`), then asks for the cable on the other foot. A foot on firmware before 1.8.0 goes into its bootloader by hand.
 - Every build is archived as a left/right pair in `~/git/keyboards/qmk_userspace/firmware-history/arcpedals_mk2/`, the last 20 kept, named by build time, version and commit. `revert` puts the previous pair in the root `.uf2`s, and `flash` then flashes it without building; `build` returns to the latest. `keep` copies the current pair into `known-good/`, never pruned; `restore` puts one back.
-- A change to the app profile sync (`app_view_t`, the RPC ID) or the serial settings means flashing both halves.
+- A change to the app profile sync (`app_view_t`), any RPC ID or the serial settings means flashing both halves.
 
 ## Old notes
 

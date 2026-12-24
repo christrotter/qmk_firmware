@@ -6,6 +6,7 @@
 #include "keymap.h"
 #if defined(RAW_ENABLE)
     #include "hid_functionality.h"
+    #include "firmware.h"
 #endif
 #if defined(APP_PROFILE_ENABLE)
     #include "app_profile.h"
@@ -43,6 +44,9 @@ void keyboard_post_init_user(void) {
     layer_block_post_init();
 #endif
     led_anims_post_init();
+#if defined(RAW_ENABLE)
+    firmware_post_init();
+#endif
 }
 
 // only calls each subsystem's task, for the same reason
@@ -57,6 +61,9 @@ void housekeeping_task_user(void) {
     layer_block_task();
 #endif
     led_anims_task();
+#if defined(RAW_ENABLE)
+    firmware_task();
+#endif
 }
 
 void pedal_layer_move(uint8_t layer) {

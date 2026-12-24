@@ -41,9 +41,9 @@ static const uint8_t features[] = {
     0,                // 1 custom keycodes: pedal slots take qmk keycodes only
     0,                // 2 keyboard files
     0,                // 3 the layers overlay
-    1,                // 4 firmware info (_FIRMWARE INFO, no image crc)
+    2,                // 4 firmware info (_FIRMWARE INFO); 2 with both feet's chip ids (UID, 0x0B; 1.8.0)
     0,                // 5 settings
-    0,                // 6 reboot and bootloader from the host
+    1,                // 6 reboot and bootloader from the host, with the pedals' own keys (firmware.c; 1.8.0)
     0,                // 7 flashing the other half over the split link
     0,                // 8 meeting keys
     0,                // 9 the keyboard palette

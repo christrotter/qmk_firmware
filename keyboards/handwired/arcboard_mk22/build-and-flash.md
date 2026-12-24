@@ -136,7 +136,7 @@ Each step is checked on the keyboard before the next. Steps 2 and 3 can only be 
 
 ## Later, not in this
 
-- The foot pedals (`arcpedals_mk2`), which have their own archive beside this one.
+- The foot pedals (`arcpedals_mk2`), which have their own archive beside this one. Built 2026-12-24 as a side of the tab of their own (`multiple-boards.md`, phase 4).
 - Reading the running image back over HID (~180 KB, under half a minute), so a firmware that isn't in the archive can be kept before it's replaced.
 - Flashing the other half without moving the cable: see below, a spike since 5.13.0.
 

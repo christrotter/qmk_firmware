@@ -24,6 +24,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 1.8.0 | 2026-12-24 | the board id and Build & Flash | minor | yes | yes | each foot checksums its image and tells the other foot its version, side and chip id; the host reads both feet, keys a set by its left foot, and can put the foot on the cable in its bootloader, so the menu-bar app flashes the pedals |
 | 1.7.0 | 2026-12-21 | sleeping with the keyboard | minor | yes | no | while the mk22 (5.40.0) sleeps, every pedal led and indicator twinkles in its sparkle palette, as its own leds and WLED do, and wakes with it |
 | 1.6.1 | 2026-12-20 | the pedals' colours on _APP | patch | no | no | with an app profile on, a pedal the profile leaves alone showed red (1.6.0's lookup kept the profile's no-colour value); it shows the layer's colour again |
 | 1.6.0 | 2026-12-20 | led animations | minor | yes | yes | the pedals' leds animate (the mk22's led-animations.md R6): per layer from the host's layer block (format 2), per app profile slot, a layer's or profile's own on the leds that fall through and the indicators, the keyboard's demo; in step with the keyboard's clock |
@@ -33,6 +34,18 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 1.8.0 (2026-12-24)
+
+The pedals' part of the mk22's [`multiple-boards.md`](../arcboard_mk22/multiple-boards.md), phase 4. Not yet checked on the pedals.
+
+- **Each foot's identity** (`firmware.c`): a crc-32 of its own image, taken 256 bytes a pass after boot, with its version, side and chip id (the flash chip's 8 bytes, the USB serial). The foot with USB asks the other for its own over `RPC_ID_USER_FW_SYNC`: once a second until it has them, then every 5 s.
+- `_FIRMWARE` `INFO` (`0x01`) gives the image length and crc, and answers for the other foot too. `FW_UID` (`0x0B`) gives both chip ids and which foot is the left, laid out as the mk22's.
+- `_FIRMWARE` `REBOOT` (`0x05`) and `BOOTLOADER` (`0x06`), with the keys `PRBT` and `PFLS`. The mk22's keys are refused, since the host sends the keyboard's request here too.
+- **`_IDENT`:** byte 4 (firmware info) 2, byte 6 (reboot and bootloader) 1.
+- **Both halves:** yes. A new RPC ID changes the number of split transactions, which is part of the link's handshake, so the feet don't talk to each other until both are on it.
+- **Host:** qmk-hid-host's `pedals.rs` and its app's Build & Flash › Pedals. An older host works as before.
+- **EEPROM:** nothing, no `EE_CLR`.
 
 ## 1.7.0 (2026-12-21)
 

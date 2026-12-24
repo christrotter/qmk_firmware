@@ -9,7 +9,7 @@ endif
 
 ifeq ($(strip $(RAW_ENABLE)), yes)
 	SRC += keymaps/christrotter/hid_functionality.c
-	# _IDENT and _FIRMWARE INFO for qmk-hid-host (ident.c, firmware.c; the mk22's ident.md)
+	# _IDENT and _FIRMWARE for qmk-hid-host (ident.c, firmware.c; the mk22's ident.md)
 	SRC += keymaps/christrotter/ident.c
 	SRC += keymaps/christrotter/firmware.c
 	# the layer block from the host, over the compiled layers (layer_block.c, layers-on-pedals.md)

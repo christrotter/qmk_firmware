@@ -34,6 +34,7 @@ Dates before 2026-12-11 come from git history and the readme's old notes.
 
 - `_IDENT`, `_FIRMWARE` info and the profile ack, on the same terms as the mk22, once the host has asked `_IDENT` (1.2.0, 2026-12-13, checked on both feet that day; the mk22's `ident.md`); byte 14, `PEDAL_LAYERS`, 1 in 1.4.0 and 2 in 1.5.0
 - `_PEDAL_LAYERS` (`0x13`): info, the pedals' own keycode names, and writing the layer block in 20-byte chunks (1.5.0, 2026-12-17; `layers-on-pedals.md` "Packets"; `claude-tools/pedal-layers.swift` tests it)
+- both feet's version, side, image crc and chip id, and the bootloader and a reboot from the host with the pedals' own keys (`_FIRMWARE`, 1.8.0, 2026-12-24, not yet checked on the pedals; readme "Building and flashing", the mk22's `multiple-boards.md` phase 4): the app's Build & Flash › Pedals flashes them, and a set is one board whichever foot has USB
 
 ### RGB
 
@@ -59,7 +60,6 @@ Dates before 2026-12-11 come from git history and the readme's old notes.
 
 | Idea | Notes | Raised |
 |---|---|---|
-| flash from the menu-bar app's Build & Flash | the mk22's `improvements.md` (Host and WLED) has the plan: the USB foot through the RP2040 ROM bootloader, the other by moving the cable | 2026-12-17 |
 | the pedals' own keycodes in profiles | pedal slots only take plain QMK keycodes, since the push is shared and the numbers would need to be the pedals' (`wont-do.md`); the pedals list theirs since 1.5.0 (`_PEDAL_LAYERS` sub `0x02`), which their layer cells already use | 2026-12-11 |
 | show the profile's label somewhere | the pedals have no display; maybe a short indicator animation on a profile change | 2026-12-11 |
 | bypass on the pedals | the mk22's app-profiles bypass idea doesn't apply while pedal slots aren't typing keys | 2026-12-11 |
