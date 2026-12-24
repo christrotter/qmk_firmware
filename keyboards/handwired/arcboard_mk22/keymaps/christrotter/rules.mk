@@ -4,6 +4,8 @@ endif
 
 # the self-test: chips, the split link and stuck keys, at boot and from DIAG; see selftest.c and input-test.md
 SRC += keymaps/christrotter/selftest.c
+# the input test: every input drawn on the screens with input to the mac off; see input_test.c and input-test.md
+SRC += keymaps/christrotter/input_test.c
 
 ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	SRC += keymaps/christrotter/rgb_ledmaps.c

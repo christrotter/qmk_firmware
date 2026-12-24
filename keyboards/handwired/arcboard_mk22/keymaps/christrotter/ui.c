@@ -20,6 +20,7 @@
 #include "led_anims.h"
 #include "hardware_id.h"
 #include "selftest.h"
+#include "input_test.h"
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
@@ -284,6 +285,7 @@ static struct {
     uint8_t  config_host;           // the host line last drawn on the config screen: 0 none, 1 active, 2 inactive
     uint32_t config_other;          // the other half's lines last drawn: 0 link down, else 1 + a sum of its chip id
     uint16_t config_selftest;       // selftest_generation() last drawn on the config screen
+    uint16_t config_inputs;         // input_test_generation() last drawn on the config screen
     uint32_t config_glitch;         // the glitch counts last drawn on the config screen, summed
     uint32_t config_link_gap;       // the longest link gap last drawn on the config screen, ms
 #if defined(HAPTIC_ENABLE)
@@ -605,6 +607,7 @@ enum config_line {
     CONFIG_SELFTEST, // the self-test's summary; right runs it again on both halves (selftest.c, input-test.md)
     CONFIG_SELFTEST_CHECK, // one line per check, by selftest_check_t; FLASH has its own line below
     CONFIG_SELFTEST_LAST = CONFIG_SELFTEST_CHECK + SELFTEST_SHOWN - 1,
+    CONFIG_INPUTS, // the input test's last result; right starts it (input_test.c)
     CONFIG_SPARKLE,
 #if defined(STORAGE_EEPROM)
     CONFIG_EE, // issue 35's diagnostic
@@ -912,6 +915,26 @@ static void config_selftest_lines(void) {
     }
 }
 
+// the input test's last result on this half's screen: not run, all ok, or how far it got
+static void config_inputs_line(void) {
+    const uint16_t generation = input_test_generation();
+    if (drawn.config_inputs == generation) return;
+    drawn.config_inputs = generation;
+
+    const input_test_view_t *v = input_test_view();
+    char                     buf[CONFIG_CHARS + 1];
+    char                     detail[20];
+    if (v->reason == INPUT_TEST_NEVER) {
+        snprintf(detail, sizeof(detail), "INPUTS   not run");
+    } else if (v->total >= INPUT_TEST_TOTAL) {
+        snprintf(detail, sizeof(detail), "INPUTS   all ok");
+    } else {
+        snprintf(detail, sizeof(detail), "INPUTS   %u/%u", v->total, INPUT_TEST_TOTAL);
+    }
+    snprintf(buf, sizeof(buf), "%-17s%s", detail, ">run");
+    config_set_line(CONFIG_INPUTS, buf);
+}
+
 static void config_live_task(void) {
     char           buf[24];
     const uint32_t scans = get_matrix_scan_rate();
@@ -971,6 +994,7 @@ static void config_live_task(void) {
         config_set_line(CONFIG_SPARKLE, buf);
     }
     config_selftest_lines();
+    config_inputs_line();
     config_flash_line();
     config_files_line();
     config_other_lines();
@@ -1756,7 +1780,7 @@ void ui_config_move(int8_t step) {
 // bound to UI_CFG_LEFT/RIGHT (master): on the tab strip, the tab to either side, stopping at the ends; on a line, steps
 // its setting, for the lines that have one. a cpi goes by the sensor's increment and stops at its range; the sparkle
 // palette goes round in either direction, and is saved like UI_PALETTE's; a haptic effect goes round the library and
-// plays as it changes; right on SELFTEST runs the self-test again
+// plays as it changes; right on SELFTEST runs the self-test again, and on INPUTS starts the input test
 void ui_config_adjust(int8_t step) {
     if (!ui_state.config) return;
     if (ui_state.config_line == CONFIG_ON_TABS) {
@@ -1790,6 +1814,9 @@ void ui_config_adjust(int8_t step) {
             break;
         case CONFIG_SELFTEST:
             if (step > 0) ui_state.selftest_run++; // both halves run it again, the slave through the ui sync
+            break;
+        case CONFIG_INPUTS:
+            if (step > 0) input_test_start(INPUT_TEST_FROM_DIAG); // the slave's map follows over firmware.c's rpc
             break;
         default:
             break;
@@ -1866,7 +1893,10 @@ static bool startup_held(void) {
     return !done;
 }
 
-typedef enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING } screen_t;
+// the input test's map (input-test.md)
+#include "input_map.c"
+
+typedef enum { SCREEN_STARTUP, SCREEN_NORMAL, SCREEN_CONFIG, SCREEN_FLASHING, SCREEN_INPUT_TEST } screen_t;
 
 // this half's boot self-test found something (selftest.c): a red band in place of the panel saying how many checks
 // failed and where to look. drawn once; it's there until the config screen opens or SELFTEST_BAND_MS from boot
@@ -1908,6 +1938,9 @@ static screen_t wanted_screen(void) {
     }
     if (ui_state.bootloader || flashing_other) {
         return SCREEN_FLASHING; // slave: the master's in its bootloader, until it's back; master: flashing the other half
+    }
+    if (input_test_on()) {
+        return SCREEN_INPUT_TEST; // over the config screen it was started from, which comes back after it
     }
     return ui_state.config ? SCREEN_CONFIG : SCREEN_NORMAL;
 }
@@ -2040,6 +2073,9 @@ static void ui_task(void) {
             case SCREEN_NORMAL:
                 draw_normal_frame();
                 break;
+            case SCREEN_INPUT_TEST:
+                draw_input_map();
+                break;
             default: // SCREEN_STARTUP: never returned to
                 break;
         }
@@ -2056,6 +2092,9 @@ static void ui_task(void) {
             break;
         case SCREEN_CONFIG:
             config_live_task();
+            break;
+        case SCREEN_INPUT_TEST:
+            input_map_task();
             break;
         default: // SCREEN_NORMAL
             labels_task();

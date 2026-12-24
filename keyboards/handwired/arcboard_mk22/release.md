@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.46.0 | 2026-12-24 | the input test | minor | yes | no | every key, encoder direction and ball direction lights on a map on its own half's screen, with input to the Mac off; from DIAG (`INPUTS`, right) and by itself after a factory wipe; quit by holding any key 3 s; every input on the qmk console (input-test.md, phase 2) |
 | 5.45.0 | 2026-12-24 | glitch counters | minor | no | no | the config screen's DIAG tab counts since boot each time the normal panel was swapped out (`GLITCH`: no-connection panel, flash-run stripes, mismatch band, self-test band) and shows the longest wait for the other half (`LINK GAP`), to find the slave's screen flicker (issue 44) |
 | 5.44.0 | 2026-12-23 | the self-test | minor | yes | no | each half checks its trackball sensor, haptic driver, SPI flash, split link and stuck keys at boot and from the config screen's DIAG tab (`SELFTEST`, right to run again); a red band at boot when one fails; both halves' results on the qmk console (input-test.md, phase 1) |
 | 5.43.0 | 2026-12-22 | the factory wipe takes both halves | minor | yes | yes | the factory wipe also wipes the other half over the split link, and wipes neither unless the other half says it will (`[10]` 0 both, 1 this half only; statuses 4 no answer, 5 the other half doesn't wipe), since otherwise the other half's files copy back; INFO's wipe flags for either half; `_IDENT` byte 6 at 3 |
@@ -133,6 +134,29 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.46.0 (2026-12-24, the input test)
+
+- minor; **both halves**: firmware.c's sync rpc carries the slave's map (`input_test_view_t`, by size and tag), no
+  new rpc. Host: none. No `EE_CLR`: nothing saved changes (the post-wipe marker is a word of CCM RAM, beside the
+  wipe's and rom_link.c's, kept over a reset but not a power cut).
+- `input_test.c` (input-test.md, phase 2): while it's on, `pre_process_record_user` hands every key and encoder record
+  to the test first and drops it, so no keycode, layer, tap / hold, combo, macro, haptic or key click happens, and a
+  new weak keyboard hook, `kb_ball_report_user` (`arcboard_mk22.c`, each ball's report before the layers' settings),
+  has both balls' reports emptied. Each half's 47 inputs (24 keys, 5 thumbs, 3 paddles, 5 dpad, 3 encoders both ways,
+  the ball four ways at 5 mm of roll) light on that half's screen, the left mirrored; a key down now is white, a
+  registered one green, and two keys that went down in the same ms twice are orange (a short, perhaps). Ends with
+  `ALL 94 OK` for 5 s, or by holding any key 3 s; input stays off until every key is up.
+- Starts from `DIAG`'s new `INPUTS` line (right), which then shows the last result, and by itself on the boot after a
+  factory wipe (title `AFTER WIPE: TEST INPUTS`), again after the host's settings reboot that follows a wipe that
+  keeps the settings. A power cut, or the test's end, clears that.
+- The qmk console (the half on USB): a line at the start and why, a line per input as it first registers with the
+  count, a line for a matrix position that isn't a key going down, one for each suspected short, and a closing line
+  (all ok, or the first 8 untested and how many more).
+- The slave: its map comes from the master on change and every 500 ms; with none for 1.5 s it says `NO LINK` / `can't
+  test this half` (link down), or leaves the test (the link's up: the master was reset).
+- Cost: ~0 scans while off (a check per record and per ball report, a branch per pass). While on, typing and mousing
+  are off, so the floor doesn't apply: a timer read per pass and up to 6 cells redrawn per frame (estimated).
 
 ### 5.45.0 (2026-12-24, glitch counters)
 

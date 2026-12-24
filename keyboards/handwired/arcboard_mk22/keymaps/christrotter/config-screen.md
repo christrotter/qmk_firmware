@@ -46,6 +46,7 @@ BALL     ok               live, one line per check
 HAPTIC   ok
 LINK     ok
 KEYS     ok
+INPUTS   not run  >run    live: the input test's last result; right starts it
 SPARKLE  <palette>        live; left/right change it
 EE 1400 L12 B0 R0 V0      (only with STORAGE_EEPROM)
 FLASH    ok 46ms          live
@@ -89,6 +90,7 @@ DRAGSCRL 100              live; left/right change it
 | `HAPTIC` | the DRV2605L: its status register over I2C, which carries the chip's id (7 for a DRV2605L) | `ok` | `FAIL no answer`: nothing on the I2C bus at its address (the loom, the haptic board, its supply). `FAIL id <n>`: something answered that isn't a DRV2605L |
 | `LINK` | the split link: the other half there and on the same build (`firmware.c`'s swap), live. `wait` for 10 s after boot while it comes up | `ok` | `FAIL link down`: the split cable, or the other half isn't running. `FAIL mismatch`: flash both halves |
 | `KEYS` | this half's keys with nothing held: each run waits for every key to be up for 0.5 s; `wait: let go` until then | `ok` | `FAIL R<row>C<col>`: that position read closed for the whole 5 s, a stuck switch or a row shorted to a column (`+<n>` more). Row and column are this half's own, 0-10 and 0-5, in `keyboard.json`'s pin order (the left half's matrix rows; the right's minus 11) |
+| `INPUTS` | the input test (`input_test.c`, since 5.46.0): right on this line starts it, taking both screens over with a map of each half and turning input to the Mac off until it ends (every input registered, or any key held 3 s). Then the last result: `not run`, `all ok`, or how far it got of 94. Each half shows the same count | `not run`, or `all ok` after a test | `<n>/94`: the test ended with inputs untested; the qmk console's closing line names them |
 | `SPARKLE` | the saved sparkle palette, redrawn when it changes | the one you picked | `?`: a saved number past the end of the palette list |
 | `EE` | issue 35's diagnostic (since 4.3.1, to come out once it's solved): `EE <keymap> L<entries> B<erases> R<reads> V<writes>`, below | `1400`, `L` about 7 or more, the rest `0` | see below |
 | `FLASH` | this half's SPI flash self-test, a few seconds after boot (`storage.c`) | `ok <ms>`: a 4 KB erase took that long (45-46 ms when it was first checked) | `testing` until it runs. `id <hex>`: wrong or no chip. `stuck busy`, `erase slow`, `not blank`, `write slow`, `verify bad`: the step that failed |

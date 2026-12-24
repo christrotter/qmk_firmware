@@ -31,6 +31,7 @@
 #include "custom_keycodes.h"
 #include "rom_link.h"
 #include "selftest.h"
+#include "input_test.h"
 
 #if defined(POINTING_DEVICE_ENABLE)
     #include "pointing.c"
@@ -56,6 +57,7 @@ void keyboard_post_init_user(void) {
     custom_keycodes_post_init(); // before the layers overlay: its file's keycode section is checked against the factory's
     firmware_post_init();
     selftest_post_init(); // after firmware.c, whose swap its LINK check reads
+    input_test_post_init(); // after a factory wipe, the input test starts by itself
 #if defined(HAPTIC_ENABLE)
     haptics_post_init();
 #endif
@@ -80,6 +82,7 @@ void keyboard_post_init_user(void) {
 void housekeeping_task_user(void) {
     firmware_task();
     selftest_task();
+    input_test_task();
     telemetry_task();
     if (is_keyboard_master()) {
         custom_keycodes_task();
@@ -126,8 +129,10 @@ tap_dance_action_t tap_dance_actions[] = {
 };
 #endif
 
-// keys after an undecided tap / hold wait for it (custom_keycodes.c)
+// the input test takes every key and encoder record while it's on, before anything else sees it (input_test.c); keys
+// after an undecided tap / hold wait for it (custom_keycodes.c)
 bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
+    if (input_test_record(record)) return false;
     return custom_keycodes_pre_process(keycode, record);
 }
 

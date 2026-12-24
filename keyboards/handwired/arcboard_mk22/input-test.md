@@ -7,7 +7,7 @@ Two checks for a newly built or repaired board, both on the keyboard itself, bot
 
 A third check, the outputs (leds, screens, piezo, haptic motor), needs eyes and ears and comes later (Phases).
 
-Status: **phase 1 (the self-test) built 2026-12-23, firmware 5.44.0, not yet checked on the board.** Phase 2 planned. Firmware only for phases 1-2. Replaces the first plan of the same day, which put the input test in the menu-bar app: the user agreed (2026-12-23) to put the self-test first and keep both on the keyboard. The board then needs no host to be checked, which matters on a first build, and needs no new `_IDENT` page (its 20 feature bytes are full). The app view is kept as a later phase.
+Status: **phase 1 (the self-test) built 2026-12-23, firmware 5.44.0, checked on the board 2026-12-24 (both halves flashed, every line `ok`; the fault cases not yet tried). Phase 2 (the input test) built 2026-12-24, firmware 5.46.0, checked on the board the same day (both halves flashed; works).** Firmware only for phases 1-2. Replaces the first plan of the same day, which put the input test in the menu-bar app: the user agreed (2026-12-23) to put the self-test first and keep both on the keyboard. The board then needs no host to be checked, which matters on a first build, and needs no new `_IDENT` page (its 20 feature bytes are full). The app view is kept as a later phase.
 
 ## Why two checks
 
@@ -73,6 +73,8 @@ Pressing the dpad to start a run from `DIAG` holds a key, and at boot the bootma
 
 ## 2. The input test
 
+As built (`keymaps/christrotter/input_test.c`, the map in `input_map.c`, which `ui.c` includes).
+
 ### What it tests
 
 Every input the master sees:
@@ -81,58 +83,61 @@ Every input the master sees:
 |---|---|---|---|
 | keys: 24 + 5 thumbs + 3 paddles + 5 dpad (`LAYOUT`) | 37 | 74 | pressed once |
 | encoder directions: 2 top + 1 ring, each way | 6 | 12 | turned at least one detent that way |
-| trackball directions: up, down, left, right | 4 | 8 | rolled past `INPUT_TEST_BALL_COUNTS` that way |
+| trackball directions: up, down, left, right | 4 | 8 | rolled `INPUT_TEST_BALL_MM` (5) that way, net: counts at the sensor's cpi now, so the scroll ball's low cpi needs no setting of its own |
 | **total** | **47** | **94** | |
 
 Each direction counts on its own: a broken encoder line or a bad sensor axis often shows as one direction working and not the other.
 
 ### Starting and ending
 
-- **Starts** from `DIAG`'s `INPUTS` line (below), and by itself on the first boot after a factory wipe (`bootloader.md`; the user, 2026-12-23), since that's a new or rebuilt board. Then both screens say why (`INPUT TEST` / `after a factory wipe` over the map), and the qmk console says so too (`inputtest: started after a factory wipe`), with how to leave it.
+- **Starts** from `DIAG`'s `INPUTS` line (below), and by itself on the first boot after a factory wipe (`bootloader.md`; the user, 2026-12-23), since that's a new or rebuilt board. Then both screens' titles say why (`AFTER WIPE: TEST INPUTS`), and the qmk console says so too (`inputtest: started after a factory wipe: ...`), with how to leave it.
+- **After a wipe that keeps the settings** (the Bootloader run's default), the host writes the settings back and reboots the half on USB a few seconds later (`bootloader.md`). So the wipe boot leaves a marker in CCM RAM (`INPUT_TEST_MARKER_ADDR`, `0x1000FFF4`, beside the wipe's and rom_link.c's words; kept over a reset, not a power cut), and the test starts again on that reboot rather than vanishing. The test's end clears it. Only the master starts the test; the slave follows its map.
 - **Ends** when:
-  - every input on both halves has registered: `ALL 94 OK` on both screens for `INPUT_TEST_DONE_MS` (5000), then back to the config screen;
+  - every input on both halves has registered: `ALL 94 OK` on both screens for `INPUT_TEST_DONE_MS` (5000), then back to the config screen (or the normal screen, after a wipe);
   - any one key is held for `INPUT_TEST_EXIT_HOLD_MS` (3000): it still counts as tested. This needs only one working key, so a board with dead keys can still leave;
   - a replug or reset (the test isn't saved).
-- Ending clears every mark, so the next run starts dark.
-- **The qmk console**, the backup as for the self-test: a line when the test starts (and why), a line for each input as it first registers (`inputtest: left R2C3`, `inputtest: right ring cw`, `inputtest: left ball up`), the count every 10, and a closing line: all 94 ok, or what was left untested when it ended (by name, up to a line's worth, then a count).
+- Ending clears every mark, so the next run starts dark. Input stays off after the end until every key is up (`let go of keys`), so QMK sees no release of a press it never had.
+- **The qmk console**, the backup as for the self-test (the half on USB): a line when the test starts (and why), a line for each input as it first registers, with the count (`inputtest: left key R2C3, 12/94`, `inputtest: right ring cw, 13/94`, `inputtest: left ball up, 14/94`; matrix inputs with their half-local position), a line for a matrix position that isn't a key going down (`... R7C3 went down, which isn't a key: a short?`), one per suspected short, and a closing line: `all 94 ok`, or `ended at 80/94; untested:` and the first 8 by name, then `+N more`.
 
 ### Dropping input
 
 While the test is on, nothing reaches the Mac and nothing on the keyboard acts on input.
 
 - **Keys and encoders:** `pre_process_record_user` (keymap.c) returns false for every record, first thing, before `custom_keycodes_pre_process`. QMK calls it from `action_exec` before tap-hold (`action_tapping_process`) and combos (`pre_process_record_quantum`, in `quantum/action.c` and `quantum/quantum.c`), and encoder map turns go through `action_exec` too (`quantum/encoder.c`). So keycodes, tap/holds, combos, macros, layers, haptics, the piezo's key clicks and `ui_keypress` all stop. Each dropped record is also the test's report: `event.type` and `event.key` give the matrix position, or the encoder and its direction, with no tap-hold delay. Only the master sees records, and it sees both halves' (the slave's rows and encoders come over the split link).
-- **Trackballs:** `pointing_device_task_combined_kb` (`arcboard_mk22.c`) sees each ball's report separately, after QMK's rotation and inversion, before `apply_ball`. A new weak keyboard hook `bool kb_ball_report_user(uint8_t ball, report_mouse_t *report)` is called for each ball first. `input_test.c` defines it, notes the motion and returns false while the test is on, and the keyboard then empties that ball's report and `report_for_auto_mouse`: no pointer, no scrolling, no drag-scroll, no auto mouse layer. Keyboard code stays independent of the keymap (the hook's default returns true).
-- **Entry and exit:** `clear_keyboard()` on both (no stuck keys, mods or mouse buttons), and the layer state saved at entry and put back at exit, so `_MGMT` (on, to reach the config screen) comes back as it was.
-- **Shorts:** two positions going down in the same scan, more than once, mark both `?` on the map: likely a row-to-row or column-to-column short (or two fingers, so not a fail).
+- **Trackballs:** `pointing_device_task_combined_kb` (`arcboard_mk22.c`) sees each ball's report separately, after QMK's rotation and inversion, before `apply_ball`. A weak keyboard hook `bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t *report)` is called for each ball first, with the sensor's cpi now. `input_test.c` defines it, notes the motion and returns false while the test is on, and the keyboard then empties that ball's report before `apply_ball`, so `report_for_auto_mouse` is empty too: no pointer, no scrolling, no drag-scroll, no auto mouse layer. Keyboard code stays independent of the keymap (the hook's default returns true). A ball rolled during the test doesn't count as activity for the screen timeout (keys and encoders do).
+- **Entry and exit:** `clear_keyboard()` at both (no stuck keys, mods or mouse buttons). The layers aren't touched: no record reaches them, so `_MGMT` (on, to reach the config screen) is still on at the end. The first plan saved and restored the layer state; that would have brought back an auto mouse layer that timed out meanwhile.
+- **Shorts:** a key going down in the same ms as the key before it, twice for the same pair, marks both orange on the map: likely a row-to-row or column-to-column short (or two fingers, so not a fail). A matrix position with no key going down is reported on the console only.
 
 ### The screens
 
-Each half draws its own half, mirrored for the left as on the board (the left's paddles run outer to inner):
+Each half draws its own half, the right as seen from above (inner side to the left), the left its mirror, as the app does. Laid out after the app's device definition (qmk-hid-host `devices/arcboard_mk22.json`) but schematic: the dpad, the ball and the display overlap there, so they're spread out here. As built (the right half, 240 x 280):
 
 ```
- INPUT TEST    keys off
- [][][][][][]              4 x 6 keys
- [][][][][][]
- [][][][][][]
- [][][][][][]
- [ ][ ][ ][ ][ ]           thumbs
- | | |                     paddles
-   ^       <(T)>   <(R)>   dpad, top encoders, ring
- < o >       ^
-   v       < @ >           trackball, four ways
-             v
- 41 / 47    hold a key 3s to quit
+ INPUT TEST    keys off      (after a wipe: AFTER WIPE: TEST INPUTS)
+ ────────────────────────
+  ▢     ▲  ▢▢▢▢▢▢            dpad, upper wheel, keys (outer columns lower)
+ ▢▢▢    ▼  ▢▢▢▢▢▢
+  ▢     ▲  ▢▢▢▢▢▢            lower wheel
+        ▼  ▢▢▢▢▢▢
+               ▬ ▬ ▬         paddles
+             ▢      ▲
+ ▢       ▢ ▢     ◀ ○ ▶       thumbs; the ball, four ways
+      ▢ ▢           ▼
+     ◀  ▶                    the ring
+ 41/94  hold 3s: quit        (link down: other: no link; at the end: let go of keys)
 ```
 
-- untested: an outline; held now: filled bright; tested: filled dim green; suspected short: `?`.
-- An encoder is two arrows, one each way. The ball is four arrows around it.
-- The geometry is a table in the drawing's file, laid out from `LAYOUT`'s rows as the app's `LayerBoardView.swift` does. The final look is decided on the board.
-- Drawn whole once on entry (a one-off screen, which `CLAUDE.md`'s display rule allows). After that only a changed cell is redrawn, a few per frame. Back to the normal screen in full on exit.
-- The slave's map: the master sends the slave its half's held and tested bits on change, with a resend every 500 ms. That's 47 + 47 bits plus a short flag per position. QMK's 32 split transactions are all taken, so it rides an existing rpc told apart by size and tag, as the self-test's does (firmware.c's sync, or the ui sync; an entry in `build_info.py`'s `RPC_PAYLOADS` either way). With the link down, the slave's screen says `link down: this half can't be tested`, and the master's map still works.
+- untested: an outline; down now: filled white; registered: filled green; suspected short: orange.
+- An encoder is two arrows, clockwise first: the wheels up and down (which way is clockwise on the board isn't checked: the map only needs both to light), the ring left and right. The ball is four arrows around it. In the left half's mirror the ball's and the ring's arrows keep their meaning (left points left).
+- The count is both halves', of 94.
+- The geometry is a table in `input_map.c`. The final look is decided on the board.
+- Drawn whole once on entry (a one-off screen, which `CLAUDE.md`'s display rule allows). After that only a changed cell is redrawn, up to `INPUT_TEST_CELLS_PER_FRAME` (6) a frame. The screen it came from comes back in full on exit, after the usual fade.
+- `ALL 94 OK` and `NO LINK` are bands across the middle; the cells under one are drawn when it goes.
+- The slave's map: the master sends the slave its half's view (`input_test_view_t`, 22 bytes: state, reason, total, and the held, registered and suspect bits) on change (at most every 30 ms) and every `INPUT_TEST_SYNC_MS` (500) while the test is on, then once more when it's over. QMK's 32 split transactions are all taken, so it rides firmware.c's sync rpc, told apart by size and tag, as the self-test's does (`build_info.py`'s `RPC_PAYLOADS` lists it). With none for `INPUT_TEST_SLAVE_TIMEOUT_MS` (1500) mid-test, the slave says `NO LINK` / `can't test this half` while the link is down; if the link is up and nothing comes, the master was reset, and the slave leaves the test. The master's map works with the link down, its footer saying `other: no link`.
 
 ### Settings
 
-In the keymap `config.h`, each with units: `INPUT_TEST_BALL_COUNTS` (counts in one direction before it lights; set on the board so a deliberate roll lights it and a resting hand doesn't), `INPUT_TEST_EXIT_HOLD_MS`, `INPUT_TEST_DONE_MS`, and the `SELFTEST_*` above.
+In the keymap `config.h`, each with units: `INPUT_TEST_BALL_MM` (5: mm rolled one way, net, before it lights; set on the board so a deliberate roll lights it and a resting hand doesn't), `INPUT_TEST_EXIT_HOLD_MS` (3000), `INPUT_TEST_DONE_MS` (5000), `INPUT_TEST_SYNC_MS` (500), `INPUT_TEST_SLAVE_TIMEOUT_MS` (1500), `INPUT_TEST_CELLS_PER_FRAME` (6), `INPUT_TEST_MARKER_ADDR`, and the `SELFTEST_*` above. The map's colours (`INPUT_TEST_*_COLOUR`) default in `input_map.c`.
 
 ## `DIAG` on the config screen
 
@@ -145,7 +150,7 @@ BALL     ok
 HAPTIC   FAIL no answer
 LINK     ok
 KEYS     ok
-INPUTS   start        >   right: start the input test (phase 2)
+INPUTS   not run  >run    right: start the input test; then the last result (all ok, or 80/94)
 SPARKLE  <palette>
 ...                       the lines there before
 FLASH    ok 46ms          (the existing line, counted in SELFTEST)
@@ -159,10 +164,11 @@ Each half shows its own results. `SELFTEST` counts this half's checks, `FLASH` i
 |---|---|
 | the checks, their results, the boot and on-demand runs, the console lines, the rpc for the slave's results | keymap `selftest.c` / `.h`, compiled through `rules.mk` (built) |
 | the rpc's hook | firmware.c's `fw_sync_handler`, calling `selftest_rpc` (built) |
-| the input test: state, the gate, the ball hook, the slave sync | keymap `input_test.c` / `.h`, compiled through `rules.mk` |
-| the per-ball hook | `arcboard_mk22.c`'s `pointing_device_task_combined_kb`, weak `kb_ball_report_user` |
-| the gate | `pre_process_record_user` in keymap.c, a call into `input_test.c` |
-| the `DIAG` lines, the failure band, the map screen | `ui.c` for the lines and band; the map in its own drawing file if it grows past a screen's worth (decided at build) |
+| the input test: state, the gate, the ball hook, the slave sync, the console lines, the post-wipe start | keymap `input_test.c` / `.h`, compiled through `rules.mk` (built) |
+| the per-ball hook | `arcboard_mk22.c`'s `pointing_device_task_combined_kb`, weak `kb_ball_report_user` (built) |
+| the gate | `pre_process_record_user` in keymap.c, a call into `input_test.c` (built) |
+| the slave's map rpc's hook | firmware.c's `fw_sync_handler`, calling `input_test_rpc` (built) |
+| the `DIAG` lines, the failure band, the map screen | `ui.c` for the lines, the band and the screen; the map in `input_map.c`, `#include`d by `ui.c` (built) |
 | the run counter for the slave | `ui_state_t` (already in the ui sync; built) |
 | settings | keymap `config.h` |
 
@@ -171,16 +177,17 @@ Each half shows its own results. `SELFTEST` counts this half's checks, `FLASH` i
 - **At boot:** one I2C read and a matrix sample every 64 passes for about half a second: **~0 scans** (estimated).
 - **Every pass:** a counter; every 64th pass a timer read and the live checks (LINK, FLASH: a few comparisons): **~0 scans** (estimated). On the master, while the other half's results are outstanding, one split transaction every 500 ms: ~0 scans averaged, a ~1 ms stall each (estimated).
 - **Normal use:** a bool check per key record and per pointing task: **~0 scans** (estimated).
-- **During the input test:** cell redraws on change, and the slave sync on change. Typing and mousing are off, so the 1,000 scans/s floor doesn't apply. Estimated **-50 to -150 scans while inputs change**, ~0 while idle.
+- **Normal use, the input test's part:** a state check per record and per ball report, a branch per pass: **~0 scans** (estimated).
+- **During the input test:** a timer read per pass, cell redraws on change (a filled arrow is a line per pixel row, so up to ~100 small SPI writes a frame at 6 cells), and the slave sync on change. Typing and mousing are off, so the 1,000 scans/s floor doesn't apply. Estimated **-50 to -150 scans while inputs change**, ~0 while idle.
 
 ## Release
 
-Minor for each phase: phase 1 is 5.44.0. Nothing saved changes: **no `EE_CLR`**. Both halves must be flashed: the ui sync's struct changes and firmware.c's rpc carries a new payload (phase 1), and phase 2 adds another payload.
+Minor for each phase: phase 1 is 5.44.0, phase 2 5.46.0. Nothing saved changes: **no `EE_CLR`**. Both halves must be flashed: the ui sync's struct changes and firmware.c's rpc carries a new payload (phase 1), and phase 2 adds another payload.
 
 ## Phases
 
-1. **Self-test**: `selftest.c`, the `DIAG` lines and `SELFTEST` run, the boot failure band, the ui sync run counter, the console lines. **Built 2026-12-23 (5.44.0), not yet checked on the board.**
-2. **Input test**: `input_test.c`, the gate, the ball hook, the map, the slave's map over an existing rpc, `DIAG`'s `INPUTS`, the start after a factory wipe, the console lines.
+1. **Self-test**: `selftest.c`, the `DIAG` lines and `SELFTEST` run, the boot failure band, the ui sync run counter, the console lines. **Built 2026-12-23 (5.44.0), checked on the board 2026-12-24 (all ok; the fault cases not yet tried).**
+2. **Input test**: `input_test.c`, the gate, the ball hook, the map, the slave's map over an existing rpc, `DIAG`'s `INPUTS`, the start after a factory wipe, the console lines. **Built 2026-12-24 (5.46.0), checked on the board the same day.**
 3. **Output check** (later): from `DIAG`, step through each led segment (keys, thumbs, dpads, encoders, fins, wing panel) in white, a screen pattern, a piezo tone and a haptic buzz on each half, the user answering each with a key (yes/no), the input test's gate still on.
 4. **In the menu-bar app** (later, if wanted): the self-test results and the input test map in a tab, from a keyboard-to-host packet. Needs `_IDENT` page 2 first: a flag bit (`0x04` in byte 10) saying there's a page 2, and `BA CE 12 02` to ask for it, so older firmware costs no timeout. The foot pedals could join here.
 
@@ -195,7 +202,10 @@ Both halves flashed.
   - hold a key through a `DIAG` run: `KEYS wait`, then `FAIL R?C?` after 5 s;
   - unplug the split cable: `LINK FAIL link down` on both;
   - the band shows at boot with a failure and goes when the config screen opens.
-- **Input test:** start it from `DIAG`. Typing, encoders, both balls and the paddles do nothing on the Mac (a text field open, the pointer still, the fins' layer unchanged). Each input lights its mark on its own half's screen. Both reach 47, `ALL 94 OK`, and the keyboard works again. Then start it again and hold a key 3 s: it ends and the keyboard works. Unplug the split cable mid-test: the slave says it can't be tested.
+- **Input test** (checked on the board 2026-12-24: works): start it from `DIAG` (`INPUTS`, right), with `qmk console` open. Typing, encoders, both balls and the paddles do nothing on the Mac (a text field open, the pointer still, the fins' layer unchanged). Each input lights its mark on its own half's screen, white while held, then green, and the console prints it with the count. Every key on its own half's map in the right place (the left mirrored), each wheel's two arrows and the ring's two, each ball's four. All 94: `ALL 94 OK`, then back to the config screen and the keyboard works; `INPUTS` reads `all ok`. Then start it again and hold a key 3 s: it ends (the console lists what was untested), the keyboard works once the key is let go, and no stray key or layer change reaches the Mac. Unplug the split cable mid-test: the slave says `NO LINK`, the master's footer `other: no link`; plug it back: the slave's map comes back.
+- **After a wipe:** a factory wipe from the Bootloader sub-tab (on the bench board, never the active one): the test starts by itself with `AFTER WIPE: TEST INPUTS`, and again after the settings reboot if the run kept them. Holding a key 3 s ends it; a reset afterwards doesn't start it again.
+- **Tuning:** `INPUT_TEST_BALL_MM`: a hand resting on a ball shouldn't light anything; a deliberate roll should.
+- **Wrong if (input test):** a key lights another position, or its mirror; a direction lights with the ball untouched; anything reaches the Mac; the keyboard stays dead after the end; the slave stays on its map after the master is replugged.
 - **Wrong if:** a working chip reads `FAIL` (a working DRV2605L reading `FAIL id <n>` means the id is wrong, not the chip); one unplugged reads `ok`; a key held at boot is reported stuck after being released; the console misses a half; any input reaches the Mac during the test; the keyboard stays dead after the test ends; a ball direction lights with the ball untouched.
 
 ## Open questions

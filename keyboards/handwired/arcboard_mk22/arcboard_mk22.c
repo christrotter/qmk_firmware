@@ -243,7 +243,20 @@ static void apply_ball(report_mouse_t* report, kb_ball_t ball) {
 // auto mouse only sees the combined report, so remember the movement that may raise it
 static report_mouse_t report_for_auto_mouse;
 
+__attribute__((weak)) bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t* report) {
+    return true;
+}
+
+// a ball the keymap doesn't want this time moves nothing
+static void ball_hook(report_mouse_t* report, kb_ball_t ball) {
+    if (kb_ball_report_user(ball, ball_cpi(ball), report)) return;
+    report->x = report->y = 0;
+    report->h = report->v = 0;
+}
+
 report_mouse_t pointing_device_task_combined_kb(report_mouse_t left_report, report_mouse_t right_report) {
+    ball_hook(&left_report, KB_BALL_LEFT);
+    ball_hook(&right_report, KB_BALL_RIGHT);
     apply_ball(&left_report, KB_BALL_LEFT);
     apply_ball(&right_report, KB_BALL_RIGHT);
     // the right ball raises it as before, scrolling or not; the left only as a pointer (a layer's)

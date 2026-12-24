@@ -112,6 +112,9 @@ enum userspace_layers {
     // the settings with no layer setting anything: right pointer, left scroll, config.h's divisor and automouse
     void kb_pointing_defaults(kb_pointing_t *p);
     void kb_set_pointing(const kb_pointing_t *p);
+    // each ball's report on the master, before the layers' settings, with its sensor's cpi now. false empties it: no
+    // pointer, scroll or auto mouse from that ball (the keymap's input test). the default keeps every report
+    bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t *report);
 #endif // POINTING_DEVICE_ENABLE
 
 bool kb_get_super_alt_tab_state(void);

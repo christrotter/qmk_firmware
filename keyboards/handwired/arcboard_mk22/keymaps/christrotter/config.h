@@ -176,6 +176,16 @@ extern const bool custom_keycodes_runtime;
 #define SELFTEST_I2C_TIMEOUT_MS 10    // ms for the haptic driver's status read; a missing chip nacks at once, a stuck bus takes this long
 #define SELFTEST_BAND_MS 60000        // ms from boot the failure band can show for, unless the config screen is opened first
 
+// the input test (input_test.c, input-test.md): every key, encoder direction and ball direction drawn on each half's
+// screen as it's used, with input to the mac off, from DIAG or by itself after a factory wipe
+#define INPUT_TEST_BALL_MM 5              // mm of ball surface rolled one way (net) before that direction lights; a resting hand moves less
+#define INPUT_TEST_EXIT_HOLD_MS 3000      // ms any one key is held to quit
+#define INPUT_TEST_DONE_MS 5000           // ms ALL OK stays up before the test ends by itself
+#define INPUT_TEST_SYNC_MS 500            // master: ms between resends of the slave's map while the test is on
+#define INPUT_TEST_SLAVE_TIMEOUT_MS 1500  // slave: ms without the master's map before it says the link is down, or ends the test if the link's up
+#define INPUT_TEST_CELLS_PER_FRAME 6      // map cells redrawn per frame at most, so a burst of input doesn't stall a scan
+#define INPUT_TEST_MARKER_ADDR 0x1000FFF4u // ccm ram's third-to-last word (beside the wipe's and rom_link.c's): a test started after a wipe outlasts the host's settings reboot
+
 // a host sync on the board (sync_ui.c, keyboard-files.md): the fins fill front to back as a progress bar, and the
 // slave's message area says what's happening. the bar's expected time is the larger of SYNC_MIN_MS and the bytes at the
 // last sync's speed; each fin is a quarter of it
