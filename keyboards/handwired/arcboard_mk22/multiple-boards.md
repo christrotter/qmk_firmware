@@ -73,12 +73,12 @@ The runtime `*-status.json` files stay where they are and describe the active bo
 ### Build & Flash
 
 - A flash targets the active board only. The bootloader request already goes over the active board's HID connection.
-- **Finding its drive**: with two boards, two tinyuf2 drives could be mounted. Phase 3 matches the drive by its USB serial: tinyuf2 on the STM32F4 uses the chip id as its serial (to be checked on the board), so it's the same serial the half had in QMK. Until then, while more than one mk22 is plugged in, the preflight's `One board` check fails ("unplug the one you're not flashing"), rather than guess.
+- **Finding its drive**: with two boards, two tinyuf2 drives could be mounted. Phase 3 matches the drive by its USB serial. tinyuf2's serial isn't QMK's: it's 6 bytes mixed from the chip id, as 12 hex characters (`~/git/tinyuf2` `ports/stm32f4/boards.c`, `board_usb_get_serial`: `uid[11]`, `uid[10]+uid[2]`, `uid[9]`, `uid[8]+uid[0]`, `uid[7]`, `uid[6]`, the uid bytes in the order QMK's serial prints them). The host can work it out from a half's chip id: `4C004100165135333837303700000000` is `377137843335` in the bootloader, `4C0042…` is `377237843335` (computed, not yet seen on the board). Until then, while more than one mk22 is plugged in, the preflight's `One board` check fails ("unplug the one you're not flashing"), rather than guess.
 - Moving the cable mid-run: with phase 2 the board id carries across. In phase 1 the run already knows which board it is flashing, so while it waits for the other half it accepts a mk22 that is (a) a serial it hasn't seen, (b) on the run's new image crc, and (c) the only new one. It then records that serial as the same board.
 
 ## Phases
 
-1. **Host and app: pick by serial, per-board state; firmware 5.41.0's config screen and INACTIVE.** Built 2026-12-22, not yet checked on the board. This makes two boards safe.
+1. **Host and app: pick by serial, per-board state; firmware 5.41.0's config screen and INACTIVE.** Built 2026-12-22, checked on the board 2026-12-24 (two mk22s plugged in, `4C0041…` and `4C0042…`: the one not picked shows INACTIVE in blue, and GENERAL shows both halves' serials). This makes two boards safe.
    - The `serial` field, the device listing and `usb-devices.json`.
    - The per-board folders and the migration.
    - The Settings popup, the serial in the devices list, and the no-board-picked band.
@@ -99,5 +99,5 @@ The runtime `*-status.json` files stay where they are and describe the active bo
 
 ## Open questions
 
-- Does tinyuf2 on this board report the chip id as its USB serial? To check: put one half in the bootloader and read `ioreg -p IOUSB -l | grep -i serial`.
+- Answered 2026-12-24: tinyuf2 doesn't report QMK's serial (see Build & Flash above). The user's `ioreg -p IOUSB -l | grep -i serial` with a half in the bootloader showed only the other board, not the half in the bootloader. Not explained yet; the next look is `ioreg -r -c IOUSBHostDevice -l -w0 | grep -E '"(USB Product Name|USB Serial Number)"'` with a half in tinyuf2, expecting `377137843335` or `377237843335`.
 - Should the inactive board get anything from the host at all, such as the clock? Recommended: no. Opening it would make it a second device on every broadcast (the relay, profile acks), which is the problem this design avoids.
