@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.48.0 | 2026-12-24 | the board id | minor | no | yes | `_FIRMWARE` `FW_UID` (`0x0B`): the half on USB gives both halves' chip ids and which is the left, so the host keys a board by its left half's id and moving the cable keeps the same board (multiple-boards.md, phase 2); `_IDENT` byte 4 at 2 |
 | 5.47.0 | 2026-12-24 | input test: success sounds, first boot, new map | minor | yes | no | `THIS HALF / INPUTS OK` and a short major trill when a half's inputs are all in, `ALL / INPUTS OK` and a duet twice as long when both are; starts by itself on a board's first boot too; the map's title and footer centred and the counter gone, thicker paddles, the ball a circle with four arcs inside, in the thumbs' arc, the encoders as split thick arcs |
 | 5.46.0 | 2026-12-24 | the input test | minor | yes | no | every key, encoder direction and ball direction lights on a map on its own half's screen, with input to the Mac off; from DIAG (`INPUTS`, right) and by itself after a factory wipe; quit by holding any key 3 s; every input on the qmk console (input-test.md, phase 2) |
 | 5.45.0 | 2026-12-24 | glitch counters | minor | no | no | the config screen's DIAG tab counts since boot each time the normal panel was swapped out (`GLITCH`: no-connection panel, flash-run stripes, mismatch band, self-test band) and shows the longest wait for the other half (`LINK GAP`), to find the slave's screen flicker (issue 44) |
@@ -135,6 +136,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.48.0 (2026-12-24, the board id)
+
+- minor; **the half on USB** answers it, so the link is unchanged (the halves have swapped chip ids since 5.41.0).
+  Flash both anyway, so either half can be on USB; until then the FIRMWARE MISMATCH band shows. Host: qmk-hid-host
+  keys boards by board id (an older host never asks). No `EE_CLR`: nothing saved changes.
+- `_FIRMWARE` `FW_UID` (`0x0B`, no key): reply `[6]` flags (`0x01` the other half's id is known, `0x02` this half is
+  the left), `[7..18]` this half's 12-byte chip id, `[19..30]` the other's, zero until the halves have swapped them.
+  The bytes are in the order QMK's USB serial prints them, so the left half's id with `00000000` after it is that
+  half's serial.
+- `_IDENT` byte 4 (firmware info) at 2.
 
 ### 5.47.0 (2026-12-24, input test: success sounds, first boot, new map)
 

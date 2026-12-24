@@ -52,7 +52,7 @@
 #define FW_ACTION_DELAY_MS 50 // a reboot or the bootloader waits this long after its reply, so the reply gets out
 
 // requests (data[3]) of the host's _FIRMWARE packets; replies echo data[3..5]
-enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06, FW_FLASH_RUN = 0x09, FW_FACTORY_WIPE = 0x0A }; // and rom_link.h's 0x07, 0x08
+enum { FW_INFO = 0x01, FW_SCHEMA = 0x02, FW_SETTINGS_READ = 0x03, FW_SETTINGS_WRITE = 0x04, FW_REBOOT = 0x05, FW_BOOTLOADER = 0x06, FW_FLASH_RUN = 0x09, FW_FACTORY_WIPE = 0x0A, FW_UID = 0x0B }; // and rom_link.h's 0x07, 0x08
 enum { FW_OK = 0, FW_BAD_RANGE = 1, FW_BAD_KEY = 2, FW_UNSUPPORTED = 3, FW_OTHER_NO_ANSWER = 4, FW_OTHER_NO_WIPE = 5 };
 #define FW_INFO_FORMAT 1
 #define FW_READ_MAX 22  // settings bytes in one read reply
@@ -471,6 +471,17 @@ void firmware_receive(const uint8_t *data) {
             out[6] = FW_UNSUPPORTED;
 #endif
             break;
+        case FW_UID: {
+            // reply [6] flags: 0x01 the other half's id is known, 0x02 this half is the left; [7..18] this half's
+            // chip id, [19..30] the other's (zero when not known). the host keys a board by its left half's id
+            // (multiple-boards.md, phase 2)
+            uint8_t other_id[FW_UID_LEN];
+            const bool other_known = firmware_other_uid(other_id);
+            out[6] = (other_known ? 0x01 : 0) | (is_keyboard_left() ? 0x02 : 0);
+            memcpy(&out[7], self_uid.id, FW_UID_LEN);
+            if (other_known) memcpy(&out[7 + FW_UID_LEN], other_id, FW_UID_LEN);
+            break;
+        }
         case FW_FLASH_RUN:
             // [6] 1 a flash run is under way, 0 it's over. no reply: the host resends it every 2 s while it's on
             flash_run    = data[6] == 1;

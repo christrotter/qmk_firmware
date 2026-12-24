@@ -23,7 +23,7 @@ If the host knew the board only by the USB half's serial, it would lose the acti
 
 **Board id**: the left half's chip id (`is_keyboard_left()`, the handedness pin), whichever half has USB. It stays the same when the cable moves, and the app can show it as one board. A half swapped onto another board makes a new board id. That's correct, since the pair really is a different board. The pedals get the same treatment later, by their left foot.
 
-To learn the board id the host needs the other half's chip id, which only the firmware can give (phase 2). Until then the host identifies a board by its USB half's serial, and the cable-moving case is handled as described under phase 1.
+To learn the board id the host needs the other half's chip id, which only the firmware can give (phase 2, 5.48.0's `FW_UID`). Before the host has learned it, a board is its USB half's serial, and the cable-moving case is handled as described under phase 1.
 
 ## Decisions (the user, 2026-12-22)
 
@@ -84,17 +84,24 @@ The runtime `*-status.json` files stay where they are and describe the active bo
    - The Settings popup, the serial in the devices list, and the no-board-picked band.
    - The Build & Flash preflight block.
    - `cargo test`: choosing between matching devices, the migration rules, a new board's first sync never pulling.
-2. **The board id** (both halves flashed, since the split link changes).
+2. **The board id**. Built 2026-12-24 (firmware 5.48.0 and qmk-hid-host), not yet checked on the board.
    - Done early, in 5.41.0 (the user wanted the other half on the config screen): the halves swap chip ids over `RPC_ID_USER_FW_SYNC` as a 12-byte `fw_uid_t`, told apart by its size since every split transaction is taken, and each config screen shows the other's serial or `link down`.
-   - A new `_FIRMWARE` subtype (`FW_UID`, `0x0A`) gives both halves' ids and which is left. Its `_IDENT` feature byte is added to `ident.md`'s table.
-   - The host keys boards by board id and keeps every serial it has seen for a board.
-   - The config screen shows the board id's short form.
+   - `_FIRMWARE` `FW_UID` (`0x0B`, 5.48.0; `0x0A` went to the factory wipe) gives both halves' ids and which is left, from the half on USB, so only it needs the new firmware. `_IDENT` has no byte left, so byte 4 (firmware info) goes to 2.
+   - The host keys boards by board id and keeps every serial it has seen for a board, as built:
+     - `boards.json` next to the config maps each serial seen to its board id (`boards.rs`: `learn`, `board_of`). The board id is written as the left half's serial (its 12 bytes in hex, then `00000000`), so a board first seen by its left half keeps its folder.
+     - The active board asks `FW_UID` on connect and with each INFO refresh (every 5 s) until a reply names the board (`FirmwareSync::ask_uids`). A right half whose link is down can't name it. An inactive board is asked every 5 s on its `_INACTIVE` thread, so a board is known before you pick it.
+     - The sync waits for that first ask, then keys its state by `board_of(serial)`, which is the serial until the id is learned. It checks every tick. When the id arrives, a folder kept under either half's serial is renamed to the board id if the board id has none yet (`Store::use_board`). If both exist, the board id's wins and the other stays where it is.
+     - The config's `serial` may be a board id or a serial. The watcher finds the half plugged in for either (`present_for`), as it does for the last-synced board. `usb-devices.json` gives each device's `board` and the entry's `active_board`.
+     - The app's Board popup lists boards by board id, one item per board whichever half has the cable. The live line names the right half when it's the one plugged in.
+     - Settings backups stay per serial (one folder per half, as phase 1 has it).
+     - `in_use()`, which the Bootloader tab's refusal uses, now covers both halves of the board picked in Settings.
+   - The config screen: no new line. The board id is the left half's serial, which GENERAL already shows on both halves (`SERIAL` on the left, `OTHER LEFT` and its serial on the right).
 3. **Build & Flash with two boards**: match the tinyuf2 drive by USB serial (via IOKit's IOMedia → USB device), and lift phase 1's block.
 4. **Pedals**: the same for the arcpedals_mk2 (a foot's id over its split link, the board id from the left foot), and their own flash path.
 
 ## Known gaps in phase 1
 
-- Moving the cable to the other half counts as a different board until phase 2: its sync has no base, so the first pass merges this Mac's files with the keyboard's instead of comparing against a base. Nothing is pulled without a base. A mid-run cable move during Build & Flash is the case to watch.
+- Moving the cable to the other half counts as a different board until phase 2 (built 2026-12-24; still true for a board on firmware before 5.48.0, and for a right half alone while its link is down): its sync has no base, so the first pass merges this Mac's files with the keyboard's instead of comparing against a base. Nothing is pulled without a base. A mid-run cable move during Build & Flash is the case to watch.
 - A board whose serial isn't set in the config and that this Mac has never synced with isn't opened while another board of its kind is plugged in. The band asks you to pick one.
 
 ## Open questions

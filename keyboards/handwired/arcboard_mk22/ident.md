@@ -41,7 +41,7 @@ Device to host:
 
 The reply describes the half the host is connected to. The keyboard's other half is still `_FIRMWARE`'s `INFO 1`, and a mismatch is still `_FIRMWARE`'s to report.
 
-A feature byte past `n` reads as 0, so a newer host reading an older firmware's reply sees the features it doesn't list as absent. Up to 20 features fit (bytes 12-31).
+A feature byte past `n` reads as 0, so a newer host reading an older firmware's reply sees the features it doesn't list as absent. Up to 20 features fit (bytes 12-31). All 20 are taken since 5.41.0 (byte 19), so a new feature has to raise an existing feature's version, as 5.48.0 did with byte 4 for `FW_UID`, until a format 2 of this packet adds a second reply.
 
 ### Features
 
@@ -53,7 +53,7 @@ One table for every device. A feature's version means the same on each: a device
 | 1 | custom keycodes (`_PROFILE` subtype `0x06`): lists its own keycodes for profiles | 1 = 3.0.0 | 1 | 0 (pedal slots take QMK keycodes only) |
 | 2 | keyboard files (`_FILES`, `0x0C`) | 1 = 3.4.0 base; 2 = `SYNC_BEGIN` / `SYNC_END` (3.6.0) | 2 | 0 |
 | 3 | the layers overlay (`_LAYERS`, `0x10`) | 1 = 5.11.0; 2 = encoder leds, entry kind 5 (5.17.0); 3 = the factory layers on the flash, `layers.bin` format 2 (5.18.0); 4 = each layer's label and colour, entry kinds 6 and 7 (5.20.0); 5 = live edits, `_LAYERS` `0x03`-`0x05` (5.21.0, `live-layer-edits.md`); 6 = `layers.bin` format 3, the cells that differ from the factory file (5.22.0); 7 = `layers.bin` format 4, the keycode section: text, macros, tap / holds (5.27.0, `custom-keycodes.md`); 8 = the wing panel's colours, entry kind 8 (5.28.0); 9 = led animations, entry kinds 9 and 10 (5.30.0, `led-animations.md`); 10 = a layer's own animation, entry kind 11, and `_WLED` carrying it (5.31.0); 11 = encoder animations and turn styles, entry kinds 9 sub 2 and 12 (5.33.0); 12 = a layer's trackball settings, entry kind 13 (5.36.0, `trackball-and-haptics.md`); 13 = haptics per layer, key and encoder turn, entry kinds 14-16 (5.38.0, T2) | 1 | 0 |
-| 4 | firmware info (`_FIRMWARE` `INFO`, `0x11` subtype `0x01`): version, side, master; the image length and crc when the crc-ready flag says so | 1 = 5.12.0 (`FW_INFO_FORMAT` 1) | 1 | 1 (no image crc: crc-ready never set) |
+| 4 | firmware info (`_FIRMWARE` `INFO`, `0x11` subtype `0x01`): version, side, master; the image length and crc when the crc-ready flag says so | 1 = 5.12.0 (`FW_INFO_FORMAT` 1); 2 = both halves' chip ids, `FW_UID` (`0x0B`; 5.48.0, `multiple-boards.md` phase 2) | 1 | 1 (no image crc: crc-ready never set) |
 | 5 | settings (`_FIRMWARE` schema, read, write: `0x02`-`0x04`) | 1 = 5.12.0 | 1 | 0 |
 | 6 | reboot and bootloader from the host (`_FIRMWARE` `0x05`, `0x06`) | 1 = 5.12.0; 2 = the factory wipe, `0x0A` (5.42.0, `bootloader.md`; only with `STORAGE_EEPROM`) | 1 | 0 |
 | 7 | flashing the other half over the split link (`_FIRMWARE` `0x07` / `0x08`) | 1 = 5.14.0 | 1 | 0 |
