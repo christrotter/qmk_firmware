@@ -264,6 +264,7 @@ Added with `/idea`, not sorted yet: move each into its group below.
 | **improvement**: the bootloader process really needs a visual process flow to follow, with each step greyed out/hashed until completed (then it gets coloured). it can be confusing to know what step we are on and what steps remain. (The Bootloader sub-tab in Build & Flash, qmk-hid-host `macos/BootloaderPage.swift`; [`bootloader.md`](bootloader.md)) | the user, `/idea` | 2026-12-22 |
 | **improvement**: the Bootloader tab's "are you sure? this is the ACTIVE board" warning (when the board the host uses is picked) should be inside the app's UI, not an external popup: today it's an `NSAlert` with a blinking band (`BootloaderPage.confirmActiveBoard`, 2026-12-22). | the user | 2026-12-22 |
 | **idea**: a skills repo of my own for the Claude skills now in `~/.claude/skills/` (`idea`, `commit-improvements`, `log-triage`, `ok-whats-next`, moved out of qmk-hid-host 2026-12-22, which left them without version control) | the user | 2026-12-22 |
+| **improvement**: idea improve the drv2605 haptic diagnostics, akin to this gist: https://gist.github.com/drashna/87670b5f2953c8899a2bc41886cfda78 ; today we know that there is a haptic fail on self-test...but not what failure was logged | the user, `/idea` | 2026-12-24 |
 
 ### Display and UI
 
