@@ -1450,9 +1450,14 @@ def layer_files(layers_bytes, names_bytes):
 
 
 # the pedals' layers.c and layers.h (arcpedals_mk2's layers-on-pedals.md, phase 1): the keyboard's layers, numbered as
-# its enum, with each layer's pedal parts; the indicators take the layer's colour (layers.json's colour).
-# a pedal led is {h, s, how}: PEDAL_LED_* below, which the pedals' rgb_ledmaps.c follows down the layer stack
-PEDAL_LED_HOW = {"___t___": 0, "___o___": 2, "___b___": 3}  # 1: the colour
+# its enum, with each layer's pedal parts, and its colour for the indicators. a led is {hue, sat}, with the numbers of
+# layer_store.h's cells
+PEDAL_LEDS = {"___t___": "{255, 255}", "___o___": "{254, 255}", "___b___": "{0, 0}"}
+
+
+def pedal_colour(h, s):
+    """White has a hue here: 0, 0 is how a led says the base effect."""
+    return f"{{{int(h) or (0 if int(s) else 1)}, {int(s)}}}"
 
 
 def keyboard_layer_enum():
@@ -1489,13 +1494,13 @@ def colour_defines(generated=None):
 
 def pedal_led(defines, layer, name):
     if isinstance(name, list):
-        return f"{{{name[0]}, {name[1]}, 1}}"
-    if name in PEDAL_LED_HOW:
-        return f"{{0, 0, {PEDAL_LED_HOW[name]}}}"
+        return pedal_colour(name[0], name[1])
+    if name in PEDAL_LEDS:
+        return PEDAL_LEDS[name]
     values = expand(defines, name)
     if len(values) < 2 or values[:2] == [255, 255]:
         raise BadSource(f"{layer}: pedal led {name} isn't a colour")
-    return f"{{{int(values[0])}, {int(values[1])}, 1}}"
+    return pedal_colour(values[0], values[1])
 
 
 def generate_pedals(data, generated):
@@ -1515,12 +1520,7 @@ def generate_pedals(data, generated):
         "enum userspace_layers {",
     ]
     header += [f"    {name}{' = 0' if i == 0 else ''}," for i, name in enumerate(order)]
-    header += ["};", "", f"#define PEDAL_LAYER_COUNT {len(order)}", "",
-               "// a pedal led's third byte: how it's taken (rgb_ledmaps.c)",
-               "#define PEDAL_LED_TRANSPARENT 0 // the layer below's",
-               "#define PEDAL_LED_COLOUR 1      // h and s, at the matrix's brightness",
-               "#define PEDAL_LED_OFF 2         // black",
-               "#define PEDAL_LED_BASE 3        // the rgb matrix effect, the layers below not looked at", ""]
+    header += ["};", "", f"#define PEDAL_LAYER_COUNT {len(order)}", ""]
 
     width = max(len(n) for n in order) + 2
     body = head + ["// #included by keymap.c, after its custom keycodes", "",
@@ -1529,28 +1529,20 @@ def generate_pedals(data, generated):
     for name in order:
         layer = by_name[name]
         keys = layer.get("pedalKeys") or [[TRANSPARENT_KEY] * n for n in PEDAL_ROWS]
-        note = " // the host's: the app in front fills it (layers_run.c)" if layer.get("host") else ""
+        note = " // the host's: the app in front fills it (pedal_layers.c)" if layer.get("host") else ""
         cells = ", ".join(keys[0]) + ",    " + ", ".join(keys[1])
         body.append(f"    {f'[{name}]'.ljust(width)} = LAYOUT({cells}),{note}")
     body += ["};", "",
-             "// per foot, left then right: the four pedals' leds, then the four indicators in the layer's colour; each",
-             "// {h, s, how}, how a PEDAL_LED_* (layers.h)",
-             "const ledmap ledmaps[] = {"]
+             "// the pedals' leds in the same order, {hue, sat}: 255 255 the layer below's, 254 255 off, 0 0 the base effect",
+             "const uint8_t pedal_leds[][8][2] = {"]
     for name in order:
-        layer = by_name[name]
-        if layer.get("host"):
-            leds = [["___t___"] * 4] * 2
-            indicator = "{0, 0, 0}"
-            note = " // the host's: the profile's colours, in rgb_ledmaps.c"
-        else:
-            leds = layer.get("pedalLeds") or [["___t___"] * n for n in PEDAL_ROWS]
-            h, s = layer_colour(defines, layer)
-            indicator = f"{{{h}, {s}, 1}}"
-            note = ""
-        feet = [", ".join(pedal_led(defines, name, c) for c in foot) + ", " + ", ".join([indicator] * 4) for foot in leds]
-        # the cells as the array LEDMAP() would make: a macro would split the braced values at their commas
-        body.append(f"    {f'[{name}]'.ljust(width)} = {{{feet[0]},    {feet[1]}}},{note}")
-    body += ["};", ""]
+        leds = by_name[name].get("pedalLeds") or [["___t___"] * n for n in PEDAL_ROWS]
+        feet = [", ".join(pedal_led(defines, name, c) for c in foot) for foot in leds]
+        body.append(f"    {f'[{name}]'.ljust(width)} = {{{feet[0]},    {feet[1]}}},")
+    body += ["};", "", "// each layer's colour, for the indicators", "const uint8_t layer_colours[][2] = {"]
+    for name in order:
+        body.append(f"    {f'[{name}]'.ljust(width)} = {pedal_colour(*layer_colour(defines, by_name[name])[:2])},")
+    body += ["};", "", "const char *const layer_names[] = {" + ", ".join(f'"{name}"' for name in order) + "};", ""]
     return "\n".join(body), "\n".join(header)
 
 

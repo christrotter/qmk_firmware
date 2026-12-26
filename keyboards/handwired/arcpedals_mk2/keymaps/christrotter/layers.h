@@ -15,9 +15,3 @@ enum userspace_layers {
 };
 
 #define PEDAL_LAYER_COUNT 7
-
-// a pedal led's third byte: how it's taken (rgb_ledmaps.c)
-#define PEDAL_LED_TRANSPARENT 0 // the layer below's
-#define PEDAL_LED_COLOUR 1      // h and s, at the matrix's brightness
-#define PEDAL_LED_OFF 2         // black
-#define PEDAL_LED_BASE 3        // the rgb matrix effect, the layers below not looked at

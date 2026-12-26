@@ -42,7 +42,7 @@ _Static_assert(LAYERS_SPLIT_MAX <= 8, "dirty is a byte");
 void layers_split_init(const layer_t *layers, uint8_t count) {
     all         = layers;
     layer_count = count < LAYERS_SPLIT_MAX ? count : LAYERS_SPLIT_MAX;
-    for (uint8_t i = 0; i < layer_count; i++) sums[i] = layer_sum(&layers[i], i, true);
+    for (uint8_t i = 0; i < layer_count; i++) sums[i] = layer_sum(&layers[i], i, LAYERS_SPLIT_SHOWN);
     dirty     = 0;
     sending   = false;
     in_number = 0;
@@ -56,7 +56,7 @@ void layers_split_init(const layer_t *layers, uint8_t count) {
 
 void layers_split_changed(uint8_t layer) {
     if (layer >= layer_count) return;
-    sums[layer] = layer_sum(&all[layer], layer, true);
+    sums[layer] = layer_sum(&all[layer], layer, LAYERS_SPLIT_SHOWN);
     dirty |= 1U << layer;
     if (sending && moving_layer == layer) sending = false; // half of an old one is no use
 }
@@ -69,7 +69,7 @@ static void start(uint8_t layer) {
     dirty &= ~(1U << layer);
     moving_layer = layer;
     moving_count = 0;
-    layer_each(&all[layer], layer, true, add_cell, NULL);
+    layer_each(&all[layer], layer, LAYERS_SPLIT_SHOWN, add_cell, NULL);
     moving_sum = sums[layer];
     if (++number == 0) number = 1;
     sending = true;
@@ -171,7 +171,7 @@ int8_t layers_split_take(layer_t *layers) {
         layer_t *layer = &layers[moving_layer];
         layer_empty(layer);
         for (uint16_t i = 0; i < moving_count; i++) layer_take(layer, cells[i]);
-        sums[moving_layer] = layer_sum(layer, moving_layer, true);
+        sums[moving_layer] = layer_sum(layer, moving_layer, LAYERS_SPLIT_SHOWN);
         taken              = moving_layer;
     }
     in_whole = false;

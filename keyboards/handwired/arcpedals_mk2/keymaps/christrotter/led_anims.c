@@ -12,9 +12,6 @@
 #include "lib/lib8tion/lib8tion.h"
 #include "transactions.h"
 #include "led_anims.h"
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-#endif
 
 #define CLOCK_SAMPLES 8          // _LAYER_STATEs whose lead is kept: 16 s of the keyboard's 2 s resend
 #define CLOCK_SYNC_MS 2000       // master: the other foot's clock and demo again this often, even if unchanged
@@ -53,7 +50,6 @@ bool led_anim_read(const uint8_t *b, led_anim_t *out) {
 
 // what the other foot needs: the lead, whether it's known, the demo, the keyboard's sleep
 typedef struct { // not packed: its demo is pointed at; both feet run the same build
-    uint8_t    op; // ANIMS_RPC_CLOCK
     uint8_t    flags; // 1 the lead is known, 2 a demo, 4 the keyboard sleeps (1.7.0)
     uint32_t   lead;
     led_anim_t demo;
@@ -122,19 +118,12 @@ void led_anims_keyboard_gone(void) {
 
 // slave, on the serial thread mid-transaction: only copies; led_anims_task takes it
 static void anims_rpc_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
-    const uint8_t *in = in_data;
-    if (in_len < 1) return;
-    if (in[0] == ANIMS_RPC_CLOCK && in_len == sizeof(incoming)) {
-        memcpy(&incoming, in_data, sizeof(incoming));
-        incoming_ready = true;
-    }
-#if defined(APP_PROFILE_ENABLE)
-    if (in[0] == ANIMS_RPC_PROFILE) app_profile_anims_rpc(in, in_len);
-#endif
+    if (in_len != sizeof(incoming)) return;
+    memcpy(&incoming, in_data, sizeof(incoming));
+    incoming_ready = true;
 }
 
 void led_anims_post_init(void) {
-    kb_clock.op = ANIMS_RPC_CLOCK;
     transaction_register_rpc(RPC_ID_USER_ANIMS, anims_rpc_handler);
 }
 

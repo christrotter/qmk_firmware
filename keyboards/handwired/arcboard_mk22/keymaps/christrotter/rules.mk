@@ -22,9 +22,10 @@ ifeq ($(strip $(CLOCK_ENABLE)), yes)
 endif
 
 # the layers of every kind, from the template, the keyboard's files and the computer; see layers_run.c and
-# layer-files.md. layer_store.c and layers_split.c have no qmk in them: claude-tools/layers-test tests them on a computer
+# layer-files.md. layer_store.c, layers_slots.c and layers_split.c have no qmk in them: claude-tools/layers-test tests them on a computer
 SRC += keymaps/christrotter/layers_run.c
 SRC += keymaps/christrotter/layer_store.c
+SRC += keymaps/christrotter/layers_slots.c
 SRC += keymaps/christrotter/layers_split.c
 
 # meeting mute and camera keys, toggled through qmk-hid-host; see meeting.c and meeting-controls.md

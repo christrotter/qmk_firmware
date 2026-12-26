@@ -12,20 +12,16 @@ ifeq ($(strip $(RAW_ENABLE)), yes)
 	# _IDENT and _FIRMWARE for qmk-hid-host (ident.c, firmware.c; the mk22's ident.md)
 	SRC += keymaps/christrotter/ident.c
 	SRC += keymaps/christrotter/firmware.c
-	# the layer block from the host, over the compiled layers (layer_block.c, layers-on-pedals.md)
-	PEDAL_LAYERS_ENABLE ?= yes
-	ifeq ($(strip $(PEDAL_LAYERS_ENABLE)), yes)
-		SRC += keymaps/christrotter/layer_block.c
-		OPT_DEFS += -DPEDAL_LAYERS_ENABLE
-	endif
-	# app profiles: the _APP layer, filled by qmk-hid-host (app_profile.c); needs raw hid for the pushes and the split
-	# rpc for the slave's leds
-	APP_PROFILE_ENABLE ?= yes
-	ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
-		SRC += keymaps/christrotter/app_profile.c
-		OPT_DEFS += -DAPP_PROFILE_ENABLE
-	endif
 endif
+
+# the layers, of every kind (pedal_layers.c, layers-on-pedals.md). what puts them together, tells the other foot and
+# checks them is the keyboard's code, built with the pedals' parts; its claude-tools/layers-test tests both
+MK22_KEYMAP := keyboards/handwired/arcboard_mk22/keymaps/christrotter
+SRC += keymaps/christrotter/pedal_layers.c
+SRC += $(MK22_KEYMAP)/layer_store.c
+SRC += $(MK22_KEYMAP)/layers_slots.c
+SRC += $(MK22_KEYMAP)/layers_split.c
+OPT_DEFS += -DLAYER_PARTS=\"pedal_parts.h\"
 
 # which half a build is for: ./build.sh builds both. EE_HANDS keeps the half in eeprom, which EE_CLR erases, so each
 # half's firmware writes it back at boot (quantum/split_common/split_util.c)

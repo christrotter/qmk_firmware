@@ -9,12 +9,7 @@
 #include "ident.h"
 #include "firmware.h"
 #include "led_anims.h"
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-#endif
-#if defined(PEDAL_LAYERS_ENABLE)
-#    include "layer_block.h"
-#endif
+#include "pedal_layers.h"
 
 #if defined(RAW_ENABLE)
 static void send_hid_message(uint8_t type, uint8_t type_id) {
@@ -50,7 +45,7 @@ bool following_keyboard_layers(void) {
     return following;
 }
 
-// the keyboard's layers, the pedals' own _APP (the profile push turns it on here, app_profile.c)
+// the keyboard's layers, the pedals' own _APP (it's on while the app in front has a layer, pedal_layers.c)
 static void set_layers(layer_state_t keyboard) {
     const layer_state_t app   = (layer_state_t)1 << _APP;
     const layer_state_t known = ((layer_state_t)1 << PEDAL_LAYER_COUNT) - 1;
@@ -71,7 +66,7 @@ static void layer_state_receive(const uint8_t *data) {
 void follow_keyboard_layers_task(void) {
     if (following && timer_elapsed32(keyboard_heard) > FOLLOW_TIMEOUT_MS) {
         following = false;
-        set_layers(0); // _QWERTY, and _APP if a profile has it on
+        set_layers(0); // _QWERTY, and _APP if an app has it on
         led_anims_keyboard_gone();
     }
 }
@@ -119,21 +114,14 @@ void raw_hid_receive(uint8_t *data, uint8_t length) {
     }
 
     switch (msg->type) {
-        case _PROFILE:
-#    if defined(APP_PROFILE_ENABLE)
-            app_profile_receive(data);
-#    endif
+        case _LAYERS:
+            pedal_layers_receive(data);
             break;
         case _IDENT:
             ident_receive(data);
             break;
         case _FIRMWARE:
             firmware_receive(data);
-            break;
-        case _PEDAL_LAYERS:
-#    if defined(PEDAL_LAYERS_ENABLE)
-            layer_block_receive(data);
-#    endif
             break;
         case _LAYER_STATE:
             layer_state_receive(data);

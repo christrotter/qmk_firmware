@@ -8,12 +8,7 @@
     #include "hid_functionality.h"
     #include "firmware.h"
 #endif
-#if defined(APP_PROFILE_ENABLE)
-    #include "app_profile.h"
-#endif
-#if defined(PEDAL_LAYERS_ENABLE)
-    #include "layer_block.h"
-#endif
+#include "pedal_layers.h"
 
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
     #include "rgb_ledmaps.h"
@@ -37,12 +32,7 @@ void keyboard_post_init_user(void) {
     // debug_keyboard=true;
     // debug_mouse=true;
 #endif
-#if defined(APP_PROFILE_ENABLE)
-    app_profile_post_init();
-#endif
-#if defined(PEDAL_LAYERS_ENABLE)
-    layer_block_post_init();
-#endif
+    pedal_layers_post_init();
     led_anims_post_init();
 #if defined(RAW_ENABLE)
     firmware_post_init();
@@ -51,15 +41,10 @@ void keyboard_post_init_user(void) {
 
 // only calls each subsystem's task, for the same reason
 void housekeeping_task_user(void) {
-#if defined(APP_PROFILE_ENABLE)
-    app_profile_task();
-#endif
 #if defined(RAW_ENABLE)
     follow_keyboard_layers_task();
 #endif
-#if defined(PEDAL_LAYERS_ENABLE)
-    layer_block_task();
-#endif
+    pedal_layers_task();
     led_anims_task();
 #if defined(RAW_ENABLE)
     firmware_task();
@@ -87,8 +72,8 @@ __attribute__((weak)) bool process_record_keymap(uint16_t keycode, keyrecord_t *
 __attribute__((weak)) void post_process_record_keymap(uint16_t keycode, keyrecord_t *record) {}
 void                       post_process_record_user(uint16_t keycode, keyrecord_t *record) { post_process_record_keymap(keycode, record); }
 
-// the keymap and the ledmaps, generated from the mk22's layers.json: its layers, with each one's pedal parts
-// (layers-on-pedals.md). _APP's keycodes come from the host's profile (app_profile.c)
+// what each layer starts with, generated from the mk22's board template: its layers, with each one's pedal parts
+// (layers-on-pedals.md). pedal_layers.c has what's in use
 #include "layers.c"
 
 

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // one layer, of any kind, and its two other forms: a list of cells (what files and packets carry) and a file
-// (layer-files.md). plain c with no qmk in it: claude-tools/layers-test runs it on a computer
+// (layer-files.md). the pedals are built with it too (arcpedals_mk2's pedal_layers.c). plain c with no qmk in it:
+// claude-tools/layers-test runs it on a computer
 #pragma once
 
 #include <stdbool.h>
@@ -10,12 +11,16 @@
 #include <stdint.h>
 #include "layer_fields.h"
 
+#ifdef LAYER_PARTS // another board's header, with its numbers of these: the pedals' pedal_parts.h
+#    include LAYER_PARTS
+#else
 // this board's parts, checked against qmk's own numbers in layers_run.c
-#define LAYER_KEYS 74     // LAYOUT's places
-#define LAYER_KEY_LEDS 58 // LEDMAP's places
-#define LAYER_DPAD_LEDS 8
-#define LAYER_ENCODERS 6
-#define LAYER_PANEL_LEDS 4 // half * 2 + PANEL_*
+#    define LAYER_KEYS 74     // LAYOUT's places
+#    define LAYER_KEY_LEDS 58 // LEDMAP's places
+#    define LAYER_DPAD_LEDS 8
+#    define LAYER_ENCODERS 6
+#    define LAYER_PANEL_LEDS 4 // half * 2 + PANEL_*
+#endif
 #define LAYER_LABEL_LEN 8
 #define LAYER_HAPTIC_FIELDS 5 // enum haptic_device's effects, then when keys buzz
 #define LAYER_HAPTIC_WHEN 4

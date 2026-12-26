@@ -4,7 +4,7 @@
 // the layers in use (layer-files.md). `live` is what every lookup reads, from the main loop only, so they take no lock.
 // two things change it, each only once every key is up, so a held key can't come back up as a different keycode:
 // - the files: the file thread reads them all into `next` when setup changes, and the main loop swaps them in
-// - the computer: a layer sent with LAYERS_SET is put together in a slot
+// - the computer: a layer sent with LAYERS_SET is put together in layers_slots.c
 // the half without usb takes what shows from the other half (layers_split.c), and reads no layer files
 
 #include QMK_KEYBOARD_H
@@ -19,6 +19,7 @@
 #include "littlefs/lfs.h"
 #include "storage_files.h"
 #include "layers_run.h"
+#include "layers_slots.h"
 #include "layers_split.h"
 #include "rgb_ledmaps.h"
 #include "encoder_leds.h"
@@ -34,12 +35,8 @@
 #define FACTORY_FILE "layers-factory.json"
 #define NAMES_FILE "layer-names.json"
 
-#define LAYERS_FORMAT 2 // what LAYERS_INFO says: 1 was the layers overlay's (before 6.0.0)
 #ifndef LAYERS_SETUP_FILES
 #    define LAYERS_SETUP_FILES 64 // files that setup can have
-#endif
-#ifndef LAYERS_SLOTS
-#    define LAYERS_SLOTS 3 // layers the computer can have on their way at once
 #endif
 #ifndef LAYERS_SPLIT_CHECK_PASSES
 #    define LAYERS_SPLIT_CHECK_PASSES 4 // main loop passes (~1 ms) between looks at the clock for the other half's messages
@@ -48,11 +45,6 @@
     (KEYCODE_SECTION_HEADER + CUSTOM_KEYCODES_MAX_BEHAVIOURS * KEYCODE_SECTION_ENTRY + CUSTOM_KEYCODES_MAX_OVERRIDES * KEYCODE_SECTION_OVERRIDE + 2 + \
      CUSTOM_KEYCODES_MAX_POOL)
 
-// requests (data[3]) of the _LAYERS packets, and a SET's or DONE's results
-enum { LAYERS_INFO = 0x01, LAYERS_NAME = 0x02, LAYERS_KEYCODE = 0x06, LAYERS_STATE = 0x07, LAYERS_SET = 0x08, LAYERS_CELLS = 0x09, LAYERS_DONE = 0x0A };
-enum { SET_IN_USE, SET_WAITING, SET_INCOMPLETE, SET_UNKNOWN_CELL, SET_REFUSED, SET_OTHER_FIRMWARE, SET_BUSY };
-enum { FROM_TEMPLATE, FROM_FILE, FROM_COMPUTER };
-#define CELLS_PER_PACKET 4
 #define NAME_OFFSET 10
 
 // layer_store.h's numbers are this board's and qmk's
@@ -102,16 +94,6 @@ static layers_status_t next_status;
 static uint32_t        next_setup;
 static volatile bool   next_ready;
 static MUTEX_DECL(lock);
-
-typedef struct {
-    enum { SLOT_FREE, SLOT_FILLING, SLOT_WAITING } state;
-    uint8_t  number, layer;
-    bool     unknown; // a cell that this firmware hasn't got
-    uint32_t sum;
-    uint32_t at; // when it was last heard of, so one that was given up goes first
-    layer_t  cells;
-} slot_t;
-static slot_t slots[LAYERS_SLOTS];
 
 static uint8_t layer_count(void) {
     return MIN(keymap_layer_count(), LAYERS_SPLIT_MAX);
@@ -462,19 +444,14 @@ static bool take_files(void) {
     return any;
 }
 
-static bool take_slot(slot_t *slot) {
-    slot->state             = SLOT_FREE;
-    live_from[slot->layer] = FROM_COMPUTER;
-    return put_in_use(slot->layer, &slot->cells);
-}
-
 static void take_task(void) {
-    bool waiting = next_ready;
-    for (uint8_t i = 0; i < LAYERS_SLOTS; i++) waiting |= slots[i].state == SLOT_WAITING;
-    if (!waiting || any_key_down()) return;
-    bool any = take_files(); // first: a layer that the computer sent is at least as new
-    for (uint8_t i = 0; i < LAYERS_SLOTS; i++) {
-        if (slots[i].state == SLOT_WAITING) any |= take_slot(&slots[i]);
+    if ((!next_ready && !layers_slots_waiting()) || any_key_down()) return;
+    bool           any = take_files(); // first: a layer that the computer sent is at least as new
+    const layer_t *cells;
+    uint8_t        layer;
+    while ((cells = layers_slots_take(&layer))) {
+        live_from[layer] = FROM_COMPUTER;
+        any |= put_in_use(layer, cells);
     }
     if (any) changed();
 }
@@ -558,12 +535,6 @@ uint16_t keymap_key_to_keycode(uint8_t layer, keypos_t key) {
 
 // ---- the computer's requests
 
-static uint16_t get16(const uint8_t *p) {
-    return ((uint16_t)p[0] << 8) | p[1];
-}
-static uint32_t get32(const uint8_t *p) {
-    return ((uint32_t)get16(p) << 16) | get16(&p[2]);
-}
 static void put32(uint8_t *p, uint32_t v) {
     p[0] = v >> 24;
     p[1] = v >> 16;
@@ -571,72 +542,11 @@ static void put32(uint8_t *p, uint32_t v) {
     p[3] = v;
 }
 
-static slot_t *slot_of(uint8_t number) {
-    for (uint8_t i = 0; i < LAYERS_SLOTS; i++) {
-        if (slots[i].state != SLOT_FREE && slots[i].number == number) return &slots[i];
-    }
-    return NULL;
-}
-
-// the slot for a new layer: one that already has this layer, which is now older; a free one; or the one that was given
-// up the longest ago. NULL when every one is waiting for keys
-static slot_t *slot_for(uint8_t number, uint8_t layer) {
-    slot_t *best = slot_of(number);
-    for (uint8_t i = 0; !best && i < LAYERS_SLOTS; i++) {
-        if (slots[i].state != SLOT_FREE && slots[i].layer == layer) best = &slots[i];
-    }
-    for (uint8_t i = 0; !best && i < LAYERS_SLOTS; i++) {
-        if (slots[i].state == SLOT_FREE) best = &slots[i];
-    }
-    if (best) return best;
-    for (uint8_t i = 0; i < LAYERS_SLOTS; i++) {
-        if (slots[i].state == SLOT_FILLING && (!best || timer_elapsed32(slots[i].at) > timer_elapsed32(best->at))) best = &slots[i];
-    }
-    return best;
-}
-
-static uint8_t set_begin(const uint8_t *data) {
-    const uint8_t number = data[6], layer = data[7];
-    if (get32(&data[12]) != layout_id || layer >= layer_count()) return SET_OTHER_FIRMWARE;
-    if (safe_start) return SET_REFUSED;
-    slot_t *slot = slot_for(number, layer);
-    if (!slot) return SET_BUSY;
-    slot->state   = SLOT_FILLING;
-    slot->number  = number;
-    slot->layer   = layer;
-    slot->unknown = false;
-    slot->sum     = get32(&data[8]);
-    slot->at      = timer_read32();
-    layer_empty(&slot->cells);
-    return SET_IN_USE;
-}
-
-static void set_cells(const uint8_t *data) {
-    slot_t *slot = slot_of(data[6]);
-    if (!slot || slot->state != SLOT_FILLING) return;
-    slot->at = timer_read32();
-    for (uint8_t i = 0; i < MIN(data[7], CELLS_PER_PACKET); i++) {
-        const uint8_t *cell = &data[8 + i * LAYER_CELL];
-        if (cell[0] != slot->layer || !layer_take(&slot->cells, cell)) slot->unknown = true;
-    }
-}
-
 static uint8_t set_done(const uint8_t *data) {
-    slot_t *slot = slot_of(data[6]);
-    if (!slot) return SET_INCOMPLETE;
-    if (slot->state == SLOT_WAITING) return SET_WAITING; // asked again
-    if (slot->unknown) {
-        slot->state = SLOT_FREE;
-        return SET_UNKNOWN_CELL;
-    }
-    if (layer_sum(&slot->cells, slot->layer, false) != slot->sum) return SET_INCOMPLETE; // the slot stays open for the rest
-    if (!leaves_way_out(slot->layer, &slot->cells)) {
-        slot->state = SLOT_FREE;
-        return SET_REFUSED;
-    }
-    slot->state = SLOT_WAITING;
+    const uint8_t result = layers_slots_done(data, leaves_way_out);
+    if (result != SET_WAITING) return result;
     take_task();
-    return slot->state == SLOT_WAITING ? SET_WAITING : SET_IN_USE;
+    return layers_slots_number_waits(data[6]) ? SET_WAITING : SET_IN_USE;
 }
 
 void layers_run_receive(const uint8_t *data) {
@@ -682,16 +592,16 @@ void layers_run_receive(const uint8_t *data) {
             out[6]              = layer;
             if (layer >= layer_count()) break;
             out[7] = live_from[layer];
-            for (uint8_t i = 0; i < LAYERS_SLOTS; i++) out[8] |= slots[i].state == SLOT_WAITING && slots[i].layer == layer;
+            out[8] = layers_slots_layer_waits(layer);
             put32(&out[9], layer_sum(&live[layer], layer, false));
             break;
         }
         case LAYERS_SET:
-            out[6] = set_begin(data);
+            out[6] = safe_start ? SET_REFUSED : layers_slots_set(data, timer_read32(), layout_id, layer_count());
             out[7] = data[6];
             break;
         case LAYERS_CELLS:
-            set_cells(data);
+            layers_slots_cells(data, timer_read32());
             return; // no reply
         case LAYERS_DONE:
             out[6] = set_done(data);

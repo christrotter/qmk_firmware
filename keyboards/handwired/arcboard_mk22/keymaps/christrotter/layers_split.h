@@ -12,10 +12,15 @@
 
 #define LAYERS_SPLIT_MAX 8 // layers
 #define LAYERS_SPLIT_CELLS 4 // per message
-// a layer's cells that show, at most: its leds, colour, label, panel, animations and their table, turn styles
+#ifndef LAYERS_SPLIT_SHOWN
+#    define LAYERS_SPLIT_SHOWN true // only what shows. false on the pedals, whose halves have no other way to share the rest
+#endif
+// a layer's cells that don't show, at most: keycodes, trackballs, haptics
+#define LAYERS_SPLIT_REST (LAYER_KEYS * (1 + HAPTIC_CELL_FIELDS) + LAYER_ENCODERS * 4 + TB_FIELDS + LAYER_HAPTIC_FIELDS)
+// a layer's cells that are sent, at most: those that show are its leds, colour, label, panel, animations and their table, turn styles
 #define LAYERS_SPLIT_MAX_CELLS                                                                                            \
     (LAYER_KEY_LEDS + LAYER_DPAD_LEDS + LAYER_ENCODERS * ENCODER_LEDS + 1 + LAYER_LABEL_LEN / 2 + LAYER_PANEL_LEDS + LAYER_KEY_LEDS + LAYER_DPAD_LEDS + \
-     LAYER_ENCODERS + LED_ANIMS_MAX * ANIM_FIELDS + 1 + LAYER_ENCODERS)
+     LAYER_ENCODERS + LED_ANIMS_MAX * ANIM_FIELDS + 1 + LAYER_ENCODERS + (LAYERS_SPLIT_SHOWN ? 0 : LAYERS_SPLIT_REST))
 
 enum { LAYERS_SPLIT_BEGIN = 1, LAYERS_SPLIT_PART = 2, LAYERS_SPLIT_ASK = 3 };
 

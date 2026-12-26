@@ -5,7 +5,7 @@
 // feature, 0 for one the pedals don't have. the table is ident.md's, in byte order, the same as the mk22's ident.c;
 // keep the three and qmk-hid-host's src/ident.rs in step.
 //
-// the replies the pedals gained with it (the profile ack, _FIRMWARE info) go only to a host that has asked _IDENT: an
+// the replies the pedals gained with it (the layers, _FIRMWARE info) go only to a host that has asked _IDENT: an
 // older host takes any matching reply for the mk22's (ident.md, "Rules")
 
 #include QMK_KEYBOARD_H
@@ -24,23 +24,11 @@
 
 enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 
-#    if defined(APP_PROFILE_ENABLE)
-#        define FEATURE_PROFILES 5 // reads the push, keeps the pedal slots, acks the commit; 5: their animations (1.6.0)
-#    else
-#        define FEATURE_PROFILES 0
-#    endif
-
-#if defined(PEDAL_LAYERS_ENABLE)
-#    define FEATURE_PEDAL_LAYERS 3 // 3: the block's format 2, with animations (1.6.0)
-#else
-#    define FEATURE_PEDAL_LAYERS 1
-#endif
-
 static const uint8_t features[] = {
-    FEATURE_PROFILES, // 0 app profiles, acking the commit
+    0,                // 0 app profiles: an app's layer comes as any other (3) from 2.0.0
     0,                // 1 custom keycodes: pedal slots take qmk keycodes only
     0,                // 2 keyboard files
-    0,                // 3 the layers overlay
+    14,               // 3 the layers, each sent whole: the keyboard's 6.0.0 has the same packets (2.0.0)
     2,                // 4 firmware info (_FIRMWARE INFO); 2 with both feet's chip ids (UID, 0x0B; 1.8.0)
     0,                // 5 settings
     1,                // 6 reboot and bootloader from the host, with the pedals' own keys (firmware.c; 1.8.0)
@@ -51,7 +39,7 @@ static const uint8_t features[] = {
     0,                // 11 wled layer, mouse and dragscroll
     0,                // 12 wled sleep
     0,                // 13 the flash run look
-    FEATURE_PEDAL_LAYERS, // 14 the pedals' layers: 1 follows the keyboard's _LAYER_STATE, sends layer keys to it (1.4.0); 2 the layer block (1.5.0); 3 format 2, animations (1.6.0)
+    1,                // 14 follows the keyboard's _LAYER_STATE, sends layer keys to it (1.4.0). 2 and 3 were the layer block (1.5.0 to 1.8.0)
     0,                // 15 the layer state: the keyboard's
 };
 _Static_assert(IDENT_FEATURES_AT + sizeof(features) <= 32, "ident: the features don't fit one packet");

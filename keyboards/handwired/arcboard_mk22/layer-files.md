@@ -84,9 +84,13 @@ A save writes the files that changed, and `setup` last. **A file counts only if 
 
 It only needs what it shows. The half with the cable sends it the cells for leds, animations, labels and colours of each layer that it doesn't have, over `RPC_ID_USER_LAYERS`, four at a time (`layers_split.c`), and once a second compares both halves' checksums. So a half that restarts, or misses something, is put right without knowing why. It doesn't read its layer files; those are copied so that either half can have the cable, slowly, as nothing waits for them.
 
+## The pedals
+
+From their 2.0.0 the pedals take the same packets for their part of each layer, with the same code: `layer_store.c`, `layers_slots.c` and `layers_split.c` are built for them too. They have no files and keep their layers themselves (`../arcpedals_mk2/layers-on-pedals.md`).
+
 ## Tests
 
-`claude-tools/layers-test/run.sh` builds `layer_store.c` and `layers_split.c` for the Mac and runs them: every kind of cell there and back, damaged files, and the two halves with packets lost. arc-host's tests read the same files from the other side.
+`claude-tools/layers-test/run.sh` builds `layer_store.c`, `layers_slots.c` and `layers_split.c` for the Mac and runs them, with the keyboard's parts and with the pedals': every kind of cell there and back, damaged files, layers from the computer, and the two halves with packets lost. arc-host's tests read the same files from the other side.
 
 ## To check on a board
 

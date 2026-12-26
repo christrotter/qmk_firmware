@@ -1,5 +1,6 @@
 #!/bin/sh
-# builds layer_store.c and layers_split.c for this computer and tests them (../../layer-files.md, "Tests").
+# builds layer_store.c, layers_slots.c and layers_split.c for this computer and tests them (../../layer-files.md,
+# "Tests"), with the keyboard's parts and then with the pedals'.
 #   run.sh                     the tests
 #   run.sh cells FILE NUMBER   checks a layer file as the firmware does, and prints the cells it gives, in hex
 #   run.sh name LAYER          the name of the file that a layer is kept in
@@ -7,14 +8,26 @@
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 src="$here/../../keymaps/christrotter"
+pedals="$here/../../../arcpedals_mk2/keymaps/christrotter"
 out=${LAYERS_TEST_OUT:-${TMPDIR:-/tmp}/layers-test-$(id -u)}
-mkdir -p "$out"
-flags="-std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -I$src"
-newest=$(ls -t "$src"/layer_store.[ch] "$src"/layers_split.[ch] "$src"/layer_fields.h "$here"/test.c "$here"/run.sh | head -1)
-if [ ! -x "$out/test" ] || [ "$newest" -nt "$out/test" ]; then
+newest=$(ls -t "$src"/layer_store.[ch] "$src"/layers_slots.[ch] "$src"/layers_split.[ch] "$src"/layer_fields.h "$pedals"/pedal_parts.h "$here"/test.c "$here"/run.sh | head -1)
+
+build() { # a folder, then flags
+    dir=$1
+    shift
+    if [ -x "$dir/test" ] && ! [ "$newest" -nt "$dir/test" ]; then return; fi
+    mkdir -p "$dir"
+    set -- -std=gnu11 -O1 -g -Wall -Wextra -Werror -Wno-unused-parameter -Wno-type-limits "-I$src" "$@"
     # each half is its own copy of the code, with its own memory
-    cc $flags -shared -fPIC -o "$out/half-a.so" "$src/layers_split.c" "$src/layer_store.c"
-    cp "$out/half-a.so" "$out/half-b.so"
-    cc $flags -fsanitize=address,undefined -fno-sanitize-recover=all -o "$out/test" "$here/test.c" "$src/layer_store.c"
-fi
-exec "$out/test" "$out" "$@"
+    cc "$@" -shared -fPIC -o "$dir/half-a.so" "$src/layers_split.c" "$src/layer_store.c"
+    cp "$dir/half-a.so" "$dir/half-b.so"
+    cc "$@" -fsanitize=address,undefined -fno-sanitize-recover=all -o "$dir/test" "$here/test.c" "$src/layer_store.c" "$src/layers_slots.c"
+}
+
+build "$out"
+if [ $# -gt 0 ]; then exec "$out/test" "$out" "$@"; fi
+build "$out/pedals" "-I$pedals" '-DLAYER_PARTS="pedal_parts.h"'
+echo "the keyboard:"
+"$out/test" "$out"
+echo "the pedals:"
+"$out/pedals/test" "$out/pedals"

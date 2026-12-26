@@ -24,6 +24,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 2.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the keyboard's own and an app's, comes in the same packets as the keyboard's 6.0.0 takes and is looked up in one place; replaces the layer block and the profile push |
 | 1.8.0 | 2026-12-24 | the board id and Build & Flash | minor | yes | yes | each foot checksums its image and tells the other foot its version, side and chip id; the host reads both feet, keys a set by its left foot, and can put the foot on the cable in its bootloader, so the menu-bar app flashes the pedals |
 | 1.7.0 | 2026-12-21 | sleeping with the keyboard | minor | yes | no | while the mk22 (5.40.0) sleeps, every pedal led and indicator twinkles in its sparkle palette, as its own leds and WLED do, and wakes with it |
 | 1.6.1 | 2026-12-20 | the pedals' colours on _APP | patch | no | no | with an app profile on, a pedal the profile leaves alone showed red (1.6.0's lookup kept the profile's no-colour value); it shows the layer's colour again |
@@ -34,6 +35,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 2.0.0 (2026-12-26)
+
+arc-host's phase 7. Built and tested on a computer (`claude-tools/layers-test`), not on the pedals. [`layers-on-pedals.md`](layers-on-pedals.md) has how it works and what to check.
+
+- **One way for every layer.** `_LAYERS` (`0x10`), as on the mk22 6.0.0, replaces `_PEDAL_LAYERS` (`0x13`) and `_PROFILE` (`0x0A`). `pedal_layers.c` replaces `layer_block.c` and `app_profile.c`, with three of the mk22's files built in.
+- **What's new to see:** a pedal's led can be off or show the rgb matrix effect on any layer; an animation runs whatever layer the colour comes from; a layer can have 32 animations, where all of them shared 8; the indicators have the colour that the layer has in the app, not the one it was built with.
+- **`_IDENT`:** byte 3 (the layers) 14, byte 0 (app profiles) 0, byte 14 (the pedals' layers) 1.
+- **Both halves:** yes, an RPC ID is gone.
+- **Host:** an Arc Host with phase 7. With an older one the pedals keep the layers they were built with. It works with pedals 1.7.0 and later too.
+- **EEPROM:** no `EE_CLR`. The layers are kept in 2048 bytes in place of 512, so what was there is cleared once and the computer sends it again. Going back to 1.8.0 does the same.
 
 ## 1.8.0 (2026-12-24)
 

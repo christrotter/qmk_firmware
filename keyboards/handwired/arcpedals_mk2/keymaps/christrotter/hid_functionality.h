@@ -19,15 +19,14 @@
     } hid_msg_t;
 
     typedef enum {
-        // 0x01 was _APPSENSE, the app ids that picked the _FUSION layer; the host stopped sending them, and _PROFILE
-        // replaced them here in 1.1.0
+        // 0x01 was _APPSENSE, the app ids that picked the _FUSION layer, until 1.1.0. 0x0A was _PROFILE, an app's
+        // layer, and 0x13 _PEDAL_LAYERS, the keyboard's own layers, until 2.0.0: _LAYERS is for all of them
         _LAYER      = 0x02,
         _ONESHOT    = 0x03,
         _DRAGSCROLL = 0x04,
-        _PROFILE    = 0x0A, // app profiles: app_profile.c, the mk22's app-profiles.md
+        _LAYERS     = 0x10, // the layers, of every kind: pedal_layers.c, the mk22's layer-files.md
         _FIRMWARE   = 0x11, // INFO, REBOOT, BOOTLOADER and UID: firmware.c
         _IDENT      = 0x12, // the pedals' version and a version per host feature: ident.c, the mk22's ident.md
-        _PEDAL_LAYERS = 0x13, // the layer block from the host, both ways: layer_block.c, layers-on-pedals.md
         _LAYER_STATE = 0x14, // from the mk22, relayed by the host: its layer state, which the pedals follow (follow_keyboard_layers)
         _CYCLE_PEDAL_LAYERS = 0xBA, // from the mk22's KC_PD_LAYER, relayed by the host; a type of its own, no type id
     } hid_types;

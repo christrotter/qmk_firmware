@@ -21,33 +21,21 @@ Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` 
 
 ## Layers
 
-The pedals' layers are the mk22's (1.3.0, [`layers-on-pedals.md`](layers-on-pedals.md)): its seven, numbered as its enum, with each layer's pedal cells in the mk22's `keymaps/christrotter/layers.json` (`pedalKeys`, `pedalLeds`: a row per foot, left, toe, ball, right). The mk22's `gen-layers.py` generates `keymaps/christrotter/layers.h` and `layers.c` from it (`build.sh` runs it); edit `layers.json`, never those. A layer without pedal cells, or a cell set to `_______` / `___t___`, shows the layer below's.
+The pedals' layers are the mk22's (1.3.0, [`layers-on-pedals.md`](layers-on-pedals.md)): its seven, numbered as its enum, with each layer's pedal cells in the mk22's board template (`pedalKeys`, `pedalLeds`: a row per foot, left, toe, ball, right). The mk22's `gen-layers.py` generates `keymaps/christrotter/layers.h` and `layers.c` from it (`build.sh` runs it); never edit those. A layer without pedal cells, or a cell set to `_______` / `___t___`, shows the layer below's.
 
 | # | Layer | Left foot (left, toe, ball, right) | Right foot (left, toe, ball, right) | Indicators |
 |---|---|---|---|---|
 | 0 | `_QWERTY` (the base) | left click, scroll down, hold `_MGMT`, scroll right | scroll left, scroll up, hold `_MGMT`, middle click | the layer's colour, pale silver |
-| 1 | `_APP` (the host: app profiles) | from the profile; else the layer below | from the profile; else the layer below | the profile's colour, white without one |
+| 1 | `_APP` (the app in front) | the app layer's; else the layer below | the app layer's; else the layer below | the app layer's colour |
 | 2-5 | `_MOUSE`, `_SYMBOLS`, `_NAV`, `_RECT` | `_QWERTY`'s | `_QWERTY`'s | each layer's colour |
 | 6 | `_MGMT` | mk22 drag-scroll, `EE_CLR`, (held), mk22 oneshot ⌘ | mk22 rect layer, `QK_BOOT`, (held), – | red |
 
-- Each pedal's led and each indicator is the highest active layer's that isn't transparent (`rgb_ledmaps.c`); the indicators take the layer's colour, the mk22's `LAYER_<name>_COLOUR`, as its front fin.
+- Each pedal's led is the highest active layer's that isn't unset, and the indicators have the top layer's colour (`rgb_ledmaps.c`).
 - **Following the keyboard** (1.4.0, with the mk22 5.19.0): the pedals' layers are the keyboard's, from its `_LAYER_STATE` (relayed by qmk-hid-host; not its automouse layer), and a layer key on a pedal (`MO()`, `TG()`, `TO()`, `OSL()`, `LT()`'s hold) changes the keyboard's layer instead: holding a ball pedal turns on the keyboard's `_MGMT`. With no state from the keyboard for 5 s (an older mk22, no host) the pedals keep their own layers, from `_QWERTY`, and their layer keys act on them alone.
-- **The layer block** (1.5.0): the host can send the pedals their cells of every layer (`_PEDAL_LAYERS`, `0x13`; qmk-hid-host phase 4), kept in eeprom and used over the compiled layers, so a pedal changes without a flash. The host builds it from `layers.json`'s pedal parts and writes it when the file or either firmware changes; `claude-tools/pedal-layers.swift info` says what the pedals run. **Safe start:** hold the right pedal of the foot with USB while plugging in, and the pedals run the compiled layers until the next power-up.
-- **Editing:** qmk-hid-host's menu-bar app, the Keyboard tab: a base layer shows the pedals under the keyboard, and a click on a pedal edits its keycode (QMK's and the pedals' own six, never the mk22's custom ones) and led; Save Layers writes `layers.json` and the host sends the pedals the block. At home base that's the firmware repo's `layers.json`, so the next build compiles it in too.
+- **The computer sends the layers** (2.0.0), the keyboard's own and the app in front's alike, and both feet keep them in eeprom, so a pedal changes without a flash. `layers-on-pedals.md` has how. **Safe start:** hold the right pedal of the foot with USB while plugging in, and the pedals run the layers they were built with until the next power-up.
+- **Editing:** Arc Host's Keyboard page shows the pedals under the keyboard, on every layer. A pedal takes QMK's keycodes and the pedals' own six, not the keyboard's.
 - The old cycle (`KC_CYCLE_LAYERS`, the mk22's `KC_PD_LAYER`, packet `0xBA`) is retired and does nothing. The retired trackball's flicks still pick `_QWERTY`, `_MOUSE`, `_MGMT` in the code (issue 10).
 - Layer changes in code go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
-
-## App profiles
-
-The pedals take part in the mk22's app profiles (`../arcboard_mk22/app-profiles.md`). qmk-hid-host pushes the focused app's profile (begin, entries, commit, `_PROFILE` `0x0A`) on every app or Chrome tab switch and on connect, and sends every packet to every device. So the pedals read the same push as the mk22 (`app_profile.c`):
-
-- **Their slots:** `PEDAL_L_LEFT`, `PEDAL_L_TOE`, `PEDAL_L_BALL`, `PEDAL_L_RIGHT`, and the same with `PEDAL_R_`: slot IDs `0xE0 + row × 4 + column`, `0xE0`–`0xE7`. The pedals keep those entries and skip the rest; the mk22 skips theirs. A slot can set a keycode, an LED colour, or both. Keycodes are plain QMK ones (`KC_*`, `MS_*`, modifier wrappers like `LGUI(KC_C)`): the custom keycodes the host knows are the mk22's, and their numbers mean something else here.
-- **`_APP`** is on while the profile has a label or any entry (for either board), the mk22's rule, so the ring shows the app's colour even when its profile has nothing for the pedals. An empty profile (an app with none) turns it off. A pedal the profile doesn't set is `KC_TRNS`, so it does what the layer below does.
-- **LEDs on `_APP`:** the pedals and indicators start from the base layer's ledmap. The indicators and the ring take the profile's colour (white without one), and each pedal with an LED in the profile takes that.
-- **Swaps** wait until every pedal on both feet is up, so a pedal held across an app switch can't come back up as a different keycode and stick.
-- **No replies:** the pedals never send an `ACK` or answer the host's custom keycode request. The host waits for one ack per push and resends if it doesn't come; if the pedals answered, an ack from them could hide a push the mk22 missed, and their keycode list would mix with the mk22's. An incomplete push is dropped quietly here: the mk22 asks for it again, and the resend reaches the pedals too. With only the pedals connected, the host retries each push 3 times and logs that it gave up (host #28), but the pedals still take the first one.
-- **Split:** keycodes only matter on the master. The master syncs the profile's colour and the pedal LED colours to the slave over an RPC (`RPC_ID_USER_APP_SYNC`), on change and every second; the layer state is synced by QMK. Either foot can have USB.
-- **Editing:** the App Profiles tab in qmk-hid-host's menu-bar app shows the pedals under the keyboard's board, and a pedal's popover offer mouse keys and held modifiers as well as the app's shortcuts. `profiles.json` takes the same slot names. qmk-hid-host's `dist/profiles.json` gives Fusion (and Onshape) the old `_FUSION` pedal layer: left foot –, hold ⌘, (the ball left to the layer below: hold `_MGMT`), scroll down; right foot scroll up, middle click, (the same), –. An installed `profiles.json` isn't changed; copy those slots over or set them in the editor.
 
 ## Raw HID
 
@@ -55,10 +43,9 @@ The pedals take part in the mk22's app profiles (`../arcboard_mk22/app-profiles.
 
 | Direction | Packet | What |
 |---|---|---|
-| host → pedals | `_PROFILE` (`0x0A`) | app profiles, above |
+| host ↔ pedals | `_LAYERS` (`0x10`) | the layers, of every kind (2.0.0; `layers-on-pedals.md` "Packets"); answered only to the host |
 | mk22 → pedals, relayed | `0xBA` | retired in 1.3.0 (was `KC_PD_LAYER`'s cycle): ignored |
 | mk22 → pedals, relayed | `_LAYER_STATE` (`0x14`) | the keyboard's layer state, which the pedals follow (1.4.0) |
-| host ↔ pedals | `_PEDAL_LAYERS` (`0x13`) | the layer block: info, the pedals' own keycode names, begin, chunks, commit, reset (1.5.0; `layers-on-pedals.md` "Packets"); answered only to the host |
 | pedals → mk22, relayed | `_LAYER` / `0x10`, `0x11` | a layer key on a pedal, pressed / released: the operation and the layer, for the keyboard to do (1.4.0) |
 | pedals → mk22, relayed | `_LAYER` / `_TOGGLE_KB_RECT` | `_MGMT`'s right foot left pedal: the mk22's `_RECT` layer as a one-shot |
 | pedals → mk22, relayed | `_ONESHOT` / `_ONESHOT_LGUI` | `_MGMT`'s left foot right pedal: a one-shot ⌘ on the mk22 |
@@ -74,7 +61,7 @@ Everything else the host relays (the mk22's WLED packets and so on) is ignored. 
 - **Bootloader:** double-press the half's boot button within 200 ms, hold that half's left pedal while plugging it in (bootmagic), or `QK_BOOT` on `_MGMT` (right foot toe). `flash` waits for the `RPI-RP2` drive and copies the `.uf2` to it.
 - **From the menu-bar app** (1.8.0 with qmk-hid-host's `pedals.rs`): Build & Flash › Pedals puts the foot on the cable in its bootloader over HID, copies that side's `.uf2`, checks it came back running it (each foot checksums its image, `firmware.c`), then asks for the cable on the other foot. A foot on firmware before 1.8.0 goes into its bootloader by hand.
 - Every build is archived as a left/right pair in `~/git/keyboards/qmk_userspace/firmware-history/arcpedals_mk2/`, the last 20 kept, named by build time, version and commit. `revert` puts the previous pair in the root `.uf2`s, and `flash` then flashes it without building; `build` returns to the latest. `keep` copies the current pair into `known-good/`, never pruned; `restore` puts one back.
-- A change to the app profile sync (`app_view_t`), any RPC ID or the serial settings means flashing both halves.
+- A change to a layer's parts, any RPC ID or the serial settings means flashing both halves.
 
 ## Old notes
 
