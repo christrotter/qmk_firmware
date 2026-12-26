@@ -1,5 +1,7 @@
 # Custom keycodes, made in the app
 
+> From 6.0.0 the keycodes are in the keyboard's `keycodes` file ([`layer-files.md`](layer-files.md)): the same binary section as described here, then the JSON. They're made on Arc Host's Keycodes page. The parts on `layers.json`, `layers.bin` and the app's tab are about firmware before that.
+
 Every keymap-level keycode (`HOME_E`, `GDOCZMIN`, `KC_YAY`, `KC_FINDER`, ...) is made in the menu-bar app's **Keycodes** tab and kept as data in `layers.json`, not hand-written in `keymap.h` and `keymap.c`. The keymap's current ones become the factory set. The keyboard runs the ones that need code (text, macros, tap/hold) from `layers.bin`, as it does the layer cells. The user's spec (2026-12-18, `improvements.md`'s Ideas, flagged **Do next**); this takes the tap dances and macros out of [`combos-tap-dances-macros.md`](combos-tap-dances-macros.md), whose combos stay parked.
 
 **Status:** designed 2026-12-18. Phase 1 (host and app) built 2026-12-18; phase 2 (firmware, 5.27.0) built 2026-12-18, neither checked on the keyboard yet. The user's decisions are marked **(decided)**; none are open. Where phase 2 settled something the design left open, it says so under "Keyboard".

@@ -88,6 +88,7 @@ Detail in `readme.md`, "display".
 - self-test (5.44.0, 2026-12-23; checked on the board 2026-12-24): each half checks its trackball sensor, haptic driver, SPI flash, split link and stuck keys at boot and from `DIAG`'s `SELFTEST`; a red band at boot on a failure; both halves on the qmk console ([`input-test.md`](input-test.md))
 - input test (5.46.0, 2026-12-24, checked on the board the same day): from `DIAG`'s `INPUTS`, and by itself after a factory wipe, every key, encoder direction and ball direction lights on a map on its own half's screen with input to the Mac off; ends at all 94 or by holding a key 3 s; every input on the qmk console ([`input-test.md`](input-test.md)). 5.47.0: `THIS HALF` / `ALL` `INPUTS OK` with an upward major trill (short for a half, a duet twice as long for both), starts on a board's first boot too, the map redrawn (no count, split arcs for the encoders, the ball inside the thumbs)
 - VT323 font, logos and bongocat sprites converted with QP tools; text padded and only changed labels redrawn
+- two halves set to the same side: a red band on both screens, `BOTH SET TO` / `LEFT` or `RIGHT`, saying which half's switch to check, a warning in Arc Host and a line in its log; the input test names a switch on the wrong side when the paddles land in the other half's column (2026-12-26, 6.1.0 and arc-host; not yet on a board)
 
 ### RGB
 
@@ -132,6 +133,7 @@ Detail in `keymaps/christrotter/haptics.md`.
 - boards with ERM motors: the kind of motor is a setting, in Arc Host with the other haptics, kept on both halves (2026-12-26, 5.50.0; checked on a board by the user)
 - timing re-applied every boot; auto-calibration aborted; power-on greeting off
 - power-cycle with SDA/SCL held low so a soft reset doesn't leave the DRV2605L stuck (2026-12-05, issue 24)
+- the motor's values as settings (volts, resonance, braking and loop gain of an LRA; volts, library and time offsets of an ERM), set in Arc Host from a list of motors or changed one by one, with each change felt at once on both halves and saved only when wanted (2026-12-26, 6.3.0 and arc-host; not yet on a board)
 
 ### Split link
 
@@ -208,6 +210,8 @@ Detail and numbers in `performance.md`.
 - **a new half in arc-host's app** (2026-12-25, the user's ideas from 2026-12-21 and 2026-12-22; `docs/firmware.md` there; checked with a pretend `dfu-util`, not on a chip yet): tinyuf2 and firmware on a half with nothing on it, with each step grey until it's done. A half with something on it is refused, so the board in use can't be wiped and needs no warning. Not in it: giving a half that has tinyuf2 a newer one, which the old app's Bootloader tab does
 - **arc-host on a second Mac from one file** (2026-12-25, arc-host phase 6 and its `docs/app.md`; updating a copy of the app was tested, not yet the button or a second Mac): a signed zip with the app, "Update from a file…" on the Settings page, and the menu bar icon at login
 - **arc-host's releases and updates** (2026-12-26, the user's idea, arc-host phase 6 and its `docs/releases.md`; tried without publishing, no release yet): `tools/release.sh` tests, builds, signs and publishes on GitHub, and the app looks for a newer one once a day and installs it with a click. A disk image and a first page for a new Mac. Notarising waits for a paid Apple account
+- one kind of layer (6.0.0, 2026-12-26, with arc-host; not yet on a board): an app's layer is kept, sent and looked up as any other, on the keyboard and on the pedals (their 2.0.0). It replaces the profile push, live edits and `layers.bin`; [`layer-files.md`](layer-files.md)
+- the chips' diagnostics (6.2.0, 2026-12-26, with arc-host; not yet on a board): after each self-test both halves print what the haptic driver, the trackball's sensor and the flash chip say, and Arc Host's log has them by chip
 
 ### WLED (wled-pipeline)
 
