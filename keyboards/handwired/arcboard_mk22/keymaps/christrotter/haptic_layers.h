@@ -27,3 +27,4 @@ extern const uint8_t layer_haptic_layers;
 // haptics.c, master: plays an effect as the app's preview (_HAPTIC), on half 0 left, 1 right or 2 both, while haptics
 // are on
 void haptics_preview(uint8_t effect, uint8_t half);
+void haptics_try_motor(uint8_t effect, uint8_t half, const uint8_t motor[]); // the kind + 1, then its drive bytes

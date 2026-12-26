@@ -511,6 +511,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             case _HAPTIC: // trackball-and-haptics.md T2: the menu-bar app's preview of an effect
 #if defined(HAPTIC_ENABLE)
                 if (data[3] == 1) haptics_preview(data[4], data[5]);
+                if (data[3] == 2) haptics_try_motor(data[4], data[5], &data[6]);
 #endif
                 break;
             // case _DRAGSCROLL:

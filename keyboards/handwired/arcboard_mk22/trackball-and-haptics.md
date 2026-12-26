@@ -196,7 +196,7 @@ proposal and the questions are kept for the reasoning.
   when's 0 press, 1 both, 2 release, or 65535 none (a cell put back to `___t___` over a compiled one). `_IDENT`
   layers 13. `gen-layers.py` compiles the template's into `layers.c` (`layer_haptics`, `key_haptics`,
   `encoder_haptics`, each value + 1, 0 unset).
-- **Preview**: `_HAPTIC` (`0x17`, host to keyboard): `BA CE 17 01 <effect> <half: 0 left, 1 right, 2 both>`, played
+- **Preview** (and since 6.3.0, with byte 3 at 2, one with a motor's values: `haptics.md`): `_HAPTIC` (`0x17`, host to keyboard): `BA CE 17 01 <effect> <half: 0 left, 1 right, 2 both>`, played
   as a buzz is (`haptics_play`) while haptics are on; `_IDENT` byte 18 (1 = 5.38.0). The menu-bar app writes
   `haptic-request.json` next to the config, `{"effect", "half"}`; the host takes it as `demo-request.json` is taken.
 - **App**: the key editor's Haptic section (keys, thumbs, paddles, dpad directions, encoder turns: Transparent, Off,

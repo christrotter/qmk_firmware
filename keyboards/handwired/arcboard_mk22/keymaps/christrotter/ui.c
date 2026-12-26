@@ -223,9 +223,6 @@ typedef struct {
     uint8_t selftest_run;  // the self-test's run, counted up from DIAG; each half runs it again when it changes (selftest.c)
     bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
     bool    demo;       // demo mode (led_anims.c, R5), since demo_at (g_rgb_timer)
-#if defined(HAPTIC_ENABLE)
-    uint8_t haptic_motor; // the master's, so the slave sets its drv2605l up for it (haptics.c). here it fills the padding before demo_at: the rpc buffer is full
-#endif
     uint32_t demo_at;
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
@@ -1693,7 +1690,6 @@ static void ui_sync_task(void) {
 #endif
 #if defined(HAPTIC_ENABLE)
     haptics_get_effects(ui_state.haptic_effects);
-    ui_state.haptic_motor = haptics_get_motor();
 #endif
     if (ui_state.config && !layer_state_is(_MGMT)) {
         ui_state.config = false; // any other layer key, or TG(_MGMT) again, takes the config screen with it
@@ -1848,7 +1844,6 @@ static void ui_post_init(void) {
     user_config_load();
 #if defined(HAPTIC_ENABLE)
     haptics_get_effects(ui_state.haptic_effects); // this half's own, so a slave shows and keeps them until the master's arrive
-    ui_state.haptic_motor = haptics_get_motor();
 #endif
     transaction_register_rpc(RPC_ID_USER_UI_SYNC, ui_sync_handler);
 
@@ -2003,7 +1998,6 @@ static void ui_task(void) {
 #endif
 #if defined(HAPTIC_ENABLE)
         haptics_set_effects(ui_state.haptic_effects); // likewise
-        haptics_set_motor(ui_state.haptic_motor);
 #endif
     }
     selftest_request(ui_state.selftest_run); // the master's own counter, or the slave's copy from the ui sync

@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.3.0 | 2026-12-26 | the motors' values | minor | yes | yes | a haptic motor's voltages and the like are settings of the keyboard, set and tried out in Arc Host without a restart |
 | 6.2.0 | 2026-12-26 | what the chips say | minor | yes | yes | each half's haptic driver, trackball sensor and flash chip say what they know about themselves in the console, and so in Arc Host's log |
 | 6.1.0 | 2026-12-26 | which side a half is | minor | yes | yes | two halves whose switches say the same side get a red band that says so, and the input test names a switch on the wrong side |
 | 6.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the app's too, is kept, sent and looked up the same way, with a file each on the keyboard (`layer-files.md`); needs Arc Host from its phase 7 |
@@ -142,6 +143,24 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.3.0 (2026-12-26, the motors' values)
+
+- minor; **both halves**: the haptic message between them carries the motor, not only the effect. The ui sync no longer
+  has it. Host: Arc Host from its phase 7 sets the values; an older one still sets the kind. No `EE_CLR`: the values take
+  the 4 bytes at the end of the user datablock that were free and 0 (`haptic_drive`), and 0 is `config.h`'s value, so a
+  board feels as it did. Flashing older firmware ignores them.
+- The values, what they do and how they're saved: `haptics.md`, "the motors' values". An LRA has its rated and peak
+  volts, its resonance, the brake factor and the loop gain; an ERM its volts, TI's library and the overdrive and braking
+  time offsets (registers `0x0D` and `0x10`). A value out of range counts as `config.h`'s, and no voltage is above the
+  chip's supply (`HAPTIC_V_MAX`). **That's not the motor's limit**: only the app knows the motors, and refuses more
+  than they're rated for.
+- `_HAPTIC` (`0x17`) with byte 3 at 2 plays an effect with a motor's values without saving them. Keys play it too, until
+  `HAPTIC_TRY_MS` (30 s) after the last one. `_IDENT` haptic at 2.
+- Setting the kind back to LRA no longer runs QMK's whole init again, only what differs between motors.
+- To check on a board: with nothing set, clicks feel as before on both halves; a lower voltage in the app is felt at once
+  on both halves, and is gone 30 s later; saved, it's there after the restart, with the cable in either half.
+- Cost: nothing per scan; a few ms of i2c on each half when the values change. One more message at the start.
 
 ### 6.2.0 (2026-12-26, what the chips say)
 

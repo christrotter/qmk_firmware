@@ -10,6 +10,7 @@
 #include "haptic_names.h"
 #include "haptic_layers.h"
 #include "layers_run.h"
+#include "firmware.h"
 
 #define HAPTICS_NONE 0xFF // no buzz waiting
 
@@ -19,15 +20,30 @@ static const uint8_t haptics_defaults[HAPTIC_DEVICE_COUNT] = {
 static uint8_t          haptics_effects[HAPTIC_DEVICE_COUNT];   // in use: the master's own, the slave's from the ui sync
 static uint8_t          haptics_saved[HAPTIC_DEVICE_COUNT];     // what this half's eeprom holds, resolved, so a default isn't written back
 static uint8_t          haptics_when = HAPTIC_DEFAULT_FEEDBACK; // master: when keys buzz, past the bottom layer (HAPTIC_WHEN_*)
-static uint8_t          haptics_motor = HAPTIC_DEFAULT_MOTOR;   // kb_haptic_motor_t: the master's own, the slave's from the ui sync
-static uint8_t          haptics_motor_saved = HAPTIC_DEFAULT_MOTOR; // as haptics_saved
-static uint8_t          haptics_remote   = HAPTICS_NONE;        // master: an effect for the other half's motor, sent by haptics_task
-static volatile uint8_t haptics_received = HAPTICS_NONE;        // slave: an effect from the master, played by haptics_task
+// each half has its own drv2605l to set up, and the ui sync is full, so every effect for the other half says which motor
+// to play it on. then that half is right even if it has just started
+typedef struct {
+    uint8_t     effect; // DRV2605L_EFFECT_CLEAR_SEQUENCE plays nothing: it's only to set the motor up
+    bool        is_try; // the app tries this motor, so it isn't saved
+    kb_haptic_t motor;
+} haptics_message_t;
 
-// slave, on the serial thread: only keeps the effect; the i2c write happens in haptics_task
+static kb_haptic_t haptics_motor       = {.kind = HAPTIC_DEFAULT_MOTOR}; // the board's: the master's own, the slave's from the master
+static kb_haptic_t haptics_motor_saved = {.kind = HAPTIC_DEFAULT_MOTOR}; // as haptics_saved
+static kb_haptic_t haptics_tried;                // master: the one that the app tries, while haptics_trying
+static bool        haptics_trying    = false;
+static uint32_t    haptics_tried_at;             // the last try
+static bool        haptics_is_set_up = false;    // master: the other half has had the board's motor since it was connected
+static uint32_t    haptics_set_up_at;            // when it was last sent
+static uint8_t     haptics_remote    = HAPTICS_NONE; // master: an effect for the other half's motor, sent by haptics_task
+static haptics_message_t haptics_received;       // slave: the master's last message, played by haptics_task
+static volatile bool     haptics_has_received = false;
+
+// slave, on the serial thread: only keeps the message; the i2c writes happen in haptics_task
 static void haptics_play_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
-    if (in_len == 1) {
-        haptics_received = *(const uint8_t *)in_data;
+    if (in_len == sizeof(haptics_message_t)) {
+        memcpy(&haptics_received, in_data, sizeof(haptics_received));
+        haptics_has_received = true;
     }
 }
 
@@ -45,9 +61,11 @@ static void haptics_post_init(void) {
         haptics_effects[i] = haptics_saved[i] = stored && stored <= DRV2605L_EFFECT_COUNT ? stored - 1 : haptics_defaults[i];
     }
     eeconfig_read_user_datablock_field(eeprom, haptic_motor);
-    if (eeprom.haptic_motor && eeprom.haptic_motor <= KB_HAPTIC_MOTORS) haptics_motor = eeprom.haptic_motor - 1;
+    if (eeprom.haptic_motor && eeprom.haptic_motor <= KB_HAPTIC_MOTORS) haptics_motor.kind = eeprom.haptic_motor - 1;
+    eeconfig_read_user_datablock_field(eeprom, haptic_drive);
+    memcpy(haptics_motor.drive, eeprom.haptic_drive, sizeof(haptics_motor.drive));
     haptics_motor_saved = haptics_motor;
-    kb_set_haptic_motor(haptics_motor);
+    kb_set_haptic_motor(&haptics_motor);
     transaction_register_rpc(RPC_ID_USER_HAPTIC_PLAY, haptics_play_handler);
 }
 
@@ -73,17 +91,6 @@ static void haptics_set_effects(const uint8_t effects[HAPTIC_DEVICE_COUNT]) {
         if (effects[i] < DRV2605L_EFFECT_COUNT) haptics_effects[i] = effects[i]; // a master on another build may send anything
     }
 }
-
-// the same two for the kind of motor. each half has its own drv2605l to set up for it
-static uint8_t haptics_get_motor(void) {
-    return haptics_motor;
-}
-
-static void haptics_set_motor(uint8_t motor) {
-    if (motor >= KB_HAPTIC_MOTORS) return;
-    haptics_motor = motor;
-    kb_set_haptic_motor(motor); // nothing unless it's another one
-}
 #endif
 
 enum haptics_side { HAPTICS_LEFT, HAPTICS_RIGHT, HAPTICS_BOTH };
@@ -107,6 +114,28 @@ static void haptics_step_effect(enum haptic_device device, int8_t step) {
 }
 #endif
 
+// master: ends a try, and sends the other half its effects. it's also sent the board's motor once it's there, so that it
+// has that saved for when the usb cable goes in it
+static void haptics_task_master(void) {
+    if (haptics_trying && timer_elapsed32(haptics_tried_at) > HAPTIC_TRY_MS) {
+        haptics_trying    = false;
+        haptics_is_set_up = false;
+        kb_set_haptic_motor(&haptics_motor);
+    }
+    const bool is_there = firmware_other_connected();
+    if (!is_there) haptics_is_set_up = false;
+    const bool sets_up = is_there && !haptics_is_set_up && !haptics_trying && timer_elapsed32(haptics_set_up_at) > HAPTIC_SETUP_RETRY_MS;
+    if (haptics_remote == HAPTICS_NONE && !sets_up) return;
+    const haptics_message_t message = {
+        .effect = haptics_remote == HAPTICS_NONE ? DRV2605L_EFFECT_CLEAR_SEQUENCE : haptics_remote,
+        .is_try = haptics_trying,
+        .motor  = haptics_trying ? haptics_tried : haptics_motor,
+    };
+    haptics_remote    = HAPTICS_NONE; // not retried: a buzz that can't go now would only arrive late
+    haptics_set_up_at = timer_read32();
+    if (transaction_rpc_send(RPC_ID_USER_HAPTIC_PLAY, sizeof(message), &message) && !haptics_trying) haptics_is_set_up = true;
+}
+
 // both halves, every pass: saves a changed effect, and passes a buzz between the halves. cheap when there's nothing to do
 static void haptics_task(void) {
     for (uint8_t i = 0; i < HAPTIC_DEVICE_COUNT; i++) {
@@ -117,21 +146,24 @@ static void haptics_task(void) {
             eeconfig_update_user_datablock(&stored, offsetof(user_eeprom_t, haptic_effect) + i, sizeof(stored));
         }
     }
-    if (haptics_motor_saved != haptics_motor) {
-        haptics_motor_saved        = haptics_motor;
-        const user_eeprom_t eeprom = {.haptic_motor = haptics_motor + 1};
+    if (memcmp(&haptics_motor_saved, &haptics_motor, sizeof(haptics_motor))) {
+        haptics_motor_saved  = haptics_motor;
+        user_eeprom_t eeprom = {.haptic_motor = haptics_motor.kind + 1};
+        memcpy(eeprom.haptic_drive, haptics_motor.drive, sizeof(eeprom.haptic_drive));
         eeconfig_update_user_datablock_field(eeprom, haptic_motor);
+        eeconfig_update_user_datablock_field(eeprom, haptic_drive);
     }
     if (is_keyboard_master()) {
-        if (haptics_remote != HAPTICS_NONE) {
-            const uint8_t effect = haptics_remote;
-            haptics_remote       = HAPTICS_NONE; // not retried: a buzz that can't go now would only arrive late
-            transaction_rpc_send(RPC_ID_USER_HAPTIC_PLAY, sizeof(effect), &effect);
-        }
-    } else if (haptics_received != HAPTICS_NONE) {
-        const uint8_t effect = haptics_received;
-        haptics_received     = HAPTICS_NONE;
-        drv2605l_pulse(effect);
+        haptics_task_master();
+    } else if (haptics_has_received) {
+        chSysLock(); // the serial thread may write a newer one meanwhile
+        const haptics_message_t message = haptics_received;
+        haptics_has_received            = false;
+        chSysUnlock();
+        if (message.motor.kind >= KB_HAPTIC_MOTORS) return;
+        if (!message.is_try) haptics_motor = message.motor;
+        kb_set_haptic_motor(&message.motor); // nothing unless it's another one
+        if (message.effect != DRV2605L_EFFECT_CLEAR_SEQUENCE) drv2605l_pulse(message.effect);
     }
 }
 
@@ -228,5 +260,18 @@ bool get_haptic_enabled_key(uint16_t keycode, keyrecord_t *record) {
 // (0 left, 1 right) or both, while haptics are on
 void haptics_preview(uint8_t effect, uint8_t half) {
     if (!haptic_get_enable() || effect >= DRV2605L_EFFECT_COUNT || half > HAPTICS_BOTH) return;
+    haptics_play((enum haptics_side)half, effect);
+}
+
+// master, from the host (haptics.md, "the motors' values"): plays an effect on both halves as a motor with these values
+// would, its kind + 1 and then its drive bytes, as they're saved. it isn't saved, and ends HAPTIC_TRY_MS after the last
+void haptics_try_motor(uint8_t effect, uint8_t half, const uint8_t motor[]) {
+    if (!haptic_get_enable() || effect >= DRV2605L_EFFECT_COUNT || half > HAPTICS_BOTH) return;
+    if (!motor[0] || motor[0] > KB_HAPTIC_MOTORS) return;
+    haptics_tried.kind = motor[0] - 1;
+    memcpy(haptics_tried.drive, &motor[1], sizeof(haptics_tried.drive));
+    haptics_trying   = true;
+    haptics_tried_at = timer_read32();
+    kb_set_haptic_motor(&haptics_tried);
     haptics_play((enum haptics_side)half, effect);
 }

@@ -175,6 +175,10 @@
     #define HAPTIC_ERM_V_PEAK 3.0       // volts at full strength
     #define HAPTIC_ERM_LIBRARY 3        // 2-5 = ti's libraries B-E, for 3V motors that take 40-60, 60-80, 100-140, >140ms to spin up
     #define HAPTIC_ERM_DRIVE_TIME 25    // qmk's default for an erm
+    // what the app can save for a motor (kb_haptic_t) is only used within these. the app keeps to its motors' ratings
+    #define HAPTIC_V_MAX 3.3f           // volts: the DRV2605L's supply
+    #define HAPTIC_LRA_HZ_MIN 140       // below this the chip's drive time doesn't fit its 5 bits
+    #define HAPTIC_LRA_HZ_MAX 300
 #endif
 
 // ws2812 chain, per half; the right half's leds follow the left's, so add RGB_LEDS_PER_HALF on the right

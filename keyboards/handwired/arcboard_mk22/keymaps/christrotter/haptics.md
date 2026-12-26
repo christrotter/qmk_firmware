@@ -66,6 +66,27 @@ The ERM's values are in the keyboard `config.h`, for a 10mm coin motor (type 102
 
 It runs open loop, so the braking and loop gain settings do nothing. An ERM takes tens of ms to spin up, so clicks feel softer than an LRA's.
 
+## the motors' values
+
+From 6.3.0 the values that depend on the motor are settings of the keyboard: Arc Host, Devices, the keyboard, "Haptics",
+"Motors". The app has a list of motors with their values and ratings; the keyboard keeps only the values, so a new motor
+needs no firmware. The `config.h` values above count where nothing's saved. They're `haptic_drive` in the settings, 4
+bytes beside `haptic_motor`, and what each means depends on the kind (`kb_haptic_t`). 0 is `config.h`'s value:
+
+| byte | LRA | ERM |
+|---|---|---|
+| 0 | rated volts: 1 + steps of 50 mV | volts at full strength: 1 + steps of 50 mV |
+| 1 | peak volts, likewise | library, 2-5 for B-E |
+| 2 | resonance: Hz - 99, 140 to 300 Hz | overdrive time offset (`0x0D`): signed, steps of 5 ms |
+| 3 | 1 + (brake factor << 2) + loop gain | brake time offset (`0x10`), likewise |
+
+A value out of range counts as `config.h`'s. The firmware only keeps voltages under the chip's supply (`HAPTIC_V_MAX`):
+the motor's own rating is checked by the app. The two offsets change how long an effect overdrives and brakes the motor,
+from what the library has. The offsets for the steady part (`0x0E`, `0x0F`) stay 0, as there's no byte for them.
+
+To try values without saving them the app sends `_HAPTIC` (`0x17`) with byte 3 at 2: `[4]` effect, `[5]` half (0 left,
+1 right, 2 both), `[6]` kind + 1, `[7..10]` the 4 bytes. Keys play with them too, until `HAPTIC_TRY_MS` after the last.
+
 ## effects
 
 The DRV2605L's built-in LRA library has 123 effects, numbered 1-123 (0 is none, `off` on the config screen, which steps through them in this order). The name can be pasted as-is into a `HAPTIC_*_EFFECT` define. The suffix is strength in percent.

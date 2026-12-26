@@ -21,6 +21,7 @@
 
 #ifdef HAPTIC_ENABLE
 #include "drv2605l.h"
+#include <math.h>
 #endif  // HAPTIC_ENABLE
 
 typedef struct {
@@ -398,24 +399,59 @@ static void haptic_abort_calibration(void) {
     drv2605l_write(DRV2605L_REG_MODE, 0x00);
 }
 
-void kb_set_haptic_motor(kb_haptic_motor_t motor) {
-    static kb_haptic_motor_t current = KB_HAPTIC_LRA; // what qmk's init is built for (config.h)
-    if (motor == current || motor >= KB_HAPTIC_MOTORS) return;
-    current = motor;
-    if (motor == KB_HAPTIC_LRA) {
-        drv2605l_init();
-        haptic_abort_calibration();
-        return;
-    }
-    // what's different from the lra's. the erm is open loop already (DRV2605L_ERM_OPEN_LOOP's default), and then the
-    // chip ignores the rated voltage
-    const drv2605l_reg_feedback_ctrl_t feedback = {.bits = {.ERM_LRA = 0, .BRAKE_FACTOR = DRV2605L_FB_BRAKEFACTOR, .LOOP_GAIN = DRV2605L_FB_LOOPGAIN}};
-    const drv2605l_reg_ctrl1_t ctrl1 = {.bits = {.C1_DRIVE_TIME = HAPTIC_ERM_DRIVE_TIME, .C1_AC_COUPLE = DRV2605L_AC_COUPLE, .C1_STARTUP_BOOST = DRV2605L_STARTUP_BOOST}};
+// a saved voltage in volts: 1 more than its steps of 50 mV, 0 and more than the board has being the config.h's
+static float haptic_volts(uint8_t saved, float otherwise) {
+    const float volts = (saved - 1) * 0.05f;
+    return saved > 1 && volts <= HAPTIC_V_MAX ? volts : otherwise;
+}
+
+static uint8_t haptic_register(float value) {
+    return value <= 0 ? 0 : value >= 255 ? 255 : (uint8_t)value;
+}
+
+void kb_set_haptic_motor(const kb_haptic_t *motor) {
+    static kb_haptic_t current = {.kind = KB_HAPTIC_LRA}; // what qmk's init is built for (config.h)
+    if (motor->kind >= KB_HAPTIC_MOTORS || !memcmp(motor, &current, sizeof(current))) return;
+    current              = *motor;
+    const uint8_t *drive = motor->drive;
+
+    // only what depends on the motor: qmk's init has written the rest, which both kinds share. the erm is open loop
+    // already (DRV2605L_ERM_OPEN_LOOP's default), and then the chip ignores the rated voltage. the formulas are its too
+    drv2605l_reg_feedback_ctrl_t feedback = {.bits = {.BRAKE_FACTOR = DRV2605L_FB_BRAKEFACTOR, .LOOP_GAIN = DRV2605L_FB_LOOPGAIN}};
+    drv2605l_reg_ctrl1_t         ctrl1    = {.bits = {.C1_AC_COUPLE = DRV2605L_AC_COUPLE, .C1_STARTUP_BOOST = DRV2605L_STARTUP_BOOST}};
+    uint8_t                      clamp, library, overdrive = 0, braking = 0;
     drv2605l_write(DRV2605L_REG_GO, 0x00);
-    drv2605l_write(DRV2605L_REG_OVERDRIVE_CLAMP_VOLTAGE, HAPTIC_ERM_V_PEAK / 0.02196); // as qmk's init
+    if (motor->kind == KB_HAPTIC_LRA) {
+        const uint8_t  saved_hz  = drive[KB_HAPTIC_LRA_RESONANCE];
+        const uint16_t resonance = saved_hz ? saved_hz + 99 : DRV2605L_F_LRA;
+        const bool     in_range  = resonance >= HAPTIC_LRA_HZ_MIN && resonance <= HAPTIC_LRA_HZ_MAX;
+        const float    hz        = in_range ? resonance : DRV2605L_F_LRA;
+        const float    rated     = haptic_volts(drive[KB_HAPTIC_LRA_RATED], DRV2605L_V_RMS);
+        const float    sampled   = 4 * (150 + DRV2605L_SAMPLE_TIME * 50) * 0.000001f + 0.0003f;
+        drv2605l_write(DRV2605L_REG_RATED_VOLTAGE, haptic_register(rated * sqrtf(1 - sampled * hz) / 0.02071f));
+        clamp                    = haptic_register(haptic_volts(drive[KB_HAPTIC_LRA_PEAK], DRV2605L_V_PEAK) / sqrtf(1 - hz * 0.0008f) / 0.02133f);
+        ctrl1.bits.C1_DRIVE_TIME = haptic_register((500 / hz - 0.5f) * 10); // half the resonant period: n * 0.1ms + 0.5ms
+        feedback.bits.ERM_LRA    = 1;
+        const uint8_t saved      = drive[KB_HAPTIC_LRA_FEEDBACK];
+        if (saved && saved <= 32) { // the brake factor's 3 bits, then the loop gain's 2
+            feedback.bits.BRAKE_FACTOR = (saved - 1) >> 2;
+            feedback.bits.LOOP_GAIN    = (saved - 1) & 3;
+        }
+        library = DRV2605L_LIBRARY;
+    } else {
+        clamp                    = haptic_register(haptic_volts(drive[KB_HAPTIC_ERM_VOLTS], HAPTIC_ERM_V_PEAK) / 0.02196f);
+        ctrl1.bits.C1_DRIVE_TIME = HAPTIC_ERM_DRIVE_TIME;
+        library                  = drive[KB_HAPTIC_ERM_LIBRARY];
+        if (library < 2 || library > 5) library = HAPTIC_ERM_LIBRARY;
+        overdrive = drive[KB_HAPTIC_ERM_OVERDRIVE]; // signed, in steps of 5 ms, as the chip has them
+        braking   = drive[KB_HAPTIC_ERM_BRAKING];
+    }
+    drv2605l_write(DRV2605L_REG_OVERDRIVE_CLAMP_VOLTAGE, clamp);
     drv2605l_write(DRV2605L_REG_FEEDBACK_CTRL, feedback.raw);
     drv2605l_write(DRV2605L_REG_CTRL1, ctrl1.raw);
-    drv2605l_write(DRV2605L_REG_LIBRARY_SELECTION, HAPTIC_ERM_LIBRARY);
+    drv2605l_write(DRV2605L_REG_LIBRARY_SELECTION, library);
+    drv2605l_write(DRV2605L_REG_OVERDRIVE_TIME_OFFSET, overdrive);
+    drv2605l_write(DRV2605L_REG_BRAKE_TIME_OFFSET, braking);
 }
 #endif // HAPTIC_ENABLE
 
