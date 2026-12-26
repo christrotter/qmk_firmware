@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.1.0 | 2026-12-26 | which side a half is | minor | yes | yes | two halves whose switches say the same side get a red band that says so, and the input test names a switch on the wrong side |
 | 6.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the app's too, is kept, sent and looked up the same way, with a file each on the keyboard (`layer-files.md`); needs Arc Host from its phase 7 |
 | 5.50.0 | 2026-12-26 | the haptic motor is a setting | minor | yes | yes | the kind of haptic motor, lra or erm, is saved on the keyboard and set in Arc Host with the other haptics, so one build fits every board; lra until it's set |
 | 5.49.0 | 2026-12-26 | haptics with erm motors | minor | no | no | `HAPTIC_MOTOR=erm ./build.sh build` makes a build for a board whose haptic motors are erms; without it, the build is for lras as before |
@@ -140,6 +141,18 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.1.0 (2026-12-26, which side a half is)
+
+- **minor; both halves** (the band needs each to say its side); host: Arc Host warns too, and works without. No
+  `EE_CLR`. Built only, **not on a board yet.**
+- Each half sends what its left/right switch says in the identity swap (`FW_LEFT`, `FW_SAYS_SIDE` in `firmware.c`'s
+  flags). If both say the same, both screens have a red band like FIRMWARE MISMATCH: `BOTH SET TO` / `LEFT` or `RIGHT` /
+  `CHECK THIS SWITCH` or `CHECK OTHER SWITCH`. It takes the half on usb to be the right one, as it usually is, so it's a
+  hint. `_FIRMWARE` INFO gives the other half's own side in its flag 8, where it was always the opposite of this one's.
+- The input test says which switch to look at when a paddle lands where only the other half has one, instead of "a
+  short?". This works with the link down and with one half alone.
+- Seen on 2026-12-26: a new mainboard set to left on the right half, whose paddles did nothing.
 
 ### 6.0.0 (2026-12-26, one kind of layer)
 

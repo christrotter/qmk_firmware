@@ -255,7 +255,9 @@ bool input_test_record(const keyrecord_t *record) {
             exit_armed = false;
         }
         if (index == IT_NONE) {
-            if (e.pressed) xprintf("inputtest: %s R%uC%u went down, which isn't a key: a short?\n", side == 0 ? "left" : "right", row, e.key.col);
+            // the paddles are the only keys that aren't at the same place on both halves (keyboard.json)
+            const bool others_paddle = key_index(!side, row, e.key.col) != IT_NONE;
+            if (e.pressed) xprintf("inputtest: %s R%uC%u went down, which isn't a key: %s?\n", side == 0 ? "left" : "right", row, e.key.col, others_paddle ? "it's a paddle of the other half's, so is this half's left/right switch on the wrong side" : "a short");
             return true;
         }
         if (input_test_bit(half[side].held, index) != e.pressed) {

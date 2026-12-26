@@ -559,23 +559,34 @@ static void draw_no_link(bool mark, bool full) {
     }
 }
 
-// the halves run different firmware (firmware.c): a red band across the whole panel, FIRMWARE / MISMATCH / what to
-// flash, in place of the panel until they match. meant to be too annoying to live with (build-and-flash.md). the band
-// is drawn once (full); after that only the big word blinks, white and black, so each blink is a short spi write
-static void draw_mismatch(bool lit, bool full, fw_match_t match) {
+// a red band across the whole panel, in place of the panel until what it says is put right: a line, a big word and what
+// to do. the band is drawn once (full); after that only the big word blinks, white and black, so each blink is a short
+// spi write
+static void draw_band(bool lit, bool full, const char *above, const char *word, const char *action) {
     const uint16_t small = font->line_height, big = layer_font->line_height;
     const uint16_t top   = PANEL_Y + (PANEL_H - (small + big + small)) / 2;
     if (full) {
-        const char *action = match == FW_MISMATCH_FLASH_THIS ? "FLASH THIS HALF" : match == FW_MISMATCH_FLASH_OTHER ? "FLASH OTHER HALF" : "FLASH BOTH HALVES";
         fill(0, PANEL_Y, LCD_WIDTH, PANEL_H, HSV_RED);
-        text_centred(0, top, LCD_WIDTH, small, "FIRMWARE", 0, HSV_WHITE, HSV_RED);
+        text_centred(0, top, LCD_WIDTH, small, above, 0, HSV_WHITE, HSV_RED);
         text_centred(0, top + small + big, LCD_WIDTH, small, action, 0, HSV_WHITE, HSV_RED);
     }
     if (lit) {
-        text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, "MISMATCH", 0, HSV_WHITE, HSV_RED);
+        text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, word, 0, HSV_WHITE, HSV_RED);
     } else {
-        text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, "MISMATCH", 0, HSV_BLACK, HSV_RED);
+        text_centred_font(layer_font, 0, top + small, LCD_WIDTH, big, word, 0, HSV_BLACK, HSV_RED);
     }
+}
+
+// the halves run different firmware (firmware.c). meant to be too annoying to live with (build-and-flash.md)
+static void draw_mismatch(bool lit, bool full, fw_match_t match) {
+    draw_band(lit, full, "FIRMWARE", "MISMATCH", match == FW_MISMATCH_FLASH_THIS ? "FLASH THIS HALF" : match == FW_MISMATCH_FLASH_OTHER ? "FLASH OTHER HALF" : "FLASH BOTH HALVES");
+}
+
+// both halves' switches say the same side. usb is normally on the right half, so of two lefts that one's is wrong, and of
+// two rights the other's. a hint only: usb works on either half
+static void draw_same_side(bool lit, bool full) {
+    const bool left = is_keyboard_left();
+    draw_band(lit, full, "BOTH SET TO", left ? "LEFT" : "RIGHT", left == is_keyboard_master() ? "CHECK THIS SWITCH" : "CHECK OTHER SWITCH");
 }
 
 // the config screen's lines, every tab's, grouped by tab (config_tabs[]) and top to bottom within one
@@ -1999,7 +2010,7 @@ static void ui_task(void) {
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on;
-    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_MISMATCH, BANNER_SELFTEST } banner;
+    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_SAME_SIDE, BANNER_MISMATCH, BANNER_SELFTEST } banner;
     static fw_match_t banner_match;
     static uint8_t    banner_fails;
     static uint16_t backlight = UINT16_MAX; // last level set, so the pwm is only touched on a change
@@ -2077,12 +2088,12 @@ static void ui_task(void) {
             break;
         default: // SCREEN_NORMAL
             labels_task();
-            // the other half gone quiet shows the no-connection icon; the halves on different firmware, the mismatch
-            // band; a failed boot self-test, its band. each takes the panel's place, and the normal panel starts fresh
+            // the other half gone quiet shows the no-connection icon; both halves set to the same side, on different
+            // firmware, or with a failed boot self-test, a band each, in that order. each takes the panel's place, and the normal panel starts fresh
             // when it's over
             const fw_match_t match = firmware_match();
             const bool       quiet = timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS;
-            const uint8_t    want  = quiet ? BANNER_NO_LINK : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : selftest_band() ? BANNER_SELFTEST : BANNER_NONE;
+            const uint8_t    want  = quiet ? BANNER_NO_LINK : firmware_same_side() ? BANNER_SAME_SIDE : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : selftest_band() ? BANNER_SELFTEST : BANNER_NONE;
             if (want != banner) {
                 if (want == BANNER_NO_LINK) glitches.no_link++;
                 if (want == BANNER_MISMATCH) glitches.mismatch++;
@@ -2107,6 +2118,8 @@ static void ui_task(void) {
                 last_flash = timer_read32();
                 if (want == BANNER_NO_LINK) {
                     draw_no_link(mark_on, enter);
+                } else if (want == BANNER_SAME_SIDE) {
+                    draw_same_side(mark_on, enter);
                 } else {
                     draw_mismatch(mark_on, enter, match);
                 }

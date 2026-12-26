@@ -70,9 +70,11 @@ extern const uint8_t __flash0_free__[];
 #define FW_WIPE_ACCEPTED 0x02 // the slave's reply to a sync carrying the wipe command: it took it and resets to wipe
 #define FW_WIPED 0x04         // a factory wipe erased this half's settings and files this boot (storage_wipe.c)
 #define FW_WIPE_FAILED 0x08   // one was asked for and didn't finish
+#define FW_LEFT 0x10          // this half's switch says left
+#define FW_SAYS_SIDE 0x20     // FW_LEFT counts: firmware before 6.1.0 leaves both out
 typedef struct __attribute__((packed)) {
     uint8_t  version[3]; // ARCBOARD_VERSION
-    uint8_t  flags;      // FW_CRC_READY
+    uint8_t  flags;      // FW_*, above
     uint32_t length;     // image bytes
     uint32_t crc;        // once FW_CRC_READY
     uint32_t split;      // SPLIT_FINGERPRINT
@@ -184,6 +186,7 @@ void firmware_post_init(void) {
     parse_version(ARCBOARD_VERSION, self.version);
     self.length = (uint32_t)(__flash0_free__ - __flash0_base__);
     self.split  = SPLIT_FINGERPRINT;
+    self.flags |= FW_SAYS_SIDE | (is_keyboard_left() ? FW_LEFT : 0);
     memcpy(self.qmk_hash, QMK_GIT_HASH, MIN(sizeof(self.qmk_hash), strlen(QMK_GIT_HASH)));
     crc_running = 0xffffffff;
     crc_at      = __flash0_base__;
@@ -306,6 +309,10 @@ bool firmware_flash_run(void) {
     return flash_run;
 }
 
+bool firmware_same_side(void) {
+    return other_fresh() && (other.flags & FW_SAYS_SIDE) && ((other.flags ^ self.flags) & FW_LEFT) == 0;
+}
+
 fw_match_t firmware_match(void) {
     if (!other_fresh()) return FW_MATCH_UNKNOWN;
     const int cmp = version_cmp(self.version, other.version);
@@ -327,7 +334,7 @@ static void put32(uint8_t *p, uint32_t v) {
 }
 
 #if defined(RAW_ENABLE)
-// INFO: [6] 0 this half, 1 the other. reply [6] that, [7] flags (1 known, 2 crc ready, 4 master, 8 left, 16 the halves
+// INFO: [6] 0 this half, 1 the other. reply [6] that, [7] flags (1 known, 2 crc ready, 4 master, 8 left: by that half's own switch from 6.1.0 on, 16 the halves
 // differ, 32 a factory wipe erased that half's settings and files this boot, 64 one was asked for and failed),
 // [8..10] version, [11..14] image length, [15..18] image crc, [19..22] split fingerprint, [23..28] qmk's git
 // hash (6 characters), [29..30] settings bytes, [31] schema fields. the other half's is what it last sent, and only
@@ -337,7 +344,8 @@ static void put_info(uint8_t *out, uint8_t which) {
     const fw_sync_t *id   = mine ? &self : &other;
     const bool       known = mine || other_fresh();
     const bool       master = mine ? is_keyboard_master() : !is_keyboard_master();
-    const bool       left   = mine ? is_keyboard_left() : !is_keyboard_left();
+    // its own word if it gives one: with a switch on the wrong side both halves are the same one
+    const bool       left   = mine || !(known && (id->flags & FW_SAYS_SIDE)) ? is_keyboard_left() == mine : (id->flags & FW_LEFT) != 0;
     const fw_match_t match  = firmware_match();
     out[6]                  = which;
     out[7]                  = (known ? 0x01 : 0) | (known && (id->flags & FW_CRC_READY) ? 0x02 : 0) | (master ? 0x04 : 0) | (left ? 0x08 : 0) | (match >= FW_MISMATCH_FLASH_THIS ? 0x10 : 0);
