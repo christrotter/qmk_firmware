@@ -7,35 +7,20 @@
 _Static_assert(AUTO_MOUSE_DEFAULT_LAYER == _MOUSE, "AUTO_MOUSE_DEFAULT_LAYER must equal _MOUSE");
 
 #include "pointing_layers.h"
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-#endif
+#include "layers_run.h"
 
-// a field's value on the highest active layer that sets it (the layer file's, else the compiled one), TB_UNSET when
-// none does. at _APP's place, the app profile's (T3, 5.37.0)
+// a field's value on the highest active layer that sets it, TB_UNSET when none does
 static uint16_t pointing_field(layer_state_t state, uint8_t field) {
     const layer_state_t active = state | default_layer_state;
     for (int8_t layer = get_highest_layer(active); layer >= 0; layer--) {
         if (!(active & ((layer_state_t)1 << layer)) && layer != 0) continue;
-        uint16_t value;
-        if (layer == _APP) {
-#if defined(APP_PROFILE_ENABLE)
-            if (app_profile_trackball(field, &value)) return value;
-#endif
-            continue;
-        }
-#if defined(LAYERS_OVERLAY_ENABLE)
-        if (layers_overlay_trackball(layer, field, &value)) {
-            if (value != TB_UNSET) return value;
-            continue; // the file says none here, over the compiled one
-        }
-#endif
-        if (layer < layer_trackball_layers && (value = layer_trackballs[layer].field[field]) != TB_UNSET) return value;
+        const uint16_t value = layer_at(layer)->trackball[field];
+        if (value != TB_UNSET) return value;
     }
     return TB_UNSET;
 }
 
-static layer_state_t pointing_state; // the last state worked out, for a change of the layer file
+static layer_state_t pointing_state; // the last state worked out, for a change of a layer
 
 // the trackballs' settings for a layer state, over the defaults, to arcboard_mk22.c (which applies them outside
 // layer_state_set). cheap: a walk of the active layers per field, on a layer change

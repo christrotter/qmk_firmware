@@ -1,8 +1,8 @@
 // Copyright 2026 Chris Trotter (@christrotter)
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// the keycode section (custom-keycodes.md; layers-overlay.md, format 4): the behaviours (text, macro, tap / hold) and
-// the hold mode overrides, as layers.c's factory_keycodes and a layers.bin's section after its cells both have them.
+// the keycode section (custom-keycodes.md): the behaviours (text, macro, tap / hold) and
+// the hold mode overrides, as layers.c's factory_keycodes and the keyboard's keycodes file both have them.
 // checked whole here before anything reads it. plain c with no qmk in it, so it can be tested on a computer
 #pragma once
 
@@ -23,7 +23,7 @@ enum { MACRO_STEP_TEXT = 1, MACRO_STEP_TAP = 2, MACRO_STEP_DOWN = 3, MACRO_STEP_
 // a tap / hold's four actions, in the entry's order
 enum { TAP_HOLD_TAP, TAP_HOLD_HOLD, TAP_HOLD_DOUBLE_TAP, TAP_HOLD_TAP_THEN_HOLD, TAP_HOLD_ACTIONS };
 
-// where the parts of a checked section are, as offsets, so the bytes can be copied (layers_overlay.c's swap)
+// where the parts of a checked section are, as offsets, so the bytes can be copied (layers_run.c)
 typedef struct {
     uint16_t size;
     uint8_t  behaviours; // the numbering: CUSTOM_BASE + 0..behaviours - 1

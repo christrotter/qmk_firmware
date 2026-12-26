@@ -1,5 +1,7 @@
 # App profiles: the chameleon layer
 
+**Only for firmware before 6.0.0** (2026-12-26). From there on every layer is kept, sent and looked up as [`layer-files.md`](layer-files.md) says.
+
 **Status:** in progress (2026-12-08). The plan for the first version is under "First iteration"; phase 0's formats were agreed on 2026-12-08 ("Formats (phase 0)"). Phase 1 (firmware, 2.8.0) and phase 2 (host) passed their checks on 2026-12-08. Phase 3 (firmware 3.0.0, plus the host asking for custom keycodes) passed its checks the same day, which meets the first success criterion. Phase 4 (the editor, grown into the App Profiles window) passed its checks on 2026-12-08. Phase 5 (two new apps from scratch) is what's left of the first iteration. Spans this firmware and `~/git/qmk-hid-host` (Rust host + the menu-bar app in `macos/`).
 
 One keymap layer, `_APP`, that takes on the controls of whichever app or browser tab is focused. The profiles live in a file on the Mac, are edited from the menu-bar app, and are pushed to the keyboard over raw HID. Adding or changing a profile never means flashing.

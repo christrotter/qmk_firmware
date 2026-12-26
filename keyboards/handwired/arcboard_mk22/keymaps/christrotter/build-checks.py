@@ -162,7 +162,7 @@ def git(*args):
 
 
 def reaches_mgmt(cell):
-    """layers_overlay.c's reaches_mgmt, on a layers.json cell."""
+    """layers_run.c's reaches_mgmt, on a layers.json cell."""
     if re.search(r"\bQK_BOOT\b", cell):
         return True
     return re.search(r"\b(MO|TG|TO|OSL|TT|LM|LT)\s*\(\s*_MGMT\b", cell) is not None
@@ -171,7 +171,7 @@ def reaches_mgmt(cell):
 def check_pre(args):
     checks = Checks()
 
-    # the factory layers (the board template, board-templates.md) alone must have a way out, as layers_overlay.c's
+    # the factory layers (the board template, board-templates.md) alone must have a way out, as layers_run.c's
     # has_way_out checks with the overlay over them
     template = KEYBOARD / "board-templates" / "arcboard-mk22" / "template.json"
     try:

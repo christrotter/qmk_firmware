@@ -7,14 +7,9 @@
 #include "keymap.h"
 #include "encoder_leds.h"
 #include "led_anims.h"
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-#endif
+#include "layers_run.h"
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
-#endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
 #endif
 
 _Static_assert(RGB_LEDS_PER_HALF * 2 == RGB_MATRIX_LED_COUNT, "RGB_LEDS_PER_HALF does not match the rgb_matrix layout in keyboard.json");
@@ -33,51 +28,33 @@ static uint16_t half_base(void) {
     return is_keyboard_left() ? 0 : RGB_LEDS_PER_HALF;
 }
 
-// Get color from the layer stack; map is a per-layer table of {h, s, unused} entries, layer_entries long per layer.
-// _APP's entries come from the app profile instead, and the layers overlay's over the others; dpad: map is dpadmaps[],
-// else ledmaps[]. *found: the layer the colour came from, -1 for none
-static hsv_t layer_stack_color(const uint8_t (*map)[3], uint16_t layer_entries, uint16_t map_index, bool dpad, int8_t *found) {
-    *found = -1;
-    const uint8_t highest_layer = get_highest_layer(layer_state | default_layer_state);
-
-    // Start from highest active layer and work down
-    for (int8_t layer = highest_layer; layer >= 0; layer--) {
-        // Skip inactive layers
+// a key or dpad led's colour from the layer stack (index as layer_led's): the highest active layer that has one for it.
+// *found: that layer, -1 for none
+static hsv_t layer_stack_color(uint16_t map_index, bool dpad, int8_t *found) {
+    for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer >= 0; layer--) {
         if (!layer_state_is(layer) && layer != 0) {
             continue;
         }
-
-        uint8_t h = map[layer * layer_entries + map_index][0];
-        uint8_t s = map[layer * layer_entries + map_index][1];
-#if defined(LAYERS_OVERLAY_ENABLE)
-        layers_overlay_colour(layer, dpad, map_index, &h, &s); // leaves h and s as they are where it sets nothing
-#endif
-#if defined(APP_PROFILE_ENABLE)
-        if (layer == _APP && !(dpad ? app_profile_dpad_colour(map_index, &h, &s) : app_profile_key_colour(map_index, &h, &s))) {
-            continue; // the profile leaves this led alone
-        }
-#endif
-
-        // If this key has a defined color on this layer (not transparent)
-        if (!is_transparent_color(h, s)) {
+        const uint8_t *led = layer_led(layer, dpad, map_index);
+        if (!is_transparent_color(led[0], led[1])) {
             *found = layer;
-            return (hsv_t){h, s, 0}; // Brightness will be set later
+            return (hsv_t){led[0], led[1], 0}; // Brightness will be set later
         }
     }
+    *found = -1;
 
     // If we got here, all layers had transparent values for this LED
     // Return a default (black/off)
     return (hsv_t){0, 0, 0};
 }
 
-// the animation a led whose colour falls through to `found` gets from a layer above it: the app profile's for that led
-// when _APP is one of them (R3: a profile animates its slot whatever colour the key shows), else the highest active
-// one whose own animation runs on its leds (R2; *wave: construction as moving stripes)
+// the animation a led whose colour falls through to `found` gets from the layers above it: the highest active one that
+// animates that led, or whose own animation runs on its leds (R2; *wave: construction as moving stripes)
 static const led_anim_t *fall_through_anim(int8_t found, bool dpad, uint16_t map_index, bool *wave) {
     if (found < 0) return NULL;
     for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer > found; layer--) {
         if (!layer_state_is(layer)) continue;
-        const led_anim_t *anim = layer == _APP ? led_anim_for(layer, dpad, map_index) : NULL;
+        const led_anim_t *anim = led_anim_for(layer, dpad, map_index);
         *wave = anim == NULL;
         if (!anim) anim = layer_anim_for(layer, LED_ANIM_TARGET_LEDS);
         if (anim) return anim;
@@ -85,7 +62,7 @@ static const led_anim_t *fall_through_anim(int8_t found, bool dpad, uint16_t map
     return NULL;
 }
 
-// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c; _APP's the profile's),
+// a led from its layer stack colour, animated as the layer the colour came from has it (led_anims.c),
 // else as a layer it falls through has its own (R2)
 static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_t layer, bool dpad, uint16_t map_index) {
     if (is_off_color(hsv.h, hsv.s)) {
@@ -117,25 +94,25 @@ static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_
 }
 
 void set_rgb_ledmap(uint16_t start, uint16_t count, uint8_t val) {
-    // ledmaps[] holds the left half's entries, then the right half's
+    // the left half's leds come first, then the right half's
     const uint16_t half_offset = is_keyboard_left() ? 0 : RGB_LEDMAP_PER_HALF;
 
     for (uint16_t i = start; i < start + count; i++) {
         const uint16_t index = half_offset + (i - half_base());
         int8_t         layer;
-        const hsv_t    hsv = layer_stack_color(&ledmaps[0][0], RGB_MATRIX_LED_COUNT, index, false, &layer);
+        const hsv_t    hsv = layer_stack_color(index, false, &layer);
         set_rgb_from_layer_stack(i, hsv, val, layer, false, index);
     }
 }
 
-// same as set_rgb_ledmap, for the dpad leds from dpadmaps[]
+// same as set_rgb_ledmap, for the dpad leds
 void set_rgb_dpadmap(uint16_t start, uint16_t count, uint8_t val) {
     const uint16_t half_offset = is_keyboard_left() ? 0 : RGB_DPAD_COUNT;
 
     for (uint16_t i = start; i < start + count; i++) {
         const uint16_t index = half_offset + (i - start);
         int8_t         layer;
-        const hsv_t    hsv = layer_stack_color(&dpadmaps[0][0], RGB_DPAD_COUNT * 2, index, true, &layer);
+        const hsv_t    hsv = layer_stack_color(index, true, &layer);
         set_rgb_from_layer_stack(i, hsv, val, layer, true, index);
     }
 }
@@ -174,21 +151,13 @@ static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightn
 extern const hsv_t   layer_colours[];
 extern const uint8_t layer_label_count;
 
-// a layer's colour, the one source for both the layer fin and wled's layer segment (send_wled_layer): the layer file's
-// (5.20.0), else layers.json's as compiled in (layers.c). _APP takes the app profile's colour first, when it has one
+// a layer's colour, the one source for both the layer fin and wled's layer segment (send_wled_layer); the template's when
+// it has none of its own
 hsv_t layer_colour(uint8_t layer) {
-#if defined(APP_PROFILE_ENABLE)
-    hsv_t app;
-    if (layer == _APP && app_profile_colour(&app)) {
-        return app;
+    const uint8_t *own = layer_at(layer)->colour;
+    if (!is_transparent_color(own[0], own[1])) {
+        return (hsv_t){own[0], own[1], 255};
     }
-#endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-    uint8_t h, s;
-    if (layers_overlay_layer_colour(layer, &h, &s)) {
-        return (hsv_t){h, s, 255};
-    }
-#endif
     return layer < layer_label_count ? layer_colours[layer] : (hsv_t){HSV_WHITE};
 }
 
@@ -376,10 +345,9 @@ void rgb_sleep_task(bool asleep) {
 }
 #endif
 
-// a wing panel part's colour on this half, from the layer stack as a key led's (layer_stack_color): the highest active
-// layer that sets it wins, _APP's from the app profile (5.29.0), every other's from the layers overlay or the compiled
-// panelmaps[]. ___t___ goes on down; nothing set on any layer is the panel's usual colour, the logo cyan and the
-// surround white, which shows the base effect (as before 5.28.0). ___b___ is the base effect, ___o___ off
+// a wing panel part's colour on this half, from the layer stack as a key led's (layer_stack_color). nothing set on any
+// layer is the panel's usual colour, the logo cyan and the surround white, which shows the base effect. ___b___ is the
+// base effect, ___o___ off
 static hsv_t panel_colour(uint8_t part) {
     static const hsv_t usual[PANEL_PARTS] = {[PANEL_LOGO] = {HSV_CYAN}, [PANEL_SURROUND] = {HSV_WHITE}};
     const uint8_t      half              = is_keyboard_left() ? 0 : 1;
@@ -387,22 +355,9 @@ static hsv_t panel_colour(uint8_t part) {
         if (!layer_state_is(layer) && layer != 0) {
             continue;
         }
-#if defined(APP_PROFILE_ENABLE)
-        if (layer == _APP) {
-            uint8_t h, s;
-            if (app_profile_panel_colour(half, part, &h, &s) && !is_transparent_color(h, s)) {
-                return (hsv_t){h, s, 0};
-            }
-            continue; // the profile leaves it to the layers below
-        }
-#endif
-        uint8_t h = panelmaps[layer][half][part][0];
-        uint8_t s = panelmaps[layer][half][part][1];
-#if defined(LAYERS_OVERLAY_ENABLE)
-        layers_overlay_panel_colour(layer, half, part, &h, &s); // leaves h and s as they are where it sets nothing
-#endif
-        if (!is_transparent_color(h, s)) {
-            return (hsv_t){h, s, 0};
+        const uint8_t *led = layer_at(layer)->panel_leds[half * PANEL_PARTS + part];
+        if (!is_transparent_color(led[0], led[1])) {
+            return (hsv_t){led[0], led[1], 0};
         }
     }
     return usual[part];

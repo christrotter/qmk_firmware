@@ -21,9 +21,6 @@
 #include "settings_schema.h"
 #include "firmware.h"
 #include "hardware_id.h"
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
-#endif
 #include "storage_files.h"
 #include "rom_link.h"
 #include "selftest.h"
@@ -83,9 +80,6 @@ typedef struct __attribute__((packed)) {
     uint8_t  command[4]; // master to slave: a request for that half, from firmware_send_command; zero otherwise
 } fw_sync_t;
 _Static_assert(sizeof(fw_sync_t) <= RPC_M2S_BUFFER_SIZE && sizeof(fw_sync_t) <= RPC_S2M_BUFFER_SIZE, "fw_sync_t doesn't fit the split rpc buffers");
-#if defined(LAYERS_OVERLAY_ENABLE)
-_Static_assert(sizeof(fw_sync_t) != LAYERS_OVERLAY_RPC_SIZE, "fw_sync_t and a live layer edit's rpc are told apart by size");
-#endif
 
 // each half's chip id, the usb serial qmk sends (multiple-boards.md): swapped over the same rpc, told apart by its size,
 // so each half's config screen can show the other's. it only changes when a half is swapped, so once known it's sent
@@ -100,13 +94,6 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(fw_uid_t) != sizeof(fw_sync_t), "fw_uid_t and fw_sync_t are told apart by size");
 _Static_assert(SELFTEST_RPC_SIZE != sizeof(fw_sync_t) && SELFTEST_RPC_SIZE != sizeof(fw_uid_t), "the self-test's rpc and firmware.c's are told apart by size");
 _Static_assert(INPUT_TEST_RPC_SIZE != sizeof(fw_sync_t) && INPUT_TEST_RPC_SIZE != sizeof(fw_uid_t) && INPUT_TEST_RPC_SIZE != SELFTEST_RPC_SIZE, "the input test's rpc and firmware.c's and the self-test's are told apart by size");
-#if defined(LAYERS_OVERLAY_ENABLE)
-_Static_assert(SELFTEST_RPC_SIZE != LAYERS_OVERLAY_RPC_SIZE, "the self-test's rpc and a live layer edit's are told apart by size");
-_Static_assert(INPUT_TEST_RPC_SIZE != LAYERS_OVERLAY_RPC_SIZE, "the input test's rpc and a live layer edit's are told apart by size");
-#endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-_Static_assert(sizeof(fw_uid_t) != LAYERS_OVERLAY_RPC_SIZE, "fw_uid_t and a live layer edit's rpc are told apart by size");
-#endif
 static fw_uid_t      self_uid, other_uid;
 static bool          other_uid_known;
 static fw_uid_t      incoming_uid; // slave: the master's, left by the handler for firmware_task
@@ -164,11 +151,7 @@ static int version_cmp(const uint8_t a[3], const uint8_t b[3]) {
 
 // slave, on the serial thread: keep the master's identity for firmware_task, answer with this half's
 static void fw_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len, void *out_data) {
-#if defined(LAYERS_OVERLAY_ENABLE)
-    // live layer edits share this rpc (qmk's 32 split transactions are all taken), told apart by their size
-    if (layers_overlay_rpc(in_len, in_data, out_len, out_data)) return;
-#endif
-    // and the self-test's ask for this half's results (selftest.c), by its size and tag
+    // the self-test's ask for this half's results (selftest.c) shares this rpc, told apart by its size and tag
     if (selftest_rpc(in_len, in_data, out_len, out_data)) return;
     // and the input test's map for this half (input_test.c), likewise
     if (input_test_rpc(in_len, in_data, out_len, out_data)) return;

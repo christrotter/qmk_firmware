@@ -1,5 +1,7 @@
 # The layers overlay
 
+**Only for firmware before 6.0.0** (2026-12-26). From there on every layer is kept, sent and looked up as [`layer-files.md`](layer-files.md) says.
+
 **Replaced, from firmware 5.18.0, by the layer file** ([`layers-on-keyboard.md`](layers-on-keyboard.md)): the keyboard's own `layers.json`, the whole layer set, is the source instead of the repo's file plus this overlay, and the host moved each overlay into it (2026-12-15). What this design still provides, unchanged: `layers.bin` and its loader (`layers_overlay.c`, now also read in format 2, built from every cell and tied to the `layers.json` it came from), `_LAYERS` (`0x10`), the layout id, the lockout check and safe start. What it no longer does with such firmware: `layers-overlay.json` (gone from both sides; a snapshot kept), building only the changed cells, and the limits below that came from the factory layers living in the repo. With firmware older than 5.18.0 the host and the app keep the overlay as described here.
 
 Change any layer's keys, key and dpad leds, encoders and encoder leds from the menu-bar app without flashing. The compiled layers (`keymaps/christrotter/layers.json`, built into `layers.c`) stay the factory defaults. The user's changes are a separate overlay on the keyboard's SPI flash, read over them. If the overlay is missing, damaged, built for other firmware or would lock the keyboard out, the keyboard runs the factory layers as they are. The user's guide to the whole scheme is [`configuring-the-keyboard.md`](configuring-the-keyboard.md).

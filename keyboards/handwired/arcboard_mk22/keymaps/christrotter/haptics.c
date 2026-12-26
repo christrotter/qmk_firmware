@@ -9,7 +9,7 @@
 #include "transactions.h"
 #include "haptic_names.h"
 #include "haptic_layers.h"
-#include "app_profile.h"
+#include "layers_run.h"
 
 #define HAPTICS_NONE 0xFF // no buzz waiting
 
@@ -169,52 +169,24 @@ static enum haptic_device haptics_event_device(const keyrecord_t *record) {
     return HAPTIC_KEYS;
 }
 
-// a layers.c value (+ 1, 0 unset) as a lookup's, HAPTIC_NONE unset
-static uint8_t haptics_compiled(uint8_t value) {
-    return value ? value - 1 : HAPTIC_NONE;
-}
-
-// a layer's own cell for the event (a key's or an encoder turn's) and field (HAPTIC_CELL_*): the layer file's when
-// it gives one (HAPTIC_NONE for one put back to ___t___), else the compiled one
+// a layer's own cell for the event (a key's or an encoder turn's) and field (HAPTIC_CELL_*), HAPTIC_NONE for none
 static uint8_t haptics_cell(uint8_t layer, const keyrecord_t *record, uint8_t field) {
     const keypos_t key = record->event.key;
-    uint8_t        value;
-    if (layer == _APP) { // the app profile's (T3), not a compiled layer's
-        if (IS_KEYEVENT(record->event)) return app_profile_key_haptic(key, field);
-#if defined(ENCODER_ENABLE)
-        if (IS_ENCODEREVENT(record->event) && field == HAPTIC_CELL_EFFECT) {
-            return app_profile_encoder_haptic(key.col, key.row == KEYLOC_ENCODER_CW ? 1 : 0);
-        }
-#endif
-        return HAPTIC_NONE;
-    }
     if (IS_KEYEVENT(record->event)) {
-#if defined(LAYERS_OVERLAY_ENABLE)
-        if (layers_overlay_key_haptic(layer, key, field, &value)) return value;
-#endif
-        return haptics_compiled(key_haptics[layer][field][key.row][key.col]);
+        const uint8_t place = layer_key_place(key);
+        return place < LAYER_KEYS ? layer_at(layer)->key_haptics[place][field] : HAPTIC_NONE;
     }
 #if defined(ENCODER_ENABLE)
     if (IS_ENCODEREVENT(record->event) && field == HAPTIC_CELL_EFFECT && key.col < NUM_ENCODERS) {
-        const uint8_t direction = key.row == KEYLOC_ENCODER_CW ? 1 : 0;
-#    if defined(LAYERS_OVERLAY_ENABLE)
-        if (layers_overlay_encoder_haptic(layer, key.col, direction, &value)) return value;
-#    endif
-        return haptics_compiled(encoder_haptics[layer][key.col][direction]);
+        return layer_at(layer)->encoder_haptics[key.col][key.row == KEYLOC_ENCODER_CW ? 1 : 0];
     }
 #endif
     return HAPTIC_NONE;
 }
 
-// a layer's own field (enum haptic_device, or HAPTIC_LAYER_WHEN): the layer file's, else the compiled one
+// a layer's own field (enum haptic_device, or HAPTIC_LAYER_WHEN)
 static uint8_t haptics_layer_field(uint8_t layer, uint8_t field) {
-    uint8_t value;
-    if (layer == _APP) return app_profile_haptic(field); // the app profile's own (T3)
-#if defined(LAYERS_OVERLAY_ENABLE)
-    if (layers_overlay_layer_haptic(layer, field, &value)) return value;
-#endif
-    (void)value;
-    return haptics_compiled(layer_haptics[layer][field]);
+    return layer_at(layer)->haptics[field];
 }
 
 // the effect and when for an event (trackball-and-haptics.md, "The model"): from the highest active layer down, the

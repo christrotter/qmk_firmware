@@ -15,7 +15,7 @@
 #    include "process_tap_dance.h"
 #endif
 
-// both halves, from keyboard_post_init_user, before layers_overlay_post_init: the settings, the factory table's check
+// both halves, from keyboard_post_init_user, before layers_run_post_init: the settings, the factory table's check
 void custom_keycodes_post_init(void);
 // master, every housekeeping pass: the macro player, and the keys held back for a tap / hold once it's decided
 void custom_keycodes_task(void);
@@ -25,9 +25,9 @@ bool custom_keycodes_pre_process(uint16_t keycode, keyrecord_t *record);
 bool custom_keycodes_process(uint16_t keycode, keyrecord_t *record);
 // keymap_key_to_keycode: a tap / hold's number as the TD() qmk's tap dance runs it; any other keycode as it is
 uint16_t custom_keycodes_translate(uint16_t keycode);
-// layers_overlay.c, on the main loop, when the layer file in use changes: a macro playing stops, releasing what it held
+// layers_run.c, on the main loop, when the keycodes file in use changes: a macro playing stops, releasing what it held
 void custom_keycodes_file_changed(void);
-// the factory table's layout, for layers_overlay.c's check of a section that falls back to it; NULL if it's damaged
+// the factory table's layout, for layers_run.c's check of a section that falls back to it; NULL if it's damaged
 const keycode_section_t *custom_keycodes_factory(void);
 
 #if defined(TAP_DANCE_ENABLE)

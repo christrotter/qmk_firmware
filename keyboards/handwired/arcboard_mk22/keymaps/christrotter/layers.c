@@ -48,7 +48,7 @@ const uint16_t PROGMEM encoder_map[][NUM_ENCODERS][NUM_DIRECTIONS] = {
         ENCODER_CCW_CW(_______,     _______),
         ENCODER_CCW_CW(_______,     _______),
     },
-    [_APP] = { // from the profile, in app_profile.c
+    [_APP] = { // empty here: the computer fills it (layers_run.c)
         ENCODER_CCW_CW(_______,     _______),
         ENCODER_CCW_CW(_______,     _______),
         ENCODER_CCW_CW(_______,     _______),
@@ -113,7 +113,7 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
         _______,   _______,    _______,                                           _______,          _______,          _______,
         _______,   _______,    _______,       _______,   _______,                 _______,          _______,          _______,       _______,          _______
     ),
-    // all transparent here: app_profile.c's keymap_key_to_keycode fills it from the live profile
+    // empty here: the computer fills it (layers_run.c)
     [_APP] = LAYOUT(
         _______,   _______,    _______,       _______,   _______,    _______,     _______,          _______,          _______,       _______,          _______,          _______,
         _______,   _______,    _______,       _______,   _______,    _______,     _______,          _______,          _______,       _______,          _______,          _______,
@@ -142,11 +142,11 @@ const dpadmap dpadmaps[] = {
     [_SYMBOLS] = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___),
     [_NAV]     = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___),
     [_RECT]    = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___),
-    [_APP]     = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___), // from the profile, in rgb_ledmaps.c
+    [_APP]     = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___), // empty here: the computer fills it (layers_run.c)
     [_MGMT]    = DPADMAP(___t___, ___t___, ___t___, ___t___,    ___t___, ___t___, ___t___, ___t___),
 };
 
-// each layer's name, for qmk-hid-host (layers_overlay.c reports them): the layers overlay and app profiles name
+// each layer's name, for qmk-hid-host (layers_run.c reports them): the files name
 // layers, since their numbers move whenever the layer enum does
 const char *const layer_enum_names[] = {
     [_QWERTY]  = "_QWERTY",
@@ -159,7 +159,7 @@ const char *const layer_enum_names[] = {
 };
 
 // each layer's label on the screens and its colour (the layer fin, wled's layer segment), from layers.json's
-// label and colour; the layer file can change them without a flash (layers_overlay.c). _APP's are used when the
+// label and colour; a layer's file has its own (layers_run.c). _APP's are used when the
 // app profile has none of its own
 const char *const layer_labels[] = {
     [_QWERTY]  = "QWERTY",
@@ -225,7 +225,7 @@ const encoder_ledmap encoder_ledmaps[] = {
         {___t___, ___t___, ___t___},
         {___t___, ___t___, ___t___},
     },
-    [_APP] = { // from the profile, in encoder_leds.c
+    [_APP] = { // empty here: the computer fills it (layers_run.c)
         {___t___, ___t___, ___t___},
         {___t___, ___t___, ___t___},
         {___t___, ___t___, ___t___},
@@ -307,7 +307,7 @@ const ledmap ledmaps[] = {
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,     CYAN,    PINK,    ___t___, ___t___, ___t___,  ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___,              ___t___, ___t___, ___t___, ___t___, ___t___
     ),
-    [_APP] = LEDMAP( // key leds don't take profile colours yet
+    [_APP] = LEDMAP( // empty here: the computer fills it (layers_run.c)
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  ___t___,
         ___t___, ___t___, ___t___, ___t___, ___t___, ___t___,     ___t___, ___t___, ___t___, ___t___, ___t___,  ___t___,
@@ -325,7 +325,7 @@ const ledmap ledmaps[] = {
 
 // the led animations (led-animations.md): each different one the layers use, its preset with any cell's tuning
 // resolved, then per layer each key led's (LEDMAP's order) and dpad led's (DPADMAP's) entry, A_NONE for none.
-// a layer file with animations of its own replaces all of these (layers_overlay.c)
+// a layer that has a file has its own instead (layers_run.c)
 #define A_NONE LED_ANIM_NONE
 const led_anim_t led_anim_table[LED_ANIMS_MAX] = {
 };

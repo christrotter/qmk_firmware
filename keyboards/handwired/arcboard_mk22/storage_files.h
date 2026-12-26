@@ -54,15 +54,18 @@ void storage_files_handle(lfs_t *fs, bool mounted, const uint8_t *request, uint8
 void storage_files_idle(lfs_t *fs);                                        // drops a write or read left open too long
 void storage_files_reset(void);                                            // forget open files (before a format)
 // file thread: a host file was committed or deleted (name), or the file system was just mounted (NULL: any may have
-// changed). weak; the keymap's layers overlay reloads layers.bin from it
+// changed). weak; the keymap reads its layer files again from it
 void storage_file_changed_user(lfs_t *fs, const char *name);
-// file thread, each time the thread wakes (storage_files_idle). weak; the keymap seeds layers.json from it
+// file thread, each time the thread wakes (storage_files_idle). weak; the keymap writes the marker for a reset from it
 void storage_files_idle_user(lfs_t *fs);
 
-// the firmware's own host files (the keymap's layers-on-keyboard.md: the factory layers and their names, compiled into
+// the firmware's own host files (layers-on-keyboard.md: the template's layers and their names, compiled into
 // the image). file thread only
 #define STORAGE_FILES_FIRMWARE_WRITER "firmware" // the writer a META reply gives them: 8 characters, no NUL
 // writes name as a host commit would, with the same checks and versions; false if it failed (the old version stays)
 bool storage_files_put(lfs_t *fs, const char *name, const void *data, uint32_t len);
 // the current version's crc-32, as META reports it; false if there's no such file
 bool storage_files_crc(lfs_t *fs, const char *name, uint32_t *crc);
+// the path of the version of name, the newest or an older one, whose crc-32 is *crc (any with crc NULL); false if there's none
+#define STORAGE_FILES_PATH_MAX 32 // "/host/" + 21 + "~5" + NUL
+bool storage_files_find(lfs_t *fs, const char *name, const uint32_t *crc, char path[STORAGE_FILES_PATH_MAX]);

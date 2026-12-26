@@ -22,35 +22,16 @@
 
 enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 
-#if defined(APP_PROFILE_ENABLE)
-#    define FEATURE_PROFILES 8 // 3: key and thumb colours (5.10.0); 4: the wing panel's colours, slots 0xf6-0xf9 (5.29.0);
-                              // 5: led animations, entry types 2-4, slots 0xfa and 0xfb (5.32.0); 6: an encoder's
-                              // animation (entry type 4 on its led slot) and turn style, entry type 5 (5.33.0); 7: the
-                              // profile's trackball, entry type 6 on slot 0xfc (5.37.0); 8: haptics, entry type 7 on
-                              // a key or encoder slot and slot 0xfd (5.39.0)
-#    define FEATURE_KEYCODES 1
-#else
-#    define FEATURE_PROFILES 0
-#    define FEATURE_KEYCODES 0
-#endif
+// app profiles (_PROFILE), out since 6.0.0: an app layer is sent as any other
+#define FEATURE_PROFILES 0
+#define FEATURE_KEYCODES 2 // 2: asked for with _LAYERS 0x06 (6.0.0), 1 was _PROFILE 0x06
 #if defined(STORAGE_ENABLE)
 #    define FEATURE_FILES 2 // 2: SYNC_BEGIN / SYNC_END (3.6.0)
 #else
 #    define FEATURE_FILES 0
 #endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    define FEATURE_LAYERS 13 // 2: encoder leds (5.17.0); 3: the factory layers on the flash, layers.bin format 2 (5.18.0);
-                             // 4: each layer's label and colour in layers.bin (5.20.0); 5: live edits, _LAYERS 0x03-0x05
-                             // (5.21.0); 6: layers.bin format 3, the cells that differ from the factory file (5.22.0);
-                             // 7: layers.bin format 4, the keycode section: text, macros, tap / holds (5.27.0); 8: the
-                             // wing panel's colours, entry kind 8 (5.28.0); 9: led animations, entry kinds 9 and 10
-                             // (5.30.0); 10: a layer's own animation, entry kind 11 (5.31.0); 11: encoder animations,
-                             // entry kind 9 sub 2, and turn styles, entry kind 12 (5.33.0); 12: a layer's trackball
-                             // settings, entry kind 13 (5.36.0); 13: haptics per layer, key and encoder turn, entry
-                             // kinds 14-16 (5.38.0)
-#else
-#    define FEATURE_LAYERS 0
-#endif
+#define FEATURE_LAYERS 14 // 14: a file per layer and one way to send any of them (6.0.0, layer-files.md), which a computer
+                          // that knows only 1-13 can't use: those were layers.bin and live edits
 #if defined(HAPTIC_ENABLE)
 #    define FEATURE_HAPTIC 1 // the app's preview of an effect (_HAPTIC, 0x17; 5.38.0)
 #else
@@ -81,9 +62,9 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 
 static const uint8_t features[] = {
     FEATURE_PROFILES, // 0 app profiles, acking the commit
-    FEATURE_KEYCODES, // 1 custom keycodes (_PROFILE 0x06)
+    FEATURE_KEYCODES, // 1 custom keycodes by name
     FEATURE_FILES,    // 2 keyboard files
-    FEATURE_LAYERS,   // 3 the layers overlay
+    FEATURE_LAYERS,   // 3 the layers
     2,                // 4 firmware info (_FIRMWARE INFO); 2 with both halves' chip ids (FW_UID, 0x0B; 5.48.0)
     1,                // 5 settings (_FIRMWARE schema, read, write)
     FEATURE_REBOOT,   // 6 reboot and bootloader from the host; 2-3 the factory wipe too

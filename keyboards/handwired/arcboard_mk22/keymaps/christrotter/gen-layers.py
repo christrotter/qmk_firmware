@@ -7,7 +7,7 @@ board-templates/arcboard-mk22/CHANGELOG.md. Edit it (by hand, for now), give it 
 run this, or let build.sh run it. layers.c is generated and committed; don't edit it. keymap.c #includes it.
 keymaps/christrotter/layers.json is a board, not a source: at home base it's the Mac's working copy, which qmk-hid-host
 syncs with the keyboard. The image carries the template as a board's layers.json would hold it (--factory), which the
-keyboard writes to its flash as layers-factory.json and seeds a board from (layers_seed.c).
+keyboard writes to its flash as layers-factory.json (layers_run.c).
 
     gen-layers.py                  write layers.c from the template
     gen-layers.py --check          exit 1 if layers.c, factory_keycodes.h, layer-names.json or layer_files.inc isn't
@@ -51,7 +51,7 @@ a board, layers.json:
     colour: optional, the layer's colour (the layer fin, wled's layer segment, the pedals' indicators) as an app
               profile writes one: one of QMK's colour names (quantum/color.h's HSV_<name>) or [hue, sat], 0-255 each;
               white without one. _APP's is used when the app profile has no colour of its own. The layer file can
-              change both without a flash (layers_overlay.c, 5.20.0)
+              change both without a flash (layers_run.c)
     keys: LAYOUT's order, rows of 12, 12, 12, 12, 10, 6, 10, each a C keycode expression ("KC_A", "MO(_NAV)", ...)
     leds: LEDMAP's order, rows of 12, 12, 12, 12, 10 (the key rows), each a colour name from rgb_ledmaps.h /
           keymap.h ("CYAN", "___t___" transparent, "___o___" off, "___b___" the base effect), or [hue, sat], 0-255
@@ -133,7 +133,7 @@ ENCODER_TURNS = ["still", "up", "down"] # encoder_leds.c's TURN_STILL, TURN_UP, 
 C_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # the factory keycodes' names: single keycodes as #defines, behaviours as their numbers (custom-keycodes.md)
 KEYCODES_TARGET = HERE / "factory_keycodes.h"
-# both files as C data, compiled into the image so the keyboard can write them to its flash (layers_seed.c)
+# both files as C data, compiled into the image so the keyboard can write them to its flash (layers_run.c)
 FILES_TARGET = HERE / "layer_files.inc"
 QMK_DIR = HERE.parents[4]
 
@@ -177,7 +177,7 @@ PEDALS_HEADER = PEDALS_DIR / "layers.h"
 KEYBOARD_HEADER = KEYBOARD_DIR / "arcboard_mk22.h"
 TRANSPARENT_KEY = "_______"
 TRANSPARENT_LED = "___t___"
-LABEL_LEN = 8 # the screens' layer cell, and an app profile's label (app_profile.c)
+LABEL_LEN = 8 # the screens' layer cell, and an app profile's label (layers_run.c)
 WHITE = [0, 0]
 
 
@@ -1032,7 +1032,7 @@ def anim_c(data, defines):
     effect_names = {number: name.upper() for name, (number, *_) in ANIM_EFFECTS.items()}
     out = ["// the led animations (led-animations.md): each different one the layers use, its preset with any cell's tuning",
            "// resolved, then per layer each key led's (LEDMAP's order) and dpad led's (DPADMAP's) entry, A_NONE for none.",
-           "// a layer file with animations of its own replaces all of these (layers_overlay.c)",
+           "// a layer that has a file has its own instead (layers_run.c)",
            "#define A_NONE LED_ANIM_NONE",
            "const led_anim_t led_anim_table[LED_ANIMS_MAX] = {"]
     for i, ((number, period, depth, colour, colour2, stagger), where) in enumerate(table):
@@ -1082,13 +1082,7 @@ def anim_c(data, defines):
     return out
 
 
-HOST_NOTES = {
-    "keys": "all transparent here: app_profile.c's keymap_key_to_keycode fills it from the live profile",
-    "dpad": "from the profile, in rgb_ledmaps.c",
-    "leds": "key leds don't take profile colours yet",
-    "encoders": "from the profile, in app_profile.c",
-    "encoderLeds": "from the profile, in encoder_leds.c",
-}
+HOST_NOTES = {part: "empty here: the computer fills it (layers_run.c)" for part in ("keys", "dpad", "leds", "encoders", "encoderLeds")}
 
 
 def generate(data, defines, encoder_defaults):
@@ -1142,7 +1136,7 @@ def generate(data, defines, encoder_defaults):
     out += ["};", ""]
 
     out += [
-        "// each layer's name, for qmk-hid-host (layers_overlay.c reports them): the layers overlay and app profiles name",
+        "// each layer's name, for qmk-hid-host (layers_run.c reports them): the files name",
         "// layers, since their numbers move whenever the layer enum does",
         "const char *const layer_enum_names[] = {",
     ]
@@ -1153,7 +1147,7 @@ def generate(data, defines, encoder_defaults):
 
     out += [
         "// each layer's label on the screens and its colour (the layer fin, wled's layer segment), from layers.json's",
-        "// label and colour; the layer file can change them without a flash (layers_overlay.c). _APP's are used when the",
+        "// label and colour; a layer's file has its own (layers_run.c). _APP's are used when the",
         "// app profile has none of its own",
         "const char *const layer_labels[] = {",
     ]
@@ -1448,7 +1442,7 @@ def c_bytes(name, data):
 
 def layer_files(layers_bytes, names_bytes):
     lines = ["// generated by gen-layers.py from the board template (as a board holds it: --factory) and layer-names.json:",
-             "// don't edit. #included by layers_seed.c, which writes them to the keyboard's flash as layers-factory.json",
+             "// don't edit. #included by layers_run.c, which writes them to the keyboard's flash as layers-factory.json",
              "// and layer-names.json (layers-on-keyboard.md, board-templates.md)",
              ""]
     lines += c_bytes("layers_factory_json", layers_bytes) + [""] + c_bytes("layer_names_json", names_bytes)
@@ -1535,7 +1529,7 @@ def generate_pedals(data, generated):
     for name in order:
         layer = by_name[name]
         keys = layer.get("pedalKeys") or [[TRANSPARENT_KEY] * n for n in PEDAL_ROWS]
-        note = " // the host's: app_profile.c fills it from the live profile" if layer.get("host") else ""
+        note = " // the host's: the app in front fills it (layers_run.c)" if layer.get("host") else ""
         cells = ", ".join(keys[0]) + ",    " + ", ".join(keys[1])
         body.append(f"    {f'[{name}]'.ljust(width)} = LAYOUT({cells}),{note}")
     body += ["};", "",

@@ -5,14 +5,7 @@
 #include "arcboard_mk22.h"
 #include "keymap.h"
 #include "led_anims.h"
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-_Static_assert((int)APP_ENC_LED_STILL == (int)ENCODER_LED_OWN && (int)APP_ENC_LED_CCW == (int)ENCODER_LED_CCW && (int)APP_ENC_LED_CW == (int)ENCODER_LED_CW,
-               "one order for an encoder's colours");
-#endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
-#endif
+#include "layers_run.h"
 
 #define ENC_LED_ENCODERS 3 // per half: the ring and the two top encoders, by ENCODER_INDEX_*
 
@@ -84,9 +77,8 @@ static void enc_leds_read_turns(uint32_t now) {
 }
 #endif
 
-// an encoder's colour for a turn state, from the layer stack as a key led's (rgb_ledmaps.c's layer_stack_color): the
-// highest active layer that sets it wins, _APP's from the app profile, every other's from the layers overlay or the
-// compiled encoder_ledmaps[]. ___t___ goes on down; ___b___, or nothing set on any layer, is config.h's colour;
+// an encoder's colour for a turn state, from the layer stack as a key led's (rgb_ledmaps.c's layer_stack_color).
+// ___t___ goes on down; ___b___, or nothing set on any layer, is the template's colour (encoder_default_colours);
 // ___o___ is off. colours are named by direction (ccw, cw), so up is whichever direction is this encoder's turn up
 // as hsv, its v the brightness; false for off
 static bool enc_leds_hsv(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw, uint8_t brightness, hsv_t *out) {
@@ -97,21 +89,8 @@ static bool enc_leds_hsv(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw,
         if (!layer_state_is(layer) && layer != 0) {
             continue;
         }
-#    if defined(APP_PROFILE_ENABLE)
-        if (layer == _APP) {
-            hsv_t hsv;
-            if (app_profile_encoder_colour(encoder, which, &hsv)) {
-                *out = (hsv_t){hsv.h, hsv.s, brightness};
-                return true;
-            }
-            continue; // the profile leaves it to the layers below
-        }
-#    endif
-        uint8_t h = encoder_ledmaps[layer][encoder][which][0];
-        uint8_t s = encoder_ledmaps[layer][encoder][which][1];
-#    if defined(LAYERS_OVERLAY_ENABLE)
-        layers_overlay_encoder_colour(layer, encoder, which, &h, &s); // leaves h and s as they are where it sets nothing
-#    endif
+        const uint8_t *led = layer_at(layer)->encoder_leds[encoder][which];
+        const uint8_t  h = led[0], s = led[1];
         if (h == 255 && s == 255) {
             continue; // ___t___
         }
@@ -119,7 +98,7 @@ static bool enc_leds_hsv(uint8_t half, uint8_t enc, uint8_t turn, bool up_is_cw,
             return false; // ___o___
         }
         if (h == 0 && s == 0) {
-            break; // ___b___: config.h's
+            break; // ___b___: the template's
         }
         *out = (hsv_t){h, s, brightness};
         return true;

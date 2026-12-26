@@ -8,26 +8,12 @@
 #include QMK_KEYBOARD_H
 #include "lib/lib8tion/lib8tion.h"
 #include "led_anims.h"
+#include "keymap_introspection.h"
+#include <string.h>
 #if defined(RAW_ENABLE)
 #    include "hid_functionality.h"
 #endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
-#endif
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-#endif
-
-// layers.c (generated from the template's animations and the layers' ledAnims and dpadAnims)
-extern const led_anim_t   led_anim_table[LED_ANIMS_MAX];
-extern const uint8_t      led_anim_count;
-extern const key_animmap  key_animmaps[];
-extern const dpad_animmap dpad_animmaps[];
-extern const uint8_t      led_animmap_layers;
-extern const encoder_animmap encoder_animmaps[];
-extern const uint8_t         encoder_animmap_layers;
-extern const layer_anim_t layer_anims[];
-extern const uint8_t      layer_anim_layers;
+#include "layers_run.h"
 
 bool led_anim_valid(const led_anim_t *anim) {
     return anim->effect >= LED_ANIM_BREATHE && anim->effect < LED_ANIM_EFFECTS && anim->period > 0;
@@ -39,28 +25,33 @@ static bool     demo_on;
 static uint32_t demo_at;       // g_rgb_timer when it started
 static uint32_t demo_activity; // master: the matrix's last activity when it started; a newer one ends it
 
-// the table the layers use now: the layer file's when it has animations, else the compiled one
-static const led_anim_t *active_table(uint8_t *count) {
-    const led_anim_t *table = led_anim_table;
-    *count                  = led_anim_count;
-#if defined(LAYERS_OVERLAY_ENABLE)
-    if (layers_overlay_anims(&table)) *count = LED_ANIMS_MAX;
-#endif
-    return table;
+// the presets the demo runs: each different animation that a layer has, in the layers' order, so both halves run the
+// same ones. found again only when a layer changes
+static const led_anim_t *demo_anims[LED_ANIMS_MAX];
+static uint8_t           demo_count;
+
+static void demo_find(void) {
+    static uint16_t found_at;
+    static bool     found;
+    if (found && found_at == layers_generation()) return;
+    found      = true;
+    found_at   = layers_generation();
+    demo_count = 0;
+    for (uint8_t layer = 0; layer < keymap_layer_count(); layer++) {
+        const led_anim_t *table = layer_at(layer)->anims;
+        for (uint8_t i = 0; i < LED_ANIMS_MAX && demo_count < LED_ANIMS_MAX; i++) {
+            if (!led_anim_valid(&table[i])) continue;
+            uint8_t k = 0;
+            while (k < demo_count && memcmp(demo_anims[k], &table[i], sizeof(led_anim_t)) != 0) k++;
+            if (k == demo_count) demo_anims[demo_count++] = &table[i];
+        }
+    }
 }
 
 const led_anim_t *led_anim_demo(void) {
     if (!demo_on) return NULL;
-    uint8_t           count;
-    const led_anim_t *table = active_table(&count);
-    uint8_t           valid = 0;
-    for (uint8_t i = 0; i < count; i++) valid += led_anim_valid(&table[i]);
-    if (!valid) return NULL;
-    uint8_t k = ((g_rgb_timer - demo_at) / LED_ANIM_DEMO_MS) % valid;
-    for (uint8_t i = 0; i < count; i++) {
-        if (led_anim_valid(&table[i]) && k-- == 0) return &table[i];
-    }
-    return NULL;
+    demo_find();
+    return demo_count ? demo_anims[((g_rgb_timer - demo_at) / LED_ANIM_DEMO_MS) % demo_count] : NULL;
 }
 
 bool led_anim_demo_on(uint32_t *at) {
@@ -108,70 +99,25 @@ void led_anim_demo_task(void) {
     }
 }
 
+// an entry of a layer's table, NULL for none
+static const led_anim_t *anim_of(const layer_t *layer, uint8_t entry) {
+    return entry < LED_ANIMS_MAX && led_anim_valid(&layer->anims[entry]) ? &layer->anims[entry] : NULL;
+}
+
 const led_anim_t *led_anim_for(uint8_t layer, bool dpad, uint16_t index) {
-#if defined(APP_PROFILE_ENABLE)
-    if (layer == _APP) return app_profile_led_anim(dpad, index); // the app profile's (R3)
-#endif
-    if (dpad ? index >= RGB_DPAD_COUNT * 2 : index >= RGB_LEDMAP_PER_HALF * 2) return NULL;
-    const led_anim_t *table = led_anim_table;
-    uint8_t           count = led_anim_count;
-    uint8_t           entry = LED_ANIM_NONE;
-#if defined(LAYERS_OVERLAY_ENABLE)
-    // a layer file with animations replaces the compiled table and every compiled cell
-    if (layers_overlay_anims(&table)) {
-        count = LED_ANIMS_MAX;
-        entry = layers_overlay_anim(layer, dpad, index);
-    } else
-#endif
-        if (layer < led_animmap_layers) {
-        entry = dpad ? dpad_animmaps[layer][index] : key_animmaps[layer][index];
-    }
-    if (entry >= count || !led_anim_valid(&table[entry])) return NULL;
-    return &table[entry];
+    const layer_t *l = layer_at(layer);
+    return anim_of(l, dpad ? l->dpad_anims[index] : l->led_anims[layer_led_place(index)]);
 }
 
 const led_anim_t *encoder_anim_for(uint8_t layer, uint8_t encoder, uint8_t *turn) {
-    *turn = 0;
-    if (encoder >= NUM_ENCODERS) return NULL;
-#if defined(APP_PROFILE_ENABLE)
-    if (layer == _APP) return app_profile_encoder_anim(encoder, turn);
-#endif
-    const led_anim_t *table = led_anim_table;
-    uint8_t           count = led_anim_count;
-    uint8_t           entry = LED_ANIM_NONE;
-#if defined(LAYERS_OVERLAY_ENABLE)
-    if (layers_overlay_anims(&table)) {
-        count = LED_ANIMS_MAX;
-        entry = layers_overlay_encoder_anim(layer, encoder, turn);
-    } else
-#endif
-        if (layer < encoder_animmap_layers) {
-        entry = encoder_animmaps[layer].anims[encoder];
-        *turn = encoder_animmaps[layer].turns[encoder];
-    }
-    if (entry >= count || !led_anim_valid(&table[entry])) return NULL;
-    return &table[entry];
+    const layer_t *l = layer_at(layer);
+    *turn            = l->encoder_turns[encoder];
+    return anim_of(l, l->encoder_anims[encoder]);
 }
 
 const led_anim_t *layer_anim_for(uint8_t layer, uint8_t target) {
-#if defined(APP_PROFILE_ENABLE)
-    if (layer == _APP) return app_profile_anim(target);
-#endif
-    const led_anim_t *table = led_anim_table;
-    uint8_t           count = led_anim_count;
-    uint8_t           entry = LED_ANIM_NONE, targets = 0;
-#if defined(LAYERS_OVERLAY_ENABLE)
-    if (layers_overlay_anims(&table)) {
-        count = LED_ANIMS_MAX;
-        entry = layers_overlay_layer_anim(layer, &targets);
-    } else
-#endif
-        if (layer < layer_anim_layers) {
-        entry   = layer_anims[layer].entry;
-        targets = layer_anims[layer].targets;
-    }
-    if (!(targets & target) || entry >= count || !led_anim_valid(&table[entry])) return NULL;
-    return &table[entry];
+    const layer_t *l = layer_at(layer);
+    return l->layer_anim_targets & target ? anim_of(l, l->layer_anim) : NULL;
 }
 
 // how far towards colour2 (or dark) the effect is at this point of its cycle, 0-255

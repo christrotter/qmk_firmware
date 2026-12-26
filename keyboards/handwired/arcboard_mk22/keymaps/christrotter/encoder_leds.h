@@ -4,10 +4,8 @@
 #pragma once
 
 #include "quantum.h"
+#include "layer_fields.h"
 
-// an encoder's three colours, in this order wherever they're set: app profiles (app_profile.h's APP_ENC_LED_*), the
-// compiled layers (encoder_ledmaps[], layers.json's encoderLeds) and the layers overlay
-enum { ENCODER_LED_OWN, ENCODER_LED_CCW, ENCODER_LED_CW, ENCODER_LEDS };
 
 #if defined(ENCODER_ENABLE)
 // per layer, generated into layers.c from the board template: each encoder's colours as ledmaps[] holds a led's ({h, s},

@@ -250,30 +250,16 @@ Three per half on D8/D9, D10/D11 and D12/D13: two top encoders (`top-encoder-pcb
 - the encoder net names swap between the mainboard and the loom (FFC pins 42-47), and the top encoders' 12-pin FFC reverses pin order while the ring's (VIK) doesn't: the top encoders end up D8/D10 = A, the ring D12 = B, so the ring counts the opposite way
 
 
-## app profiles
+## layers
 
-Design, formats and the phased plan are in `app-profiles.md`; this is how the firmware side works (`app_profile.c`, `APP_PROFILE_ENABLE` in the keymap `rules.mk`).
+Every layer, `_APP` too, is kept, sent and looked up the same way (6.0.0). Design, files and packets are in `layer-files.md`, and the user's guide in `configuring-the-keyboard.md`.
 
-- `_APP` sits just above the base layer and below `_MOUSE`, so held layers still win. Its `keymaps[]`, `encoder_map[]`, `ledmaps[]` and `dpadmaps[]` entries are all transparent; the profile fills it at run time
-- qmk-hid-host (or `claude-tools/app-profile-push.swift`) sends a profile as raw HID type `_PROFILE` (`0x0A`): begin (label, colour, entry count), entries (3 per packet: slot, keycode, led colour), commit. The master stages it and answers with an ack (applied, staged, incomplete, unsupported)
-- a staged profile goes live only once every key is up (`any_key_down`), so a key held across a swap can't come back up as a different keycode. `_APP` is switched on while the profile has a label or any entry; an empty profile switches it off
-- keycodes: `keymap_key_to_keycode` is overridden in `app_profile.c`. For `_APP` it returns the profile's keycode for that matrix position or encoder direction, `KC_TRNS` when unset; every other layer goes through the same lookups as QMK core's version
-- leds: the keys', thumbs' and dpads' leds take profile colours (5.10.0 for the keys and thumbs; `layer_stack_color` in `rgb_ledmaps.c` asks `app_profile_key_colour` or `app_profile_dpad_colour` for `_APP`), and the encoders' through `encoder_leds.c`. A key's led is found from its matrix position the way `meeting.c` finds one: `LAYOUT` gives the position its place in the keymap's order and `LEDMAP` puts those places in chain order, as `keyboard.json` gives its leds no matrix positions. The paddles have no leds. The layer fin and WLED use the profile colour through `layer_colour`, or `LAYER_APP_COLOUR` when it has none, and the layer cell shows the profile's label (or `APP`)
-- the slave gets the label, colour and dpad colours from the master over `RPC_ID_USER_APP_SYNC`, its encoders' colours over `RPC_ID_USER_APP_ENC_SYNC` and its keys' and thumbs' over `RPC_ID_USER_APP_KEY_SYNC` (two of them, 15 leds each, as 29 don't fit one 32-byte rpc), on a change (looked at every 64 housekeeping passes, ~16ms), again every `APP_PROFILE_SYNC_MS` (1s), and `APP_PROFILE_SYNC_RETRY_MS` (100ms) after a failed send
-- the profile stays when the host goes away
-- the keymap's custom keycodes are listed in `CUSTOM_KEYCODE_LIST` (`keymap.h`), which numbers them from `SAFE_RANGE`; `app_profile.c` reports each one's name and number when the host asks (`KEYCODE`, `0x06`), so profiles can use them by name. these are the keyboard actions, C that reaches into the keyboard; every other keycode of the keymap's (`HOME_E`, `REC_33_LEFT`, `KC_YAY`, `MAGIPLAY`, ...) is layers.json's `keycodes` (custom-keycodes.md, 5.27.0): gen-layers.py writes the single ones as #defines into `factory_keycodes.h` and the text, macros and tap / holds into `layers.c`, numbered from `CUSTOM_BASE` after the actions, which `custom_keycodes.c` runs (a tap / hold through qmk's tap dance, a macro a step a housekeeping pass), with a `layers.bin`'s keycode section over them. the tapping term, one-shot timeout and hold mode are settings in the user datablock (`user_eeprom_t`), 0 their `config.h` default
-- the config screen's `APPSENSE on …` line shows the profile's label, or `-` without one
-
-## layers overlay
-
-Design and formats are in `layers-overlay.md`, and the user's guide in `configuring-the-keyboard.md`; this is the firmware side (`layers_overlay.c`, `LAYERS_OVERLAY_ENABLE` in the keymap `rules.mk`, needing `APP_PROFILE_ENABLE` and `STORAGE_ENABLE`).
-
-- the user's layer changes live in `/host/layers.bin` on each half's SPI flash, built by qmk-hid-host from `layers-overlay.json`; the compiled layers (`layers.json`) are the factory defaults under them
-- each half loads it on the file thread when the file system mounts (about 5 s after power-up) and whenever the host or the other half writes or deletes it (`storage_file_changed_user`, a weak hook in `storage_files.c`); the main loop swaps it in, on the master once every key is up
-- it's ignored when its layout id (a hash of the layers, custom keycodes and qmk's keycode ranges) isn't this firmware's, when it's damaged, or when it would leave no key that is `QK_BOOT` or reaches `_MGMT`. Holding the USB half's second thumb key while plugging in (safe start, `LAYERS_OVERLAY_SAFE_*`) ignores it until the next power-up
-- keycodes go through `app_profile.c`'s `keymap_key_to_keycode` (every layer but `_APP`), colours through `layer_stack_color` in `rgb_ledmaps.c`; both look up a bit per cell
-- the host asks over raw HID `_LAYERS` (`0x10`) for the overlay's status and each layer's name (`layer_enum_names[]`, generated by `gen-layers.py`)
-- live edits (5.21.0, `live-layer-edits.md`): the host can also send a save's changed cells as a batch (`_LAYERS` `0x03`-`0x05`), which the master writes over the file in use once every key is up and sends to the other half (its led cells, over `RPC_ID_USER_FW_SYNC`, told from the identity swap by size: qmk's 32 split transactions are all taken). Each half keeps its batches in RAM and writes them again over every new file until it has applied a `layers.bin` that has them; the master resends every `LAYERS_LIVE_SYNC_MS` (2 s) until the other half has. `claude-tools/layers-live.swift` sends one
+- `layer_store.c`: a layer in memory (`layer_t`), its cells, checksum and files. pure c, tested on a computer
+- `layers_run.c`: fills the layers from the template (`layers.c`), then their files, then what the computer sends; `keymap_key_to_keycode` and every other lookup; the lockout check, safe start (`LAYERS_SAFE_*`), `LAYERS_RESET`
+- `layers_split.c`: brings the other half's layers in line, only the cells it shows. pure c, tested on a computer
+- a layer is swapped in only once every key is up (`any_key_down`), so a key held across a swap can't come back up as a different keycode
+- `_APP` sits just above the base layer and below `_MOUSE`, so held layers still win. it's on while it sets anything, and stays when the host goes away
+- the keymap's custom keycodes are listed in `CUSTOM_KEYCODE_LIST` (`keymap.h`), which numbers them from `SAFE_RANGE`; `_LAYERS` `0x06` gives each one's name and number. these are the keyboard actions, c that reaches into the keyboard; every other keycode of the keymap's is data (custom-keycodes.md)
 
 ## build & flash
 

@@ -33,7 +33,7 @@ extern const bool custom_keycodes_runtime;
 #endif
 #define ONESHOT_TIMEOUT (custom_keycodes_runtime ? custom_keycodes_oneshot_ms : ONESHOT_TIMEOUT_DEFAULT)
 // the behaviours (text, macro, tap / hold): at most this many, the hold mode overrides on mod-taps and layer-taps, and
-// the bytes of text and macro steps, the factory's or the layer file's. gen-layers.py says the same; layers_overlay.c
+// the bytes of text and macro steps, the factory's or the layer file's. gen-layers.py says the same; layers_run.c
 // puts them in the layout id, so firmware with smaller ones takes a bigger file for other firmware's
 #define CUSTOM_KEYCODES_MAX_BEHAVIOURS 64
 #define CUSTOM_KEYCODES_MAX_OVERRIDES 16
@@ -49,12 +49,11 @@ extern const bool custom_keycodes_runtime;
 
 #define DEBUG_MATRIX_SCAN_RATE // need this to show scan rate on display
 
-// split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, app_profile.c's label, colour and dpad leds,
+// split rpcs: piezo.c's chime sync, ui.c's display state, clock.c's time, what each layer shows (layers_split.c),
 // haptics.c's buzz on the slave's motor, and firmware.c's swap of each half's version and image crc (which also carries
-// rom_link.c's request to the other half, and layers_overlay.c's live layer edits by their size: qmk's 32 transactions
-// are all taken). a new one needs an
-// entry in build_info.py's RPC_PAYLOADS, or the build stops
-#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_APP_SYNC, RPC_ID_USER_HAPTIC_PLAY, RPC_ID_USER_APP_ENC_SYNC, RPC_ID_USER_APP_KEY_SYNC, RPC_ID_USER_FW_SYNC
+// rom_link.c's request to the other half, the self-test's and the input test's). qmk has room for 32 with its own, of
+// which 2 are free. a new one needs an entry in build_info.py's RPC_PAYLOADS, or the build stops
+#define SPLIT_TRANSACTION_IDS_USER RPC_ID_USER_PIEZO_SYNC, RPC_ID_USER_UI_SYNC, RPC_ID_USER_CLOCK_SYNC, RPC_ID_USER_LAYERS, RPC_ID_USER_HAPTIC_PLAY, RPC_ID_USER_FW_SYNC
 
 // rom_link.c: the other half's rom bootloader over the split link (build-and-flash.md); st's an3155 protocol
 #define ROM_LINK_BAUD 115200           // the rom bootloader's autobaud; an3155 tops out here
@@ -75,11 +74,11 @@ extern const bool custom_keycodes_runtime;
 #define EECONFIG_USER_DATA_VERSION 0x41524301
 
 // clock.c: the slave shows the host's time (24h) in the appsense cell, kept in the rtc while the host is away
-// the layers overlay's safe start (layers_overlay.c): holding this key on the half with usb while plugging in runs the
-// compiled layers, ignoring layers.bin, until the next power-up. the second thumb key, beside bootmagic's first
-#define LAYERS_OVERLAY_SAFE_ROW_LEFT 0
-#define LAYERS_OVERLAY_SAFE_ROW_RIGHT 11
-#define LAYERS_OVERLAY_SAFE_COL 1
+// the layers' safe start (layers_run.c): holding this key on the half with usb while plugging in runs the template's
+// layers, whatever the files and the computer say, until the next power-up. the second thumb key, beside bootmagic's first
+#define LAYERS_SAFE_ROW_LEFT 0
+#define LAYERS_SAFE_ROW_RIGHT 11
+#define LAYERS_SAFE_COL 1
 #define CLOCK_SYNC_TOLERANCE_S 2 // seconds the rtc may be off before a sync from the host or master rewrites it
 #define SPLIT_WPM_ENABLE // the slave's display shows wpm too
 

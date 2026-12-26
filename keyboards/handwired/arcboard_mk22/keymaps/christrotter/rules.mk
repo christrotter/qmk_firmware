@@ -21,30 +21,11 @@ ifeq ($(strip $(CLOCK_ENABLE)), yes)
 	OPT_DEFS += -DCLOCK_ENABLE
 endif
 
-# app profiles: the _APP layer, pushed by qmk-hid-host over raw hid; see app_profile.c and app-profiles.md
-APP_PROFILE_ENABLE = yes
-ifeq ($(strip $(RAW_ENABLE)), yes)
-ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
-	SRC += keymaps/christrotter/app_profile.c
-	OPT_DEFS += -DAPP_PROFILE_ENABLE
-endif
-endif
-
-# the layers overlay: layer edits from qmk-hid-host kept on the spi flash, read over the compiled layers; see
-# layers_overlay.c and layers-overlay.md. its lookups go through app_profile.c's keymap_key_to_keycode
-LAYERS_OVERLAY_ENABLE = yes
-ifeq ($(strip $(RAW_ENABLE)), yes)
-ifeq ($(strip $(APP_PROFILE_ENABLE)), yes)
-ifeq ($(strip $(STORAGE_ENABLE)), yes)
-ifeq ($(strip $(LAYERS_OVERLAY_ENABLE)), yes)
-	SRC += keymaps/christrotter/layers_overlay.c
-	# the factory layers on the flash, and layers.json seeded from them (layers-on-keyboard.md)
-	SRC += keymaps/christrotter/layers_seed.c
-	OPT_DEFS += -DLAYERS_OVERLAY_ENABLE
-endif
-endif
-endif
-endif
+# the layers of every kind, from the template, the keyboard's files and the computer; see layers_run.c and
+# layer-files.md. layer_store.c and layers_split.c have no qmk in them: claude-tools/layers-test tests them on a computer
+SRC += keymaps/christrotter/layers_run.c
+SRC += keymaps/christrotter/layer_store.c
+SRC += keymaps/christrotter/layers_split.c
 
 # meeting mute and camera keys, toggled through qmk-hid-host; see meeting.c and meeting-controls.md
 MEETING_ENABLE = yes

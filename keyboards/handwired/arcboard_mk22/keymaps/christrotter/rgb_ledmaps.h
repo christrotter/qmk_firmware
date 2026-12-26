@@ -5,6 +5,7 @@
 #pragma once
 
 #include "quantum.h"
+#include "layer_fields.h"
 
 // takes colours laid out like the keymap (key rows top to bottom, then thumbs) and reorders them into ws2812 chain order
 #define LEDMAP( \
@@ -53,7 +54,6 @@ extern const dpadmap dpadmaps[];
 
 // the wing's led panel, per layer (layers.json's panelLeds, 5.28.0): each half's logo and the logo's surround, left half
 // first
-enum { PANEL_LOGO = 0, PANEL_SURROUND = 1, PANEL_PARTS = 2 };
 typedef uint8_t panelmap[2][PANEL_PARTS][3];
 extern const panelmap panelmaps[];
 

@@ -24,7 +24,7 @@
 #define META_ATTR 0x01   // littlefs user attribute holding file_meta_t
 #define NAME_OFFSET 10
 #define NAME_FIELD 22
-#define PATH_MAX_LEN 32  // "/host/" + 21 + "~5" + NUL
+#define PATH_MAX_LEN STORAGE_FILES_PATH_MAX
 #define WRITER_LEN 8
 
 typedef struct PACKED {
@@ -398,6 +398,18 @@ bool storage_files_crc(lfs_t *fs, const char *name, uint32_t *crc) {
     lfs_getattr(fs, path, META_ATTR, &m, sizeof(m));
     *crc = m.crc;
     return true;
+}
+
+bool storage_files_find(lfs_t *fs, const char *name, const uint32_t *crc, char path[STORAGE_FILES_PATH_MAX]) {
+    static struct lfs_info info;
+    for (uint8_t v = 0; v <= STORAGE_FILES_VERSIONS; v++) {
+        file_path(path, name, v);
+        if (lfs_stat(fs, path, &info) != LFS_ERR_OK) continue;
+        if (!crc) return true;
+        file_meta_t m = {0};
+        if (lfs_getattr(fs, path, META_ATTR, &m, sizeof(m)) == sizeof(m) && m.crc == *crc) return true;
+    }
+    return false;
 }
 
 bool storage_files_put(lfs_t *fs, const char *name, const void *data, uint32_t len) {

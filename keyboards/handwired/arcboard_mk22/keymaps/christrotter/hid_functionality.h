@@ -20,12 +20,12 @@
         _WLED_MOUSE = 0x07, // type_id 1: mouse active, wled snaps the mouse segment on; 2: toggled on, it pulses; 0: fade it out over payload[0..1] ms (big-endian)
         _SCREENSAVER = 0x08, // no data: UI_SLEEP was pressed, the host starts the macos screensaver
         _CLOCK      = 0x09, // host to keyboard: the host's local time in payload, laid out as clock.h's CLOCK_PAYLOAD_LEN says
-        _PROFILE    = 0x0A, // app profiles, both ways: type_id is begin/entries/commit/ack; app_profile.c, app-profiles.md
+        _PROFILE    = 0x0A, // app profiles, until 6.0.0: an app layer comes as any other, with _LAYERS
         _WLED_SLEEP = 0x0B, // type_id 1: asleep (any keyboard sleep), wled sparkles; payload[0] 1 = rainbow, payload[1..9] three palette colours as rgb. 0: awake, the host puts wled back
         _FILES      = 0x0C, // host files on the spi flash, both ways: type_id is the request; storage_files.h, keyboard-files.md
         _WLED_DRAGSCROLL = 0x0D, // type_id 1: drag-scroll on, wled pulses the dragscroll segment; 0: off
         _MEETING    = 0x0E, // meeting mute and camera, both ways: type_id 1/2 toggle mic/camera, 0 the host's state; meeting.c, meeting-controls.md
-        _LAYERS     = 0x10, // the layers overlay, both ways: type_id 1 info, 2 a layer's name; layers_overlay.c, layers-overlay.md
+        _LAYERS     = 0x10, // the layers, both ways; layers_run.c, layer-files.md
         _FIRMWARE   = 0x11, // build & flash, both ways: type_id 1 info, 2 settings schema, 3/4 settings read/write, 5 reboot, 6 bootloader, 7 the other half's rom bootloader, 8 flashing it (rom_link.c), 9 a flash run under way (host to keyboard, no reply); firmware.c, build-and-flash.md
         _IDENT      = 0x12, // both ways: type_id 1, the device's version and a version per host feature; ident.c, ident.md
         _PEDAL_LAYERS = 0x13, // reserved: the foot pedals' layer block, host and pedals only (the pedals' layers-on-pedals.md); the keyboard never sees it

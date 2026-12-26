@@ -11,7 +11,7 @@
 // "keycodes" (custom-keycodes.md), made in qmk-hid-host's Keycodes tab: gen-layers.py writes their names into
 // factory_keycodes.h, #included below, and the behaviours into layers.c
 
-// the keymap's own keycodes, numbered from SAFE_RANGE in this order. a list macro, so app_profile.c can report each
+// the keymap's own keycodes, numbered from SAFE_RANGE in this order. a list macro, so layers_run.c can report each
 // one's name and number to qmk-hid-host, and profiles can use them by name even after the order changes
 #define CUSTOM_KEYCODE_LIST(X) \
     X(ALT_TAB)                 \
@@ -29,7 +29,7 @@
     X(UI_CFG_RIGHT) /* config screen: the highlighted setting's next value */ \
     X(MTG_MIC)    /* mutes or unmutes the live meeting (zoom, teams, slack, meet) through qmk-hid-host; meeting.c */ \
     X(MTG_CAM)    /* turns the live meeting's camera on or off, likewise */ \
-    X(LAYERS_RESET) /* the layers back to the factory file: deletes layers.json and layers.bin; layers_seed.c */
+    X(LAYERS_RESET) /* the keyboard's own layers back to the template's; layers_run.c */
 
 #define CUSTOM_KEYCODE_ENUM(name) name,
 enum custom_keycodes {

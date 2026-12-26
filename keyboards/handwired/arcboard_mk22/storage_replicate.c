@@ -22,8 +22,8 @@
 #define PACKET 32
 #define NAME_OFFSET 10
 #define NAME_FIELD 22
-#define MAX_FILES 16  // host files compared per run; the host keeps 3
-#define MAX_FORGET 4  // deletions remembered until the other half has them too (ram only)
+#define MAX_FILES 72  // host files compared per run: a file per layer, app layers too
+#define MAX_FORGET 16 // deletions remembered until the other half has them too (ram only)
 
 static storage_replica_t state;
 static uint8_t           next_id;
@@ -35,6 +35,11 @@ static uint8_t           failed_subtype, failed_status; // the last failure, for
 // a file that always goes from the half with usb to the other, whatever the mtimes: one describing this half's firmware
 // (the keymap's factory layers and names, written from its image). weak
 __attribute__((weak)) bool storage_file_from_usb_half_user(const char *name) {
+    return false;
+}
+
+// a file that's copied after all the others, as it's what puts them in use (the keymap's setup). weak
+__attribute__((weak)) bool storage_file_last_user(const char *name) {
     return false;
 }
 
@@ -184,6 +189,14 @@ void storage_replicate(lfs_t *fs, uint16_t session) {
     if (!list(false, names, &count) || !list(true, names, &count)) {
         state = STORAGE_REPLICA_FAILED;
         return;
+    }
+    for (uint8_t i = 0; i + 1 < count; i++) {
+        if (!storage_file_last_user(names[i])) continue;
+        char last[NAME_FIELD];
+        memcpy(last, names[i], NAME_FIELD);
+        memcpy(names[i], names[count - 1], NAME_FIELD);
+        memcpy(names[count - 1], last, NAME_FIELD);
+        break;
     }
     bool copied = false;
     for (uint8_t i = 0; i < count; i++) {

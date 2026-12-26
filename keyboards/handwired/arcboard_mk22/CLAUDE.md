@@ -20,11 +20,10 @@ This file has the rules most tasks need. The rest is in the files it points to: 
 |---|---|
 | any subsystem | `readme.md` (search it for the subsystem; "Old notes" onward is historical) |
 | layers, keys, key leds, keycodes, `layers.json`, `template.json`, `gen-layers.py`, the layer enum | `factory-layers.md` |
-| layer storage, layer lookups, the layer sync, `_LAYERS` | `layers-on-keyboard.md`, `layers-overlay.md` |
+| layer storage, layer lookups, `_LAYERS`, app layers, raw HID app sensing | `layer-files.md` |
 | the layer enum, `layers.json`'s shape, `gen-layers.py`, layer state packets | also `../arcpedals_mk2/layers-on-pedals.md` |
 | bootmagic or recovery | `configuring-the-keyboard.md` (keep in step) |
 | combos, tap dances, `QK_MACRO`, `layers.bin`'s format | `combos-tap-dances-macros.md` |
-| app layers, raw HID app sensing | `app-profiles.md` |
 | a HID feature the host uses | `ident.md` (its feature table is kept in step) |
 | SPI flash, EEPROM storage, file sync | `keyboard-files.md` |
 | saved settings (`user_eeprom_t`, the kb block, reset defaults), enabled rgb matrix effects | `building.md`, Saved settings |

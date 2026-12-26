@@ -55,11 +55,9 @@ RPC_PAYLOADS = {
     "RPC_ID_USER_PIEZO_SYNC": ["piezo_sync_t"],
     "RPC_ID_USER_UI_SYNC": ["ui_state_t", "sync_ui_state_t", "meeting_state_t"],
     "RPC_ID_USER_CLOCK_SYNC": ["clock_time_t"],
-    "RPC_ID_USER_APP_SYNC": ["app_view_t"],
+    "RPC_ID_USER_LAYERS": ["layers_split_message_t", "layers_split_reply_t", "file:keymaps/christrotter/layer_store.h"],
     "RPC_ID_USER_HAPTIC_PLAY": [],
-    "RPC_ID_USER_APP_ENC_SYNC": ["app_enc_sync_t"],
-    "RPC_ID_USER_APP_KEY_SYNC": ["app_key_sync_t"],
-    "RPC_ID_USER_FW_SYNC": ["fw_sync_t", "fw_uid_t", "layers_live_rpc_t", "layers_live_reply_t", "selftest_rpc_t", "selftest_results_t", "input_test_view_t"],
+    "RPC_ID_USER_FW_SYNC": ["fw_sync_t", "fw_uid_t", "selftest_rpc_t", "selftest_results_t", "input_test_view_t"],
 }
 
 

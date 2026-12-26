@@ -14,17 +14,12 @@
 #if defined(CLOCK_ENABLE)
 #    include "clock.h"
 #endif
-#if defined(APP_PROFILE_ENABLE)
-#    include "app_profile.h"
-#endif
+#include "layers_run.h"
 #if defined(QUANTUM_PAINTER_ENABLE)
 #    include "ui.h"
 #endif
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
-#endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
 #endif
 #include "firmware.h"
 
@@ -487,11 +482,6 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
                 clock_set_from_host(msg->payload);
 #    endif
                 break;
-            case _PROFILE:
-#    if defined(APP_PROFILE_ENABLE)
-                app_profile_receive(data);
-#    endif
-                break;
             case _FILES:
 #    if defined(STORAGE_ENABLE)
                 storage_hid_receive(data);
@@ -503,9 +493,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
 #    endif
                 break;
             case _LAYERS:
-#    if defined(LAYERS_OVERLAY_ENABLE)
-                layers_overlay_receive(data);
-#    endif
+                layers_run_receive(data);
                 break;
             case _FIRMWARE:
                 firmware_receive(data);

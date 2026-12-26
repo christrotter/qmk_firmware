@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the app's too, is kept, sent and looked up the same way, with a file each on the keyboard (`layer-files.md`); needs Arc Host from its phase 7 |
 | 5.50.0 | 2026-12-26 | the haptic motor is a setting | minor | yes | yes | the kind of haptic motor, lra or erm, is saved on the keyboard and set in Arc Host with the other haptics, so one build fits every board; lra until it's set |
 | 5.49.0 | 2026-12-26 | haptics with erm motors | minor | no | no | `HAPTIC_MOTOR=erm ./build.sh build` makes a build for a board whose haptic motors are erms; without it, the build is for lras as before |
 | 5.48.1 | 2026-12-24 | the split watchdog after a link flash | patch | no | no | after a link flash the half on USB pings the reflashed half again, which otherwise reset itself 3 s after every boot, over and over (issue 45) |
@@ -137,6 +138,27 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.2.1 | 2026-08-04 | `25016e97c6` | patch | | | right-half RGB fixed |
 | 0.2.0 | 2026-08-03 | `60b3519502` | minor | yes | | matrix, encoders, ledmaps, split serial |
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
+
+## 6.x: one kind of layer
+
+### 6.0.0 (2026-12-26, one kind of layer)
+
+- **major; both halves; host:** needs Arc Host from its phase 7, which works with 5.50.0 too, so the app goes first.
+  qmk-hid-host doesn't work with it: it has no `_PROFILE` and no live edits. No `EE_CLR`: nothing saved changes. Built
+  and tested on a computer only. **Not on a board yet.**
+- Every layer, `_APP` too, is one `layer_t` in memory, is sent with the same packets and is looked up in one place
+  (`layer_store.c`, `layers_run.c`, `layers_split.c`, for `layers_overlay.c`, `app_profile.c` and `layers_seed.c`). Each
+  has room for its own 32 animations, where the keyboard's own shared 32 and an app layer had 8. Design, formats and
+  packets: `layer-files.md`.
+- Files: one for each layer, `keycodes`, and `setup`, which lists the others' checksums and makes a save all or nothing.
+  `layers.json`, `layers.bin` and `profiles.json` stay on the keyboard, unused: flashing 5.50.0 again brings back the
+  setup of the day of the change.
+- `_IDENT`: layers 14, profiles 0, keycodes 2. The layout id is another one than 5.50.0's.
+- What's different to see: an animation that one of the keyboard's own layers gives a led now runs when the led's colour
+  comes from a lower layer too, as an app layer's did; safe start leaves app layers out too; an app layer can turn an
+  encoder's led off.
+- 252 of 448 KB of flash, and 32 KB of heap left (35 before).
+- To check on a board: `layer-files.md`, "To check on a board".
 
 ## 4.x: settings on the SPI flash
 

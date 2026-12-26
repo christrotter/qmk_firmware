@@ -5,7 +5,7 @@
 // plus the settings they and qmk's mod-taps and one-shots follow. the master's alone: the slave has no key events.
 //
 // a behaviour is a number in the block from CUSTOM_BASE (factory_keycodes.h, as qmk-hid-host numbers them). its entry
-// comes from the layer file's keycode section when one is in use (layers_overlay.c), else the compiled factory table;
+// comes from the keyboard's keycodes file when it has one (layers_run.c), else the compiled factory table;
 // a section can leave an index to the factory's. a tap / hold's number is looked up as TD(index)
 // (custom_keycodes_translate), so qmk's tap dance runs it with one shared set of callbacks below.
 //
@@ -20,9 +20,7 @@
 #include <string.h>
 #include "keymap.h"
 #include "custom_keycodes.h"
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
-#endif
+#include "layers_run.h"
 
 #define HELD_BACK_MAX 16 // key events waiting behind an undecided tap / hold; a person can't type this many in a term
 #define MACRO_DOWNS_MAX 8 // keys a macro's down steps hold at once; past it a down is tapped instead
@@ -55,10 +53,8 @@ typedef struct {
 
 // the section in use: the layer file's, else the factory's (NULL if neither)
 static const uint8_t *section(keycode_section_t *s) {
-#if defined(LAYERS_OVERLAY_ENABLE)
-    const uint8_t *file = layers_overlay_keycodes(s);
+    const uint8_t *file = layers_keycodes(s);
     if (file) return file;
-#endif
     if (!factory_ok) return NULL;
     *s = factory;
     return factory_keycodes;

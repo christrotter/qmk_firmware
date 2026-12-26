@@ -5,7 +5,7 @@
 // per foot, left then right: left, toe, ball, right
 const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
     [_QWERTY]  = LAYOUT(MS_BTN1, MS_WHLD, MO(_MGMT), MS_WHLR,    MS_WHLL, MS_WHLU, MO(_MGMT), MS_BTN3),
-    [_APP]     = LAYOUT(_______, _______, _______, _______,    _______, _______, _______, _______), // the host's: app_profile.c fills it from the live profile
+    [_APP]     = LAYOUT(_______, _______, _______, _______,    _______, _______, _______, _______), // the host's: the app in front fills it (layers_run.c)
     [_MOUSE]   = LAYOUT(_______, _______, _______, _______,    _______, _______, _______, _______),
     [_SYMBOLS] = LAYOUT(_______, _______, _______, _______,    _______, _______, _______, _______),
     [_NAV]     = LAYOUT(_______, _______, _______, _______,    _______, _______, _______, _______),

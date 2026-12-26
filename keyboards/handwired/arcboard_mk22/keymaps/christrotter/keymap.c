@@ -13,18 +13,12 @@
     #include "clock.h"
 #endif
 
-#if defined(APP_PROFILE_ENABLE)
-    #include "app_profile.h"
-#endif
+#include "layers_run.h"
 
 #if defined(MEETING_ENABLE)
     #include "meeting.h"
 #endif
 
-#if defined(LAYERS_OVERLAY_ENABLE)
-    #include "layers_overlay.h"
-    #include "layers_seed.h"
-#endif
 
 #include "firmware.h"
 #include "telemetry.h"
@@ -54,7 +48,7 @@ uint16_t sup_alt_tab_timer = 0;
 
 // each subsystem's init lives in its own file; this hook only calls them, so none is lost when another is disabled
 void keyboard_post_init_user(void) {
-    custom_keycodes_post_init(); // before the layers overlay: its file's keycode section is checked against the factory's
+    custom_keycodes_post_init(); // before the layers: the keycodes file is checked against the factory's
     firmware_post_init();
     selftest_post_init(); // after firmware.c, whose swap its LINK check reads
     input_test_post_init(); // after a factory wipe, the input test starts by itself
@@ -67,15 +61,10 @@ void keyboard_post_init_user(void) {
 #if defined(CLOCK_ENABLE)
     clock_post_init();
 #endif
-#if defined(APP_PROFILE_ENABLE)
-    app_profile_post_init();
-#endif
 #if defined(MEETING_ENABLE)
     meeting_post_init();
 #endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-    layers_overlay_post_init();
-#endif
+    layers_run_post_init();
 }
 
 // likewise each subsystem's per-pass task, so none stops running when another (e.g. the display) is disabled
@@ -97,12 +86,7 @@ void housekeeping_task_user(void) {
 #if defined(CLOCK_ENABLE)
     clock_task();
 #endif
-#if defined(APP_PROFILE_ENABLE)
-    app_profile_task();
-#endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-    layers_overlay_task();
-#endif
+    layers_run_task();
 #if defined(MEETING_ENABLE)
     if (is_keyboard_master()) {
         meeting_task();
@@ -233,13 +217,11 @@ bool process_record_user(uint16_t keycode, keyrecord_t *record) {
                 return false;
             } // do nothing on key up
             return true; // prevent further processing of keycode
-#if defined(LAYERS_OVERLAY_ENABLE)
         case LAYERS_RESET:
             if (record->event.pressed && is_keyboard_master()) {
-                layers_seed_reset();
+                layers_run_reset();
             }
             return false;
-#endif
 #if defined(QUANTUM_PAINTER_ENABLE)
         case UI_MODE:
             if (record->event.pressed) {

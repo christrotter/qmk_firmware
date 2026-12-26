@@ -34,9 +34,7 @@
 #if defined(RGB_MATRIX_LEDMAPS_ENABLED)
 #    include "rgb_ledmaps.h"
 #endif
-#if defined(LAYERS_OVERLAY_ENABLE)
-#    include "layers_overlay.h"
-#endif
+#include "layers_run.h"
 
 #include "graphics/vt323-24.qff.h"
 #include "graphics/vt323-54.qff.h"
@@ -279,9 +277,8 @@ static uint8_t sparkle_saved; // the palette this half's eeprom holds, resolved,
 // what's currently on screen, so labels are only redrawn when their value changes
 static struct {
     uint8_t  layer, mouse_lock, dragscroll, heartbeat, panel_mode, appsense_fill;
-    uint16_t app_generation;        // app profile last drawn in the layer cell
-    uint16_t layers_generation;     // layer file last drawn in the layer cell, for its labels
-    uint16_t config_app_generation; // app profile last drawn on the config screen
+    uint16_t layers_generation;     // the layers last drawn in the layer cell, for their labels
+    uint16_t config_app_generation; // the layers last drawn on the config screen
     uint8_t  config_flash;          // storage self-test result last drawn on the config screen
     uint8_t  config_fails;          // sync fail count last drawn on the config screen
     uint8_t  config_sparkle;        // sparkle palette last drawn on the config screen
@@ -312,9 +309,6 @@ static painter_image_handle_t bongo_base;
 static painter_image_handle_t bongo_left[2]; // [0] up, [1] down
 static painter_image_handle_t bongo_right[2];
 
-// layers.c (generated from layers.json's labels); _APP's is shown when the app profile has no label
-extern const char *const layer_labels[];
-extern const uint8_t     layer_label_count;
 
 
 static void fill(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint8_t hue, uint8_t sat, uint8_t val) {
@@ -1012,13 +1006,8 @@ static void config_live_task(void) {
         snprintf(buf, sizeof(buf), "SCANS    %-14lu", scans);
         config_set_line(CONFIG_SCANS, buf);
     }
-#if defined(APP_PROFILE_ENABLE)
-    const uint16_t app_generation = app_profile_generation();
-    const char    *app            = layer_state_is(_APP) && app_profile_label()[0] ? app_profile_label() : "-";
-#else
-    const uint16_t app_generation = 0;
-    const char    *app            = "-";
-#endif
+    const uint16_t app_generation = layers_generation();
+    const char    *app            = layer_state_is(_APP) ? layer_label(_APP) : "-";
     const uint8_t host = ui_state.heartbeat ? 1 : ui_state.host_inactive ? 2 : 0;
     if (drawn.config_host != host) {
         drawn.config_host = host;
@@ -1245,27 +1234,11 @@ static void labels_task(void) {
     const bool     dragscroll = kb_get_pointer_dragscroll_enabled();
     const uint32_t scans      = get_matrix_scan_rate();
 
-    const char *layer_name = layer < layer_label_count ? layer_labels[layer] : "?";
-#if defined(LAYERS_OVERLAY_ENABLE)
-    // the layer file's label (5.20.0); a new file redraws the cell, since its label may have changed
-    const char *file_label = layers_overlay_layer_label(layer);
-    if (file_label) layer_name = file_label;
-    if (drawn.layers_generation != layers_overlay_generation()) {
-        drawn.layers_generation = layers_overlay_generation();
+    const char *layer_name = layer_label(layer);
+    if (drawn.layers_generation != layers_generation()) { // the label may have changed though the layer hasn't
+        drawn.layers_generation = layers_generation();
         drawn.layer             = UINT8_MAX;
     }
-#endif
-#if defined(APP_PROFILE_ENABLE)
-    // _APP shows the profile's label, so a new profile redraws the cell even though the layer hasn't changed
-    const uint16_t app_generation = app_profile_generation();
-    if (layer == _APP && app_profile_label()[0] != '\0') {
-        layer_name = app_profile_label();
-    }
-    if (layer == _APP && drawn.app_generation != app_generation) {
-        drawn.app_generation = app_generation;
-        drawn.layer          = UINT8_MAX;
-    }
-#endif
     if (drawn.layer != layer) {
         drawn.layer = layer;
         text_centred_font(layer_font, 0, 0, LCD_WIDTH, ROW_A_H, layer_name, 8, UI_FG, UI_BG);
