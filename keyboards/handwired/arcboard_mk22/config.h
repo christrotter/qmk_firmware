@@ -170,6 +170,11 @@
     #define DRV2605L_V_PEAK 1.85
     #define DRV2605L_F_LRA 235
     #define DRV2605L_DRIVE_TIME 16      // half the resonant period: 16 * 0.1ms + 0.5ms = 2.1ms
+    // for a board set to erm motors (kb_set_haptic_motor). a 10mm coin one (type 1020-1034), checked on a board
+    // 2026-12-26: rated 3V, used at 2.5-4V, starts at 2.3V, 70mA at most, 12000rpm. it runs open loop, so it needs no calibration
+    #define HAPTIC_ERM_V_PEAK 3.0       // volts at full strength
+    #define HAPTIC_ERM_LIBRARY 3        // 2-5 = ti's libraries B-E, for 3V motors that take 40-60, 60-80, 100-140, >140ms to spin up
+    #define HAPTIC_ERM_DRIVE_TIME 25    // qmk's default for an erm
 #endif
 
 // ws2812 chain, per half; the right half's leds follow the left's, so add RGB_LEDS_PER_HALF on the right

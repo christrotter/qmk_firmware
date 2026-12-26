@@ -391,14 +391,41 @@ void keyboard_pre_init_kb(void) {
     keyboard_pre_init_user();
 }
 
+#ifdef HAPTIC_ENABLE
+// stops the auto-calibration that drv2605l_init() starts, and leaves the rest of its settings; keyboard_post_init_kb says why
+static void haptic_abort_calibration(void) {
+    drv2605l_write(DRV2605L_REG_MODE, 0x40);
+    drv2605l_write(DRV2605L_REG_MODE, 0x00);
+}
+
+void kb_set_haptic_motor(kb_haptic_motor_t motor) {
+    static kb_haptic_motor_t current = KB_HAPTIC_LRA; // what qmk's init is built for (config.h)
+    if (motor == current || motor >= KB_HAPTIC_MOTORS) return;
+    current = motor;
+    if (motor == KB_HAPTIC_LRA) {
+        drv2605l_init();
+        haptic_abort_calibration();
+        return;
+    }
+    // what's different from the lra's. the erm is open loop already (DRV2605L_ERM_OPEN_LOOP's default), and then the
+    // chip ignores the rated voltage
+    const drv2605l_reg_feedback_ctrl_t feedback = {.bits = {.ERM_LRA = 0, .BRAKE_FACTOR = DRV2605L_FB_BRAKEFACTOR, .LOOP_GAIN = DRV2605L_FB_LOOPGAIN}};
+    const drv2605l_reg_ctrl1_t ctrl1 = {.bits = {.C1_DRIVE_TIME = HAPTIC_ERM_DRIVE_TIME, .C1_AC_COUPLE = DRV2605L_AC_COUPLE, .C1_STARTUP_BOOST = DRV2605L_STARTUP_BOOST}};
+    drv2605l_write(DRV2605L_REG_GO, 0x00);
+    drv2605l_write(DRV2605L_REG_OVERDRIVE_CLAMP_VOLTAGE, HAPTIC_ERM_V_PEAK / 0.02196); // as qmk's init
+    drv2605l_write(DRV2605L_REG_FEEDBACK_CTRL, feedback.raw);
+    drv2605l_write(DRV2605L_REG_CTRL1, ctrl1.raw);
+    drv2605l_write(DRV2605L_REG_LIBRARY_SELECTION, HAPTIC_ERM_LIBRARY);
+}
+#endif // HAPTIC_ENABLE
+
 void keyboard_post_init_kb(void) {
     cpu_stats_init(); // before the file thread starts, so its time is counted from the first switch
 #ifdef HAPTIC_ENABLE
     // drv2605l_init() kicks off auto-calibration and switches modes without waiting for it. left to run, it fails
     // (DIAG_RESULT set) and that drv won't play; the slave only worked because split sync traffic happened to cut it short.
     // standby aborts it immediately on both halves, keeping the rest of the init's settings.
-    drv2605l_write(DRV2605L_REG_MODE, 0x40);
-    drv2605l_write(DRV2605L_REG_MODE, 0x00);
+    haptic_abort_calibration();
 #endif  // HAPTIC_ENABLE
 
     // Turn on the RGB

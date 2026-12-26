@@ -117,6 +117,13 @@ enum userspace_layers {
     bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t *report);
 #endif // POINTING_DEVICE_ENABLE
 
+#ifdef HAPTIC_ENABLE
+    // the kind of haptic motor on this board, the same on both halves. an erm driven as an lra hardly moves
+    typedef enum { KB_HAPTIC_LRA, KB_HAPTIC_ERM, KB_HAPTIC_MOTORS } kb_haptic_motor_t;
+    // sets this half's drv2605l up for it: a few ms of i2c when it changes, else nothing
+    void kb_set_haptic_motor(kb_haptic_motor_t motor);
+#endif // HAPTIC_ENABLE
+
 bool kb_get_super_alt_tab_state(void);
 void kb_set_super_alt_tab_active(void);
 void kb_set_super_alt_tab_off(void);

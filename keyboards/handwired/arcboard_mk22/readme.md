@@ -177,7 +177,7 @@ Each half has a PAM8302 amp driving a piezo, using QMK's `dac_basic` audio drive
 
 
 # haptic
-Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), using QMK's `drv2605l` haptic driver (`HAPTIC_ENABLE` is set in the keymap's `rules.mk`).
+Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), or an ERM coin motor when it's set to that (`haptic_motor`, in Arc Host's haptic settings; 5.50.0, `haptics.md`), using QMK's `drv2605l` haptic driver (`HAPTIC_ENABLE` is set in the keymap's `rules.mk`).
 
 | MCU pin | Net          | Goes to                                                 |
 |---------|--------------|---------------------------------------------------------|
@@ -186,7 +186,7 @@ Each half has a DRV2605L driving a Vybronics VG0832012 LRA (1.8 Vrms, 235 Hz), u
 | C8      | `HAPTIC_ON`  | TPS22918 load switch, feeds the DRV2605L's VDD and EN   |
 | D14     | `HAPTIC_PWM` | DRV2605L IN/TRIG                                        |
 
-- pins and the LRA tuning are in `config.h`; I2C2 is enabled in `halconf.h` / `mcuconf.h`, with its rx dma moved to DMA1 stream 3 (stream 2 is the ws2812's)
+- pins and the motor tuning (LRA and ERM) are in `config.h`; I2C2 is enabled in `halconf.h` / `mcuconf.h`, with its rx dma moved to DMA1 stream 3 (stream 2 is the ws2812's)
 - C8 is switched on in `keyboard_pre_init_kb` (`arcboard_mk22.c`), so the DRV2605L has power before `haptic_init()` sets it up over i2c
   - first it's held off for `HAPTIC_POWER_OFF_MS` (100ms) with SDA/SCL driven low. the i2c pull-ups (R4/R7) are on the always-on +3V3, so with only C8 low the DRV2605L stays half-powered through the bus and doesn't reset: after a soft reset (`EE_CLR`) the right half's came back stuck in mode 0x03, ignoring writes, until the board was unplugged. 50ms was the shortest tested that worked; 800ms with the lines left high didn't (see `haptic-issue-24.md`)
 - debugging the DRV2605L by reading its registers onto the config screen (status, mode, write canary, power-cycle sweeps): `drv2605l-debugging.md`

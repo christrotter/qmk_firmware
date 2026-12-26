@@ -19,6 +19,8 @@ static const uint8_t haptics_defaults[HAPTIC_DEVICE_COUNT] = {
 static uint8_t          haptics_effects[HAPTIC_DEVICE_COUNT];   // in use: the master's own, the slave's from the ui sync
 static uint8_t          haptics_saved[HAPTIC_DEVICE_COUNT];     // what this half's eeprom holds, resolved, so a default isn't written back
 static uint8_t          haptics_when = HAPTIC_DEFAULT_FEEDBACK; // master: when keys buzz, past the bottom layer (HAPTIC_WHEN_*)
+static uint8_t          haptics_motor = HAPTIC_DEFAULT_MOTOR;   // kb_haptic_motor_t: the master's own, the slave's from the ui sync
+static uint8_t          haptics_motor_saved = HAPTIC_DEFAULT_MOTOR; // as haptics_saved
 static uint8_t          haptics_remote   = HAPTICS_NONE;        // master: an effect for the other half's motor, sent by haptics_task
 static volatile uint8_t haptics_received = HAPTICS_NONE;        // slave: an effect from the master, played by haptics_task
 
@@ -42,6 +44,10 @@ static void haptics_post_init(void) {
         const uint8_t stored = eeprom.haptic_effect[i];
         haptics_effects[i] = haptics_saved[i] = stored && stored <= DRV2605L_EFFECT_COUNT ? stored - 1 : haptics_defaults[i];
     }
+    eeconfig_read_user_datablock_field(eeprom, haptic_motor);
+    if (eeprom.haptic_motor && eeprom.haptic_motor <= KB_HAPTIC_MOTORS) haptics_motor = eeprom.haptic_motor - 1;
+    haptics_motor_saved = haptics_motor;
+    kb_set_haptic_motor(haptics_motor);
     transaction_register_rpc(RPC_ID_USER_HAPTIC_PLAY, haptics_play_handler);
 }
 
@@ -66,6 +72,17 @@ static void haptics_set_effects(const uint8_t effects[HAPTIC_DEVICE_COUNT]) {
     for (uint8_t i = 0; i < HAPTIC_DEVICE_COUNT; i++) {
         if (effects[i] < DRV2605L_EFFECT_COUNT) haptics_effects[i] = effects[i]; // a master on another build may send anything
     }
+}
+
+// the same two for the kind of motor. each half has its own drv2605l to set up for it
+static uint8_t haptics_get_motor(void) {
+    return haptics_motor;
+}
+
+static void haptics_set_motor(uint8_t motor) {
+    if (motor >= KB_HAPTIC_MOTORS) return;
+    haptics_motor = motor;
+    kb_set_haptic_motor(motor); // nothing unless it's another one
 }
 #endif
 
@@ -99,6 +116,11 @@ static void haptics_task(void) {
             const uint8_t stored   = haptics_saved[i] + 1;
             eeconfig_update_user_datablock(&stored, offsetof(user_eeprom_t, haptic_effect) + i, sizeof(stored));
         }
+    }
+    if (haptics_motor_saved != haptics_motor) {
+        haptics_motor_saved        = haptics_motor;
+        const user_eeprom_t eeprom = {.haptic_motor = haptics_motor + 1};
+        eeconfig_update_user_datablock_field(eeprom, haptic_motor);
     }
     if (is_keyboard_master()) {
         if (haptics_remote != HAPTICS_NONE) {

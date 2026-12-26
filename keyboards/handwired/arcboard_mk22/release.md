@@ -25,6 +25,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 5.50.0 | 2026-12-26 | the haptic motor is a setting | minor | yes | yes | the kind of haptic motor, lra or erm, is saved on the keyboard and set in Arc Host with the other haptics, so one build fits every board; lra until it's set |
+| 5.49.0 | 2026-12-26 | haptics with erm motors | minor | no | no | `HAPTIC_MOTOR=erm ./build.sh build` makes a build for a board whose haptic motors are erms; without it, the build is for lras as before |
 | 5.48.1 | 2026-12-24 | the split watchdog after a link flash | patch | no | no | after a link flash the half on USB pings the reflashed half again, which otherwise reset itself 3 s after every boot, over and over (issue 45) |
 | 5.48.0 | 2026-12-24 | the board id | minor | no | yes | `_FIRMWARE` `FW_UID` (`0x0B`): the half on USB gives both halves' chip ids and which is the left, so the host keys a board by its left half's id and moving the cable keeps the same board (multiple-boards.md, phase 2); `_IDENT` byte 4 at 2 |
 | 5.47.0 | 2026-12-24 | input test: success sounds, first boot, new map | minor | yes | no | `THIS HALF / INPUTS OK` and a short major trill when a half's inputs are all in, `ALL / INPUTS OK` and a duet twice as long when both are; starts by itself on a board's first boot too; the map's title and footer centred and the counter gone, thicker paddles, the ball a circle with four arcs inside, in the thumbs' arc, the encoders as split thick arcs |
@@ -137,6 +139,26 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 4.x: settings on the SPI flash
+
+### 5.50.0 (2026-12-26, the haptic motor is a setting)
+
+- minor; **both halves**: the ui sync has a new field. Host: Arc Host's haptic settings have it from its next version;
+  an older host never asks. No `EE_CLR`: `user_eeprom_t.haptic_motor` (+ 1, 0 `HAPTIC_DEFAULT_MOTOR`) takes the
+  datablock's padding byte, which was always 0. Checked on a board with ERM motors by the user.
+- `kb_set_haptic_motor` (`arcboard_mk22.c`) sets a half's DRV2605L up for it, at boot and when it changes. The slave
+  gets the master's over the ui sync and saves it too.
+- Replaces 5.49.0's `HAPTIC_MOTOR=erm` build. **A board that had it is on lra after this flash, and quiet, until it's
+  set to erm in the app.** The erm's values are the same (`HAPTIC_ERM_*`, keyboard `config.h`).
+
+### 5.49.0 (2026-12-26, haptics with erm motors)
+
+- minor; the link is unchanged, but each half sets up its own DRV2605L, so flash both. No `EE_CLR`: nothing saved
+  changes. Checked on a board with erms on 2026-12-26: both halves buzz.
+- `HAPTIC_MOTOR` (keyboard `rules.mk`): `lra`, the default, or `erm`. An erm driven as an lra stays still, while the
+  self-test's `HAPTIC` says ok, as that only asks the chip. The two builds have the same version: the archive's name
+  doesn't say which one it is.
+- The erm settings (keyboard `config.h`) are for a 10mm coin motor with no part number, taken to be a 3V one: open loop,
+  3V at most, TI's library C.
 
 ### 5.48.1 (2026-12-24, the split watchdog after a link flash)
 

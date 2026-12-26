@@ -70,6 +70,6 @@ typedef struct {
     uint16_t tapping_term;                       // custom_keycodes.c: ms + 1 (g_tapping_term)
     uint16_t oneshot_timeout;                    // custom_keycodes.c: ms + 1 (ONESHOT_TIMEOUT)
     uint8_t  haptic_when;                        // haptics.c: when keys buzz past the bottom layer, HAPTIC_WHEN_* + 1 (5.38.0)
-    uint8_t  unused_11;                          // padding, named so settings_schema.c covers every byte; the next byte field goes here
+    uint8_t  haptic_motor;                       // haptics.c: the board's haptic motors, kb_haptic_motor_t + 1 (5.50.0; padding before)
 } user_eeprom_t;
 _Static_assert(sizeof(user_eeprom_t) <= EECONFIG_USER_DATA_SIZE, "user_eeprom_t doesn't fit the user datablock");

@@ -122,6 +122,7 @@ extern const bool custom_keycodes_runtime;
     // when keys buzz, past the bottom layer, until Settings in the menu-bar app saves one (haptic_when): layers and keys
     // can set their own in layers.json (trackball-and-haptics.md, T2), which replaced the NO_HAPTIC_* groups
     #define HAPTIC_DEFAULT_FEEDBACK 0           // 0 on press, 1 on press and release, 2 on release
+    #define HAPTIC_DEFAULT_MOTOR KB_HAPTIC_LRA  // the board's motors until the app's settings save one (haptic_motor): KB_HAPTIC_LRA or _ERM
     #define HAPTICS_PER_HALF 1                  // 1 = only the half the key or encoder is on buzzes, 0 = both halves (qmk's default)
     #define DRV2605L_GREETING DRV2605L_EFFECT_CLEAR_SEQUENCE // skip the default 750ms power-on alert, it would buzz over the startup song
     // strength: the keyboard config.h has the lra's max (1.8 Vrms / 1.85 V clamp); lower = softer, keep V_PEAK >= V_RMS

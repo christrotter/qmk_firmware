@@ -53,6 +53,19 @@ The two voltages are defined in the keyboard `config.h` as the motor's maximum, 
 
 `DRV2605L_DRIVE_TIME` (keyboard `config.h`, 16) isn't a preference: it's set from the motor's 235 Hz resonance (half the period). Change it only if the motor changes.
 
+## a board with erm motors
+
+The settings above are for the LRA. A board whose motors are ERMs (a weight that spins, on dc) has to be set to that, or they stay still, though the self-test says `HAPTIC ok`: Arc Host, Devices, the keyboard, "Haptics", "Motors". It's saved on both halves (`haptic_motor`, 5.50.0) and `EE_CLR` puts it back to `HAPTIC_DEFAULT_MOTOR` (keymap `config.h`, the LRA). All of a board's motors have to be the same kind.
+
+The ERM's values are in the keyboard `config.h`, for a 10mm coin motor (type 1020-1034): rated 3 V, used at 2.5-4 V, starts at 2.3 V, 70 mA at most, 12000 rpm. The seller gives no time to spin up, so the library is a guess:
+
+| setting | now | what it does |
+|---|---|---|
+| `HAPTIC_ERM_V_PEAK` | `3.0` | volts at full strength; never above the motor's rating |
+| `HAPTIC_ERM_LIBRARY` | `3` (C) | how long the motor is taken to need to spin up: `2` 40-60 ms, `3` 60-80 ms, `4` 100-140 ms, `5` over 140 ms. Higher drives each effect longer: stronger, but less crisp |
+
+It runs open loop, so the braking and loop gain settings do nothing. An ERM takes tens of ms to spin up, so clicks feel softer than an LRA's.
+
 ## effects
 
 The DRV2605L's built-in LRA library has 123 effects, numbered 1-123 (0 is none, `off` on the config screen, which steps through them in this order). The name can be pasted as-is into a `HAPTIC_*_EFFECT` define. The suffix is strength in percent.

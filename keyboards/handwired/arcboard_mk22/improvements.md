@@ -129,6 +129,7 @@ Detail in `keymaps/christrotter/haptics.md`.
 - per-key click, only on the half the key is on (`HAPTICS_PER_HALF`), with no extra serial traffic (2026-12-01); since 5.0.0 a slave buzz is one byte over its own RPC instead of core's split haptic sync, which would have written the slave's eeprom on every change of effect
 - an effect each for the ring encoder, the upper and lower top encoders and the keys, set from the config screen's `HAPTIC` tab (played as it changes, saved on both halves); `HAPTIC_*_EFFECT` in `config.h` are the defaults (2026-12-09, 5.0.0)
 - the four effects set from the menu-bar app too: Settings, Keyboard section, every DRV2605L effect by name or Default, written with a restart like the CPIs; the names generated from `drv2605l.h` and `haptic_names.h` (qmk-hid-host's `tools/gen-haptics.py`, 2026-12-20; checked on the keyboard by the user)
+- boards with ERM motors: the kind of motor is a setting, in Arc Host with the other haptics, kept on both halves (2026-12-26, 5.50.0; checked on a board by the user)
 - timing re-applied every boot; auto-calibration aborted; power-on greeting off
 - power-cycle with SDA/SCL held low so a soft reset doesn't leave the DRV2605L stuck (2026-12-05, issue 24)
 
