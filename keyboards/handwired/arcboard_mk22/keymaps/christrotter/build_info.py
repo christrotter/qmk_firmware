@@ -57,7 +57,7 @@ RPC_PAYLOADS = {
     "RPC_ID_USER_CLOCK_SYNC": ["clock_time_t"],
     "RPC_ID_USER_LAYERS": ["layers_split_message_t", "layers_split_reply_t", "file:keymaps/christrotter/layer_store.h"],
     "RPC_ID_USER_HAPTIC_PLAY": [],
-    "RPC_ID_USER_FW_SYNC": ["fw_sync_t", "fw_uid_t", "selftest_rpc_t", "selftest_results_t", "input_test_view_t"],
+    "RPC_ID_USER_FW_SYNC": ["fw_sync_t", "fw_uid_t", "selftest_rpc_t", "selftest_results_t", "selftest_chips_t", "input_test_view_t"],
 }
 
 

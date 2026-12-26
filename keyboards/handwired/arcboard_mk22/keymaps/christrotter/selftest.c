@@ -12,6 +12,9 @@
 // - FLASH: live, storage.c's test at boot (its jedec id, an erase and a write). not run again: the file thread owns the
 //   chip by then
 // a run repeats HAPTIC and KEYS; BALL and FLASH are the boot's, LINK is always current
+//
+// after each run the master also prints what both halves' chips say about themselves, a line each that starts with
+// "chip:" (print_chips), for finding out why something failed
 
 #include QMK_KEYBOARD_H
 #include <stdio.h>
@@ -29,8 +32,17 @@
 #    include "i2c_master.h"
 #    include "drv2605l.h"
 #endif
+#if defined(POINTING_DEVICE_ENABLE)
+#    include "drivers/sensors/pmw3360.h"
+#endif
 
 #define SELFTEST_DRV2605L_ID 7 // the status register's bits 7:5 on a drv2605l (ti's datasheet: 3 drv2605, 4 drv2604, 6 drv2604l)
+// the status register's flags, and its registers that qmk has no name for (the datasheet's 0x18 to 0x22)
+#define DRV2605L_STATUS_OVER_CURRENT 0x01
+#define DRV2605L_STATUS_OVER_TEMP 0x02
+#define DRV2605L_STATUS_DIAG_FAILED 0x08
+#define SELFTEST_DRV2605L_CALIBRATION 0x18 // and the back-emf's after it
+#define SELFTEST_DRV2605L_SUPPLY 0x21      // and the resonance period after it
 #define SELFTEST_ROW_MASK ((matrix_row_t)((1u << MATRIX_COLS) - 1))
 
 _Static_assert(sizeof(selftest_rpc_t) == SELFTEST_RPC_SIZE, "selftest_rpc_t isn't SELFTEST_RPC_SIZE");
@@ -64,8 +76,20 @@ static void start_run(uint8_t run) {
     if (is_keyboard_master()) other_wanted = true; // the slave runs it too, from the ui sync
 }
 
+// the ball's sensor, at boot only: once qmk reads its motion a register read can knock it out of burst mode (above).
+// about 0.8 ms
+static void read_ball(void) {
+#if defined(POINTING_DEVICE_ENABLE)
+    results.chips.ball_id       = pmw33xx_read(0, REG_Product_ID);
+    results.chips.ball_inverse  = pmw33xx_read(0, REG_Inverse_Product_ID);
+    results.chips.ball_revision = pmw33xx_read(0, REG_Revision_ID);
+    results.chips.ball_firmware = pmw33xx_read(0, REG_SROM_ID);
+#endif
+}
+
 void selftest_post_init(void) {
     booted_at = timer_read32();
+    read_ball();
     for (uint8_t i = 0; i < SELFTEST_COUNT; i++) results.status[i] = SELFTEST_WAIT;
     start_run(0);
 }
@@ -92,12 +116,17 @@ static void check_haptic(void) {
     if (!haptic_pending) return;
     haptic_pending = false;
 #if defined(HAPTIC_ENABLE)
-    uint8_t status = 0;
-    if (i2c_read_register(DRV2605L_I2C_ADDRESS << 1, DRV2605L_REG_STATUS, &status, 1, SELFTEST_I2C_TIMEOUT_MS) != I2C_STATUS_SUCCESS) {
+    selftest_chips_t *const c      = &results.chips;
+    uint8_t                 two[2] = {0};
+    c->haptic_status = c->haptic_comp = c->haptic_bemf = c->haptic_supply = c->haptic_period = 0;
+    c->haptic_i2c = i2c_read_register(DRV2605L_I2C_ADDRESS << 1, DRV2605L_REG_STATUS, &c->haptic_status, 1, SELFTEST_I2C_TIMEOUT_MS);
+    if (c->haptic_i2c != I2C_STATUS_SUCCESS) {
         set(SELFTEST_HAPTIC, SELFTEST_FAIL, 0);
-    } else {
-        set(SELFTEST_HAPTIC, (status >> 5) == SELFTEST_DRV2605L_ID ? SELFTEST_OK : SELFTEST_FAIL, status);
+        return; // one timeout is enough
     }
+    set(SELFTEST_HAPTIC, (c->haptic_status >> 5) == SELFTEST_DRV2605L_ID ? SELFTEST_OK : SELFTEST_FAIL, c->haptic_status);
+    if (i2c_read_register(DRV2605L_I2C_ADDRESS << 1, SELFTEST_DRV2605L_CALIBRATION, two, 2, SELFTEST_I2C_TIMEOUT_MS) == I2C_STATUS_SUCCESS) c->haptic_comp = two[0], c->haptic_bemf = two[1];
+    if (i2c_read_register(DRV2605L_I2C_ADDRESS << 1, SELFTEST_DRV2605L_SUPPLY, two, 2, SELFTEST_I2C_TIMEOUT_MS) == I2C_STATUS_SUCCESS) c->haptic_supply = two[0], c->haptic_period = two[1];
 #else
     set(SELFTEST_HAPTIC, SELFTEST_NONE, 0);
 #endif
@@ -154,6 +183,13 @@ static void check_flash(void) {
 #if defined(STORAGE_ENABLE)
     const storage_test_t t = storage_test_result();
     set(SELFTEST_FLASH, t == STORAGE_TEST_OK ? SELFTEST_OK : t <= STORAGE_TEST_RUNNING ? SELFTEST_WAIT : SELFTEST_FAIL, t);
+    if (t > STORAGE_TEST_RUNNING) {
+        const uint32_t id = storage_jedec_id();
+        results.chips.flash_id[0]    = id >> 16;
+        results.chips.flash_id[1]    = id >> 8;
+        results.chips.flash_id[2]    = id;
+        results.chips.flash_erase_ms = storage_erase_ms();
+    }
 #else
     set(SELFTEST_FLASH, SELFTEST_NONE, 0);
 #endif
@@ -225,6 +261,31 @@ void selftest_describe(const selftest_results_t *r, uint8_t check, char *buf, si
     }
 }
 
+// master: what a half's chips say, a line each. the host's log sorts them by the word after the half, and takes one that
+// ends in FAULT for a warning (arc-host's console.rs)
+static void print_chips(bool left, const selftest_results_t *r) {
+    const char *const             half = left ? "left" : "right";
+    const selftest_chips_t *const c    = &r->chips;
+#if defined(HAPTIC_ENABLE)
+    if (c->haptic_i2c != I2C_STATUS_SUCCESS) {
+        xprintf("chip: %s haptic: no answer, i2c %s: FAULT\n", half, c->haptic_i2c == I2C_STATUS_TIMEOUT ? "timed out" : "error (nothing there, or the bus is stuck)");
+    } else {
+        const uint8_t s     = c->haptic_status;
+        const bool    fault = (s >> 5) != SELFTEST_DRV2605L_ID || (s & (DRV2605L_STATUS_OVER_CURRENT | DRV2605L_STATUS_OVER_TEMP));
+        xprintf("chip: %s haptic: status 0x%02X, id %u (%u is right), over-current %s, too hot %s, last calibration %s;", half, s, s >> 5, SELFTEST_DRV2605L_ID, s & DRV2605L_STATUS_OVER_CURRENT ? "YES" : "no", s & DRV2605L_STATUS_OVER_TEMP ? "YES" : "no", s & DRV2605L_STATUS_DIAG_FAILED ? "failed" : "ok");
+        // the datasheet's scales: 5.6 V over 255 steps, 98.46 us a step
+        xprintf(" calibrated to 0x%02X 0x%02X, supply %u mV, resonance %u us%s\n", c->haptic_comp, c->haptic_bemf, c->haptic_supply * 5600u / 255, c->haptic_period * 9846u / 100, fault ? ": FAULT" : "");
+    }
+#endif
+#if defined(POINTING_DEVICE_ENABLE)
+    // the inverse id is there to show a bad line: the two only match if both arrived whole
+    xprintf("chip: %s ball: id 0x%02X, inverse 0x%02X, revision 0x%02X, its firmware 0x%02X, qmk's init %u%s\n", half, c->ball_id, c->ball_inverse, c->ball_revision, c->ball_firmware, r->detail[SELFTEST_BALL], (uint8_t)(c->ball_id ^ c->ball_inverse) != 0xFF || r->status[SELFTEST_BALL] == SELFTEST_FAIL ? ": FAULT" : "");
+#endif
+#if defined(STORAGE_ENABLE)
+    xprintf("chip: %s flash: id 0x%02X%02X%02X, boot test %u (%u is right), a sector erased in %u ms%s\n", half, c->flash_id[0], c->flash_id[1], c->flash_id[2], r->detail[SELFTEST_FLASH], STORAGE_TEST_OK, c->flash_erase_ms, r->status[SELFTEST_FLASH] == SELFTEST_FAIL ? ": FAULT" : "");
+#endif
+}
+
 // master: one line per half on the qmk console, the backup to the screens
 static void print_results(bool left, bool usb, const selftest_results_t *r) {
     char text[20];
@@ -239,6 +300,7 @@ static void print_results(bool left, bool usb, const selftest_results_t *r) {
     } else {
         xprintf(": all ok\n");
     }
+    print_chips(left, r);
 }
 
 // master: the slave's results, asked for until they're from this run and complete, and again whenever the link comes

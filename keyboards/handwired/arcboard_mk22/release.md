@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.2.0 | 2026-12-26 | what the chips say | minor | yes | yes | each half's haptic driver, trackball sensor and flash chip say what they know about themselves in the console, and so in Arc Host's log |
 | 6.1.0 | 2026-12-26 | which side a half is | minor | yes | yes | two halves whose switches say the same side get a red band that says so, and the input test names a switch on the wrong side |
 | 6.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the app's too, is kept, sent and looked up the same way, with a file each on the keyboard (`layer-files.md`); needs Arc Host from its phase 7 |
 | 5.50.0 | 2026-12-26 | the haptic motor is a setting | minor | yes | yes | the kind of haptic motor, lra or erm, is saved on the keyboard and set in Arc Host with the other haptics, so one build fits every board; lra until it's set |
@@ -141,6 +142,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.2.0 (2026-12-26, what the chips say)
+
+- **minor; both halves** (the self-test's results between them are bigger, so the split link's fingerprint changes); no
+  `EE_CLR`. Built only, **not on a board yet.**
+- After each self-test the console has a line for each chip of each half, `chip: left haptic: …`, `ball` and `flash`
+  (`print_chips` in `selftest.c`), where a failure used to be one word. The haptic driver's: the i2c error, its status
+  register with over-current, too hot and how its last calibration went, what that found, the supply and the resonance
+  (known only once something has played). The ball sensor's ids, revision and firmware, read once at boot before its
+  first motion. The flash's id, its boot test and the erase time. One that ends in `FAULT` is a warning in Arc Host's log.
+- Nothing is driven or set to find this out. The driver's own diagnostic mode is left out, as it runs the motor.
+- To check on the board: the lines are there for both halves with `Run the self-test` or DIAG, the ids are
+  0xEF4018 for the flash and 7 for the haptic driver, and both balls still work.
 
 ### 6.1.0 (2026-12-26, which side a half is)
 

@@ -24,6 +24,22 @@ typedef enum {
     SELFTEST_FAIL,
 } selftest_status_t;
 
+// what a half's chips say about themselves, for the log only: nothing here fails a check by itself. unknown is 0
+typedef struct __attribute__((packed)) {
+    int8_t   haptic_i2c;    // i2c_status_t of the first read: 0 fine, the rest is only read then
+    uint8_t  haptic_status; // the drv2605l's register 0x00. reading it clears its fault flags, and only this reads it
+    uint8_t  haptic_comp;   // 0x18 and 0x19: what its calibration found
+    uint8_t  haptic_bemf;
+    uint8_t  haptic_supply; // 0x21 and 0x22: only known while something plays, or from the last time
+    uint8_t  haptic_period;
+    uint8_t  ball_id;       // the sensor's registers 0x00, 0x3f, 0x01 and 0x2a, from boot
+    uint8_t  ball_inverse;
+    uint8_t  ball_revision;
+    uint8_t  ball_firmware;
+    uint8_t  flash_id[3];   // the spi flash's jedec id
+    uint16_t flash_erase_ms; // of the boot test's sector
+} selftest_chips_t;
+
 // one half's results, kept small so the master can fetch the slave's over the split link
 typedef struct __attribute__((packed)) {
     uint8_t status[SELFTEST_COUNT]; // selftest_status_t
@@ -32,6 +48,7 @@ typedef struct __attribute__((packed)) {
     uint8_t detail[SELFTEST_COUNT];
     uint8_t keys_more; // KEYS: stuck positions after the first
     uint8_t run;       // the run these are from: 0 at boot, then ui_state's counter
+    selftest_chips_t chips;
 } selftest_results_t;
 
 // master to slave over RPC_ID_USER_FW_SYNC, told apart from firmware.c's own payloads by its size and tag
