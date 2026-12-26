@@ -3,6 +3,7 @@
 # "Tests"), with the keyboard's parts and then with the pedals'.
 #   run.sh                     the tests
 #   run.sh cells FILE NUMBER   checks a layer file as the firmware does, and prints the cells it gives, in hex
+#   run.sh pedal-cells FILE NUMBER   the same with the pedals' parts, for a file with theirs
 #   run.sh name LAYER          the name of the file that a layer is kept in
 #   run.sh setup FILE NAME     what a setup file has for a file
 set -eu
@@ -25,8 +26,12 @@ build() { # a folder, then flags
 }
 
 build "$out"
-if [ $# -gt 0 ]; then exec "$out/test" "$out" "$@"; fi
+if [ $# -gt 0 ] && [ "$1" != pedal-cells ]; then exec "$out/test" "$out" "$@"; fi
 build "$out/pedals" "-I$pedals" '-DLAYER_PARTS="pedal_parts.h"'
+if [ $# -gt 0 ]; then
+    shift
+    exec "$out/pedals/test" "$out/pedals" cells "$@"
+fi
 echo "the keyboard:"
 "$out/test" "$out"
 echo "the pedals:"
