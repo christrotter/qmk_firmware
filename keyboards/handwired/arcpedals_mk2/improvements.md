@@ -1,13 +1,13 @@
-# Improvements: made, tried, ideas
+# Improvements: made, tried
 
-A running list of what the pedals do, what was tried and taken out, and ideas not yet done. Features that span the mk22 or qmk-hid-host also get a line in the mk22's `improvements.md`, which is the shared list for the keyboard and the host.
+A running list of what the pedals do, and what was tried and taken out. Ideas not yet done are in arc-host's `improvements.md` (`~/git/arc-host/improvements.md`). Features that span the mk22 or qmk-hid-host also get a line in the mk22's `improvements.md`, which is the shared list for the keyboard and the host.
 
 How to keep it up to date:
 
-- Update this file in the same change as the work: a new feature goes under **Current feature set**; a feature taken out moves to **Tried and removed**; an idea raised in conversation goes under **Ideas** straight away, even if it's half-formed.
+- Update this file in the same change as the work: a new feature goes under **Current feature set**; a feature taken out moves to **Tried and removed**; an idea raised in conversation goes in arc-host's list straight away, even if it's half-formed.
 - One line per entry, with the date (or commit), and the repo when it isn't this one. The detail lives in `readme.md` or the other repo; link to it rather than repeating it.
 - This file is about features. Bugs go in `issues.md`, rejected changes in `wont-do.md`.
-- When an idea is done, move it to the feature set. When it's dropped, move it to **Tried and removed** (if it was tried) or delete it with a note in `wont-do.md` (if it was ruled out without trying).
+- When an idea is done, move it from arc-host's list to the feature set here. When it's dropped, move it to **Tried and removed** (if it was tried) or delete it with a note in `wont-do.md` (if it was ruled out without trying).
 
 Dates before 2026-12-11 come from git history and the readme's old notes.
 
@@ -58,8 +58,4 @@ Dates before 2026-12-11 come from git history and the readme's old notes.
 
 ## Ideas
 
-| Idea | Notes | Raised |
-|---|---|---|
-| the pedals' own keycodes in profiles | pedal slots only take plain QMK keycodes, since the push is shared and the numbers would need to be the pedals' (`wont-do.md`); the pedals list theirs since 1.5.0 (`_PEDAL_LAYERS` sub `0x02`), which their layer cells already use | 2026-12-11 |
-| show the profile's label somewhere | the pedals have no display; maybe a short indicator animation on a profile change | 2026-12-11 |
-| bypass on the pedals | the mk22's app-profiles bypass idea doesn't apply while pedal slots aren't typing keys | 2026-12-11 |
+Ideas for the pedals are in arc-host's `improvements.md` (`~/git/arc-host/improvements.md`), the one list for the whole mk22 setup, since 2026-12-26. Add new ones there, not here.

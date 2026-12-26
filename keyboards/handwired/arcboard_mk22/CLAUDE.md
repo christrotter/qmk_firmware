@@ -45,7 +45,8 @@ Each file's header explains its format.
 
 - `issues.md`: open issues, P1 first. Mention any open P1 when starting work here. Fixed ones move to `issues-fixed.md`.
 - `wont-do.md`: changes decided against. Read it before proposing or starting a fix or tuning change.
-- `improvements.md`: features and ideas, across this repo and `~/git/qmk-hid-host`; anything that changes only wled-pipeline goes in `~/git/wled-pipeline/improvements.md`. In the same change as the work, update the entry of a feature added, changed or removed. Put an idea the user mentions, or one you suggest that they don't reject, under Ideas right away, even mid-task or half-formed. Check Ideas before proposing a feature.
+- `improvements.md`: what's built, and what was tried and removed. In the same change as the work, update the entry of a feature added, changed or removed.
+- `~/git/arc-host/improvements.md`: the Inbox and Ideas for every mk22 repo, this one included. Put an idea the user mentions, or one you suggest that they don't reject, under its Ideas right away, even mid-task or half-formed. Check it before proposing a feature.
 - `release.md`: a change that alters the firmware bumps `VERSION` with `claude-tools/bump-version.sh` and adds its release entry, in the same change; docs and tooling changes don't. It says what is major, minor or patch.
 - When behaviour or config described in `readme.md` or `performance.md` changes, update it in the same change.
 

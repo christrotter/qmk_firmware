@@ -13,7 +13,7 @@
 
 * Keyboard Maintainer: [christrotter](https://github.com/christrotter)
 
-Firmware version: `VERSION` (history in `release.md`). Open problems: `issues.md`. Features and ideas: `improvements.md`.
+Firmware version: `VERSION` (history in `release.md`). Open problems: `issues.md`. Features: `improvements.md`. Ideas: arc-host's `improvements.md`.
 
 ## Hardware
 
