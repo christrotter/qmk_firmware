@@ -17,7 +17,7 @@ Firmware version: `VERSION` (history in `release.md`). Open problems: `issues.md
 
 ## Hardware
 
-Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` columns, `GP15` row), and eight WS2812 LEDs on `GP20`: one under each pedal, then four indicators. The right foot also has a PMW3360 trackball (SPI1, CS `GP13`) inside a 24-LED ring, chained after its eight, so the right half drives 32 LEDs (`split_count` `[8, 32]`). **The trackball and ring are retired** (retired 2026-12-16: an early prototype, no longer used; its firmware code is still there): the ball flicks and the Ring column below describe that code, not hardware in use. The halves talk half-duplex serial on `GP1` through PIO1, at 800 kbaud (PIO0 dropped packets). Parts and build notes are under "Old notes".
+Per foot: a Waveshare RP2040-Plus, four pedals on one matrix row (`GP2`–`GP5` columns, `GP15` row), and eight WS2812 LEDs on `GP20`: one under each pedal, then four indicators. The right foot once had a trackball in a ring of 24 LEDs, chained after its eight (retired 2026-12-16; its code went with 2.1.0). A ring that's still wired stays dark. The halves talk half-duplex serial on `GP1` through PIO1, at 800 kbaud (PIO0 dropped packets). Parts and build notes are under "Old notes".
 
 ## Layers
 
@@ -33,9 +33,9 @@ The pedals' layers are the mk22's (1.3.0, [`layers-on-pedals.md`](layers-on-peda
 - Each pedal's led is the highest active layer's that isn't unset, and the indicators have the top layer's colour (`rgb_ledmaps.c`).
 - **Following the keyboard** (1.4.0, with the mk22 5.19.0): the pedals' layers are the keyboard's, from its `_LAYER_STATE` (relayed by qmk-hid-host; not its automouse layer), and a layer key on a pedal (`MO()`, `TG()`, `TO()`, `OSL()`, `LT()`'s hold) changes the keyboard's layer instead: holding a ball pedal turns on the keyboard's `_MGMT`. With no state from the keyboard for 5 s (an older mk22, no host) the pedals keep their own layers, from `_QWERTY`, and their layer keys act on them alone.
 - **The computer sends the layers** (2.0.0), the keyboard's own and the app in front's alike, and both feet keep them in eeprom, so a pedal changes without a flash. `layers-on-pedals.md` has how. **Safe start:** hold the right pedal of the foot with USB while plugging in, and the pedals run the layers they were built with until the next power-up.
-- **Editing:** Arc Host's Keyboard page shows the pedals under the keyboard, on every layer. A pedal takes QMK's keycodes and the pedals' own six, not the keyboard's.
-- The old cycle (`KC_CYCLE_LAYERS`, the mk22's `KC_PD_LAYER`, packet `0xBA`) is retired and does nothing. The retired trackball's flicks still pick `_QWERTY`, `_MOUSE`, `_MGMT` in the code (issue 10).
-- Layer changes in code go through `pedal_layer_move()` (`keymap.c`), which keeps `_APP` as the host left it. QMK's `layer_move()` would turn it off.
+- **Editing:** Arc Host's Keyboard page shows the pedals under the keyboard, on every layer. A pedal takes QMK's keycodes and the pedals' own three, not the keyboard's.
+- The old cycle (`KC_CYCLE_LAYERS`, the mk22's `KC_PD_LAYER`, packet `0xBA`) is gone, and the packet is ignored.
+- Nothing in the code may use QMK's `layer_move()`: it would turn `_APP` off, which is the host's.
 
 ## Raw HID
 

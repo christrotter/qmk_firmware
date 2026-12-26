@@ -183,7 +183,7 @@ int main(int argc, char **argv) {
     const uint8_t *info = request(LAYERS_INFO, NULL, 0);
     CHECK(info[6] == LAYERS_FORMAT && info[7] == 3 && info[12] == PEDAL_LAYER_COUNT, "the info of an older block");
     CHECK(request1(LAYERS_NAME, 1)[8] == 1 && !strcmp((char *)&answer[10], "_APP"), "the app layers' place");
-    CHECK(!strcmp((char *)&request1(LAYERS_KEYCODE, 3)[10], "KC_KB_DRAGSCROLL") && answer[7] == 6, "the pedals' own keycodes");
+    CHECK(!strcmp((char *)&request1(LAYERS_KEYCODE, 0)[10], "KC_KB_DRAGSCROLL") && answer[7] == 3, "the pedals' own keycodes");
     CHECK(left.keycode(_QWERTY, (keypos_t){0}) == MS_BTN1 && left.led(_QWERTY, 1)[1] == 255 && left.colour(_NAV)[0] == 64, "the template");
     CHECK(left.keycode(_NAV, (keypos_t){0}) == KC_TRNS && left.led(_NAV, 0)[0] == 255, "a layer with nothing of its own");
 

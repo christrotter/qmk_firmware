@@ -24,6 +24,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 2.1.0 | 2026-12-26 | the trackball's code | minor | yes | no | the code of the retired trackball and its ring of leds is out, and what else nothing used (issues 6, 7, 8, 10) |
 | 2.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the keyboard's own and an app's, comes in the same packets as the keyboard's 6.0.0 takes and is looked up in one place; replaces the layer block and the profile push |
 | 1.8.0 | 2026-12-24 | the board id and Build & Flash | minor | yes | yes | each foot checksums its image and tells the other foot its version, side and chip id; the host reads both feet, keys a set by its left foot, and can put the foot on the cable in its bootloader, so the menu-bar app flashes the pedals |
 | 1.7.0 | 2026-12-21 | sleeping with the keyboard | minor | yes | no | while the mk22 (5.40.0) sleeps, every pedal led and indicator twinkles in its sparkle palette, as its own leds and WLED do, and wakes with it |
@@ -35,6 +36,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 2.1.0 (2026-12-26)
+
+Built and tested on a computer, not on the pedals. What's in use works as before.
+
+- **The trackball and its ring:** the PMW3360 and SPI settings, `pointing.c`, the flicks that picked a layer, and the right foot's 24 leds are out. The right foot drives 8 leds, as the left does. If the ring is still wired it's dark, after the power has been off once.
+- **Dead code** (issues 6, 7, 8): `KC_CYCLE_LAYERS`, `KC_PD_LAYER` and `KC_TEST`, which did nothing or weren't on a layer; the tap dance, the colour macros, `post_rules.mk`, and functions that nothing called.
+- **The pedals' own keycodes** are now three, with other numbers, so the layout id changes: the kept layers count as other firmware's, the pedals start with the template's, and the computer sends the layers again when it connects. A layer that has one of the keycodes that went shows it as unknown in the app.
+- **Both halves:** yes. The trackball's packet between the feet is gone, which changes the link.
+- **EEPROM:** no `EE_CLR`.
+- **To check on the pedals:** all eight leds and the indicators on both feet, clicks and scrolling, and the checks of 2.0.0.
 
 ## 2.0.0 (2026-12-26)
 

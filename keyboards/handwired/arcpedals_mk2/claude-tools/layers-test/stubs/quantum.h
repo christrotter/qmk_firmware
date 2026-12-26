@@ -1,3 +1,6 @@
+// Copyright 2026 Chris Trotter (@christrotter)
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // what pedal_layers.c and the headers it uses need of qmk, for a computer (../run.sh)
 #pragma once
 

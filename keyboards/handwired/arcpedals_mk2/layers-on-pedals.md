@@ -27,7 +27,7 @@ One array of layers, `_APP` included, each the keyboard's own `layer_t` with the
 
 ## Packets
 
-`_LAYERS` (`0x10`), as in the mk22's [`layer-files.md`](../arcboard_mk22/layer-files.md): INFO, NAME, KEYCODE (the pedals' own six), STATE, SET, CELLS and DONE. The pedals take the kinds of cell that they have parts for. They answer only the computer, and only once it has asked `_IDENT`.
+`_LAYERS` (`0x10`), as in the mk22's [`layer-files.md`](../arcboard_mk22/layer-files.md): INFO, NAME, KEYCODE (the pedals' own three), STATE, SET, CELLS and DONE. The pedals take the kinds of cell that they have parts for. They answer only the computer, and only once it has asked `_IDENT`.
 
 INFO's status: 0 nothing kept yet, 1 the layers are kept, 2 waiting for a pedal, 3 what's kept is for other firmware, 4 it's damaged, 6 safe start. There's no `setup`, so its crc is 0.
 
