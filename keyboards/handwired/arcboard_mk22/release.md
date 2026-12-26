@@ -158,7 +158,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 - `_HAPTIC` (`0x17`) with byte 3 at 2 plays an effect with a motor's values without saving them. Keys play it too, until
   `HAPTIC_TRY_MS` (30 s) after the last one. `_IDENT` haptic at 2.
 - Setting the kind back to LRA no longer runs QMK's whole init again, only what differs between motors.
-- To check on a board: with nothing set, clicks feel as before on both halves; a lower voltage in the app is felt at once
+- To check on a board: with nothing set, clicks feel as before on both halves; a lower voltage in the app (for an LRA the peak one too, which clicks go by) is felt at once
   on both halves, and is gone 30 s later; saved, it's there after the restart, with the cable in either half.
 - Cost: nothing per scan; a few ms of i2c on each half when the values change. One more message at the start.
 
