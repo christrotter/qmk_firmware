@@ -34,7 +34,7 @@ Where a whole layer comes from: what the computer sent last, else the file on th
 - **Put something back as the template has it:** Reset, on a key, a layer or a keycode. For all of the keyboard's own layers at once, press `LAYERS_RESET` on `_MGMT` (the left half's top row, third key, next to `QK_BOOT`). App layers stay.
 - **Get an earlier setup back:** a backup in Arc Host.
 - **Move to another computer:** install Arc Host there and plug the keyboard in.
-- **Update the firmware:** Arc Host's Build & Flash, or double-tap the reset button and copy the `.uf2` file. Your setup stays.
+- **Update the firmware:** "Firmware" on Arc Host's Devices page, or double-tap the reset button and copy the `.uf2` file. Your setup stays.
 
 ## When something goes wrong
 
@@ -67,7 +67,7 @@ These work whatever your layers are, because they don't go through the keymap:
 | Double-tap the reset button (onboard or remote) | enters the bootloader (tinyuf2) |
 | The reset button once | restarts the keyboard |
 
-From the bootloader, Arc Host's Build & Flash (or copying the `.uf2` file to the drive that appears) puts firmware on. Neither the settings nor your layers are needed to get there.
+From the bootloader, "Firmware" on Arc Host's Devices page (or copying the `.uf2` file to the drive that appears) puts firmware on. Neither the settings nor your layers are needed to get there.
 
 ### Something is wrong with a half
 
