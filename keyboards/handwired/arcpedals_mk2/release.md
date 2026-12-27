@@ -39,7 +39,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 ## 2.1.0 (2026-12-26)
 
-Built and tested on a computer, not on the pedals. What's in use works as before.
+Built and tested on a computer, and checked on the pedals (the user, 2026-12-26). What's in use works as before.
 
 - **The trackball and its ring:** the PMW3360 and SPI settings, `pointing.c`, the flicks that picked a layer, and the right foot's 24 leds are out. The right foot drives 8 leds, as the left does. If the ring is still wired it's dark, after the power has been off once.
 - **Dead code** (issues 6, 7, 8): `KC_CYCLE_LAYERS`, `KC_PD_LAYER` and `KC_TEST`, which did nothing or weren't on a layer; the tap dance, the colour macros, `post_rules.mk`, and functions that nothing called.
@@ -50,7 +50,7 @@ Built and tested on a computer, not on the pedals. What's in use works as before
 
 ## 2.0.0 (2026-12-26)
 
-arc-host's phase 7. Built and tested on a computer (`claude-tools/layers-test`), not on the pedals. [`layers-on-pedals.md`](layers-on-pedals.md) has how it works and what to check.
+arc-host's phase 7. Built and tested on a computer (`claude-tools/layers-test`), and checked on the pedals with 2.1.0 (the user, 2026-12-26). [`layers-on-pedals.md`](layers-on-pedals.md) has how it works and what to check.
 
 - **One way for every layer.** `_LAYERS` (`0x10`), as on the mk22 6.0.0, replaces `_PEDAL_LAYERS` (`0x13`) and `_PROFILE` (`0x0A`). `pedal_layers.c` replaces `layer_block.c` and `app_profile.c`, with three of the mk22's files built in.
 - **What's new to see:** a pedal's led can be off or show the rgb matrix effect on any layer; an animation runs whatever layer the colour comes from; a layer can have 32 animations, where all of them shared 8; the indicators have the colour that the layer has in the app, not the one it was built with.

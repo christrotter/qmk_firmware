@@ -165,7 +165,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 ### 6.2.0 (2026-12-26, what the chips say)
 
 - **minor; both halves** (the self-test's results between them are bigger, so the split link's fingerprint changes); no
-  `EE_CLR`. Built only, **not on a board yet.**
+  `EE_CLR`. Checked on two boards with 6.3.0 (the user, 2026-12-26).
 - After each self-test the console has a line for each chip of each half, `chip: left haptic: …`, `ball` and `flash`
   (`print_chips` in `selftest.c`), where a failure used to be one word. The haptic driver's: the i2c error, its status
   register with over-current, too hot and how its last calibration went, what that found, the supply and the resonance
@@ -178,7 +178,8 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 ### 6.1.0 (2026-12-26, which side a half is)
 
 - **minor; both halves** (the band needs each to say its side); host: Arc Host warns too, and works without. No
-  `EE_CLR`. Built only, **not on a board yet.**
+  `EE_CLR`. On two boards with 6.3.0 since
+  2026-12-26, but the band **hasn't been seen on one yet.**
 - Each half sends what its left/right switch says in the identity swap (`FW_LEFT`, `FW_SAYS_SIDE` in `firmware.c`'s
   flags). If both say the same, both screens have a red band like FIRMWARE MISMATCH: `BOTH SET TO` / `LEFT` or `RIGHT` /
   `CHECK THIS SWITCH` or `CHECK OTHER SWITCH`. It takes the half on usb to be the right one, as it usually is, so it's a
@@ -191,7 +192,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 - **major; both halves; host:** needs Arc Host from its phase 7, which works with 5.50.0 too, so the app goes first.
   qmk-hid-host doesn't work with it: it has no `_PROFILE` and no live edits. No `EE_CLR`: nothing saved changes. Built
-  and tested on a computer only. **Not on a board yet.**
+  and tested on a computer, then checked on two boards with 6.3.0 (the user, 2026-12-26).
 - Every layer, `_APP` too, is one `layer_t` in memory, is sent with the same packets and is looked up in one place
   (`layer_store.c`, `layers_run.c`, `layers_split.c`, for `layers_overlay.c`, `app_profile.c` and `layers_seed.c`). Each
   has room for its own 32 animations, where the keyboard's own shared 32 and an app layer had 8. Design, formats and

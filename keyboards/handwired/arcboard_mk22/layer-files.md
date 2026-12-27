@@ -1,6 +1,6 @@
 # Layer files: one format and one lookup for every layer
 
-**Status:** being built, 2026-12-26, for firmware 6.0.0 (arc-host's `plan.md`, phase 7). Built and tested on a computer, not on a board yet. It replaces `layers.bin`, `layers.json` on the keyboard, `profiles.json`, live edits and the profile push. `layers-overlay.md`, `layers-on-keyboard.md`, `live-layer-edits.md` and `app-profiles.md` describe firmware before 6.0.0.
+**Status:** built 2026-12-26 for firmware 6.0.0 (arc-host's `plan.md`, phase 7), and checked on two boards with 6.3.0 (the user, 2026-12-26). It replaces `layers.bin`, `layers.json` on the keyboard, `profiles.json`, live edits and the profile push. `layers-overlay.md`, `layers-on-keyboard.md`, `live-layer-edits.md` and `app-profiles.md` describe firmware before 6.0.0.
 
 ## What's in the keyboard's memory
 
