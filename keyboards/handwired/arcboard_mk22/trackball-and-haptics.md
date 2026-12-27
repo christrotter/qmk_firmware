@@ -14,7 +14,7 @@ user's answers below) and being built (firmware 5.38.0). T3's haptic part (a pro
 
 - **Trackball** (`arcboard_mk22.c`, `pointing.c`): the right ball is the pointer, the left always scrolls
   (`convert_to_scroll`, `LEFT_SCROLL_DIVISOR` counts per step), `DRG_TOG` turns the right one to scroll at its own CPI.
-  Three CPIs (right, left, drag-scroll) are saved in the kb word (`cpi_load`), set from the config screen's `MOUSE`
+  Three CPIs (right, left, drag-scroll) are saved in the kb word (`cpi_load`, with `motion_record` in its fourth byte), set from the config screen's `MOUSE`
   tab. The rotation, the Y inversion, the divisor and the automouse (`AUTO_MOUSE_*`, the right ball only) are build
   time. Nothing changes by layer.
 - **Haptics** (`haptics.c`, `haptics.md`): four effects (ring, upper top, lower top encoders, keys) saved in the user

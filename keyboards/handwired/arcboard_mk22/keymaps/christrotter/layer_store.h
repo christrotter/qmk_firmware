@@ -46,8 +46,9 @@ enum {
     CELL_LAYER_HAPTIC = 14, // index the haptic field
     CELL_KEY_HAPTIC = 15,   // index the LAYOUT place, sub HAPTIC_CELL_*
     CELL_ENCODER_HAPTIC = 16, // sub 0 ccw, 1 cw
+    CELL_ENCODER_VOLUME = 17, // 6.5.x's way to show the computer's volume, now LED_ANIM_VOLUME. a file with it is still read, and it does nothing
 };
-enum { ANIM_EFFECT, ANIM_PERIOD, ANIM_DEPTH, ANIM_COLOUR, ANIM_COLOUR2, ANIM_FLAGS, ANIM_FIELDS };
+enum { ANIM_EFFECT, ANIM_PERIOD, ANIM_DEPTH, ANIM_COLOUR, ANIM_COLOUR2, ANIM_FLAGS, ANIM_REST, ANIM_FIELDS }; // ANIM_REST is left out when it's 0
 
 // a layer. each field has a value that means it's left to the layers below
 typedef struct {

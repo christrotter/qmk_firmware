@@ -40,6 +40,14 @@ ifeq ($(strip $(MEETING_ENABLE)), yes)
 endif
 endif
 
+# the computer's volume on the leds of the encoders that change it; see volume_leds.c
+ifeq ($(strip $(RAW_ENABLE)), yes)
+ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
+	SRC += keymaps/christrotter/volume_leds.c
+	OPT_DEFS += -DVOLUME_LEDS_ENABLE
+endif
+endif
+
 # what this firmware is, for the menu-bar app's Build & Flash: each half's version and image crc, swapped between the
 # halves (the FW MISMATCH banner), the settings schema, and _FIRMWARE over raw hid; see firmware.c, settings_schema.c
 # and build-and-flash.md. build_info.py works out the settings formats and the split fingerprint from the source on
@@ -58,6 +66,10 @@ SRC += keymaps/christrotter/custom_keycodes.c
 SRC += keymaps/christrotter/keycode_section.c
 # _TELEMETRY: the master's scans and where its time went, once a second to qmk-hid-host; see telemetry.c
 SRC += keymaps/christrotter/telemetry.c
+# _MOTION: the trackballs' own readings, for the app to record; see motion.c. motion_packets.c has no qmk in it:
+# claude-tools/motion-test tests it
+SRC += keymaps/christrotter/motion.c
+SRC += keymaps/christrotter/motion_packets.c
 OPT_DEFS += $(shell python3 $(KEYMAP_PATH)/build_info.py --defs)
 
 # a host sync's progress on the fins and the slave's message area; see sync_ui.c (needs the keyboard's STORAGE_ENABLE)

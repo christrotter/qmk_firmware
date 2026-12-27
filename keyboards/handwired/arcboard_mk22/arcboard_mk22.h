@@ -92,6 +92,8 @@ enum userspace_layers {
     // master: moves a setting by steps of the sensor's increment (PMW33XX_CPI_STEP), within its range, and applies it at
     // once. both halves save it in the eeprom's kb block
     void kb_step_cpi(kb_cpi_t which, int8_t steps);
+    // whether the host gets the trackballs' own motion to keep (the keymap's motion.c). off unless it's set in the app
+    bool kb_motion_recorded(void);
 
     // what the layers set for the trackballs (trackball-and-haptics.md, T1): the keymap works it out on a layer change
     // and hands it over with kb_set_pointing; the CPIs and the automouse timeout are applied on the next housekeeping

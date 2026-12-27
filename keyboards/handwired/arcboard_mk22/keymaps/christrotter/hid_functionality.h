@@ -34,7 +34,9 @@
         _DEMO       = 0x16, // host to keyboard: type_id 1 starts demo mode, 0 ends it (a key press ends it too); led_anims.c, led-animations.md R5
         _HAPTIC     = 0x17, // host to keyboard: type_id 1 plays payload[0]'s effect on payload[1]'s half (0 left, 1 right, 2 both), the app's preview; haptics.c, trackball-and-haptics.md T2
         _INACTIVE   = 0x18, // host to keyboard, no data: once a second to a board the host sees but isn't using, another being the active one (multiple-boards.md); the appsense cell shows INACTIVE
+        _MOTION     = 0x1A, // keyboard to host: type_id 1 a trackball's readings, 2 the mouse buttons, while the setting is on; motion.c
         _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's first ten bytes; for the menu-bar app's colours. palette_host_task
+        _VOLUME     = 0x19, // host to keyboard: the computer's volume, on a change and every 2 s; type_id 1 with payload[0] 0-255 and payload[1] 1 when muted, 0 when it has none; volume_leds.c
     } hid_types;
     
     typedef enum {

@@ -22,6 +22,7 @@
 
 #include "firmware.h"
 #include "telemetry.h"
+#include "motion.h"
 #include "custom_keycodes.h"
 #include "rom_link.h"
 #include "selftest.h"
@@ -73,6 +74,7 @@ void housekeeping_task_user(void) {
     selftest_task();
     input_test_task();
     telemetry_task();
+    motion_task();
     if (is_keyboard_master()) {
         custom_keycodes_task();
     }

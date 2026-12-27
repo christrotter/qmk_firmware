@@ -10,7 +10,7 @@
 
 // ---- animations (led-animations.md)
 
-enum { LED_ANIM_BREATHE = 1, LED_ANIM_PULSE = 2, LED_ANIM_BLINK = 3, LED_ANIM_CONSTRUCTION = 4, LED_ANIM_RAINBOW = 5, LED_ANIM_EFFECTS };
+enum { LED_ANIM_BREATHE = 1, LED_ANIM_PULSE = 2, LED_ANIM_BLINK = 3, LED_ANIM_CONSTRUCTION = 4, LED_ANIM_RAINBOW = 5, LED_ANIM_VOLUME = 6, LED_ANIM_EFFECTS };
 // a led_anim_t's flags
 enum { LED_ANIM_STAGGER = 1, LED_ANIM_COLOUR = 2, LED_ANIM_COLOUR2 = 4 };
 // what a layer's own animation (R2) runs on: the leds that fall through it to a lower layer, its fin, WLED's layer segment
@@ -22,14 +22,25 @@ enum { LED_ANIM_TURN_SIDES = 1, LED_ANIM_TURN_METER = 2 };
 
 // one animation, resolved: its effect, how far towards colour2 (or dark) it goes (0-100), one cycle in ms, its colour
 // (over the led's own, with LED_ANIM_COLOUR) and colour2 (black without LED_ANIM_COLOUR2), and LED_ANIM_STAGGER to
-// offset each led's phase by its x
+// offset each led's phase by its x. LED_ANIM_VOLUME (6.7.0) is a vu meter of the computer's volume, on an encoder
+// that changes it (volume_leds.h): colour, colour2 and a third colour from quiet to loud, bright up to the volume and dim
+// after it. it has no cycle and always has its colours, so the period holds the third colour (hue and saturation, never
+// both 0), the depth its brightness in %, and the flags what the leds after
+// the volume show: 0-100 is their own colours at that % of it, and 101-201 is one colour, h4 and s4, at 0-100% (6.8.0)
 typedef struct {
     uint8_t  effect;
     uint8_t  depth;
     uint16_t period;
     uint8_t  h, s, h2, s2;
     uint8_t  flags;
+    uint8_t  h4, s4; // LED_ANIM_VOLUME's only
 } led_anim_t;
+#define LED_ANIM_VOLUME_H3(anim) ((anim)->period >> 8)
+#define LED_ANIM_VOLUME_S3(anim) ((anim)->period & 0xFF)
+#define LED_ANIM_VOLUME_BRIGHT(anim) ((anim)->depth)
+#define LED_ANIM_VOLUME_REST(anim) ((anim)->flags)
+#define LED_ANIM_VOLUME_REST_COLOUR 101 // from here on it's one colour
+#define LED_ANIM_VOLUME_REST_MAX 201
 
 // ---- the trackballs (trackball-and-haptics.md, T1)
 

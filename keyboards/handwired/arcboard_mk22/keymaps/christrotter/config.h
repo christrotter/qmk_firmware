@@ -254,6 +254,8 @@ extern const bool custom_keycodes_runtime;
     #define ENCODER_METER_STEPS 6              // steps from empty to full
     #define ENCODER_METER_HOLD_MS 150
     #define ENCODER_METER_DECAY_MS 700
+    // an encoder that shows the computer's volume (volume_leds.c). its colours and brightness come with the animation
+    #define VOLUME_TIMEOUT_MS 5000             // ms without a word from the computer, which says it every 2 s, until the normal look
     #define LOGO_BRIGHTNESS 50
     #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
     // sleep-mode.md explains each of these, lists the effects, and says which half needs flashing

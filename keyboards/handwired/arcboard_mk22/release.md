@@ -25,6 +25,11 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.8.0 | 2026-12-27 | one colour after the volume | minor | yes | yes | the leds that the volume doesn't reach can be one colour, such as white, or off, in place of their own colours dimmed; set in Arc Host |
+| 6.7.0 | 2026-12-27 | the volume is an animation | minor | yes | yes | the volume on an encoder is one of its animations, a VU meter in green, yellow and red, with colours and brightness that Arc Host sets, in place of the box and the firmware's own colours |
+| 6.6.0 | 2026-12-27 | recording the trackballs | minor | yes | yes | the keyboard can send how its balls move and when a mouse button is pressed, for Arc Host to record; off until it's set there |
+| 6.5.1 | 2026-12-27 | the volume from left to right | patch | yes | | the volume's bar on a ring starts at the left, where it started at the right, and its white is half as bright again |
+| 6.5.0 | 2026-12-27 | encoders show the volume | minor | yes | yes | an encoder that turns the computer's volume up and down can show it on its leds, as a bar; off until it's ticked in Arc Host |
 | 6.4.0 | 2026-12-27 | falling asleep led by led | minor | no | yes | the sleep sparkle replaces the normal lighting led by led over 10 s, each cross-fading, and waking fades it back in over 2 s; the pedals (2.2.0) and WLED take the same time |
 | 6.3.1 | 2026-12-26 | no false faults in the log | patch | yes | | the self-test doesn't print a half that hasn't checked itself yet, and says that the haptic driver's calibration is stopped on purpose |
 | 6.3.0 | 2026-12-26 | the motors' values | minor | yes | yes | a haptic motor's voltages and the like are settings of the keyboard, set and tried out in Arc Host without a restart |
@@ -145,6 +150,68 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.8.0 (2026-12-27, one colour after the volume)
+
+- minor; **flash both halves**, as both draw it and an older half refuses a layer that uses it. No `EE_CLR`.
+- **The leds after the volume** (`LED_ANIM_VOLUME`, `encoder_leds.c`) show their own colours dimmed, as in 6.7.0, or one
+  colour with a brightness of its own, where 0% is off. Which of them, and the colour, is set in Arc Host.
+- **In a layer's file** (`layer-files.md`): the animation's flags go on to 201, and there's a field 6, which is only there when
+  it's used. So every other layer has the cells and the sum that it had. `_IDENT` byte 3 is 17.
+- **Going back to an older version:** 6.7.0 refuses a layer's file that uses it, so set it back to dimmed and save first.
+- **To check on a board:** Arc Host's `docs/testing/any-os.md`, A101.
+
+### 6.7.0 (2026-12-27, the volume is an animation)
+
+- minor; **flash both halves**, as both draw it and an older half refuses the new animation. No `EE_CLR`. It has 6.6.0's
+  trackball recording too.
+- **Effect 6** (`LED_ANIM_VOLUME`, `layer-files.md`) is a VU meter: 6 parts green, 4 yellow and 2 red, which is 8, 5 and 3 of
+  a ring's leds and 2, 1 and 1 of a top encoder's. The leds are bright up to the volume and dim after it, each in its own colour.
+- **Set in Arc Host, without new firmware:** the three colours, the brightness (60% to start with, about what 6.5.1's green
+  was) and how bright the dim ones are (70% of that). `VOLUME_*_COLOUR` and `_BRIGHTNESS` are gone from the keymap's `config.h`.
+- **It counts** only on an encoder that changes the volume on the layers that are on. Elsewhere it's as if it weren't there. The
+  demo leaves it out.
+- **6.5.x's cell 17** is still read and does nothing. Arc Host makes the animation of it. `_IDENT` byte 3 is 16.
+- **Going back to an older version:** it refuses a layer's file with this animation, so take that off and save first.
+- **To check on a board:** Arc Host's `docs/testing/any-os.md`, A86 to A89 and A100.
+
+### 6.6.0 (2026-12-27, recording the trackballs)
+
+- minor; **flash both halves**, as the setting goes over to the other one with the CPIs. No `EE_CLR`.
+- **What for:** Arc Host records it over months, to see from it when a bearing needs cleaning (its `docs/trackball-care.md`).
+  All the maths is there, so better formulas need no new firmware.
+- **What's sent** (`motion.c`, `motion_packets.c`, `_MOTION`, `0x1A`): each ball's readings as the sensor gives them, five in a
+  packet, and each change of the mouse buttons. That's about 20 packets a second while a ball moves and none otherwise, at
+  most one each ms. Nothing goes out without a heartbeat, or while the input test runs. `_IDENT` byte 16 is 2.
+- **The pointer is as it was:** it reads a copy of each report, in the hook that the input test had (`kb_ball_report_user`,
+  now in `pointing.c`, for both).
+- **The setting** is `motion_record`, in the byte that was `kb_unused`: 0 and 1 are off, 2 is on. Set in Arc Host, with a
+  restart. It needs an Arc Host that's newer than 0.3.0.
+- **Going back to 6.5:** the byte is ignored, and cleared when a CPI is changed on the keyboard.
+- **To check on a board:** Arc Host's `docs/testing/any-os.md`, A90 to A97. The scans while both balls move should be a few
+  a second lower at most (an estimate).
+
+### 6.5.1 (2026-12-27, the volume from left to right)
+
+- patch; flash both halves, as each draws its own ring. No `EE_CLR`, and the packets are the same.
+- The bar on a ring began at the right (the user, on the left one). The chain runs from right to left, against what
+  `keyboard.json`'s led positions say, which was a guess (`led-animations.md`, "Checking the positions"). Both rings are
+  turned round, as they're the same pcb.
+- `VOLUME_REST_BRIGHTNESS` is 30, from 20.
+
+### 6.5.0 (2026-12-27, encoders show the volume)
+
+- minor; **flash both halves**, as the ui sync between them carries the bar. No `EE_CLR`.
+- **The bar** (`volume_leds.c`, `encoder_leds.c`): bright green up to the volume and dim white after it, from left to right on
+  the rings and from the bottom up on the top encoders. The led where the green ends is part of each. Muted is all dim white.
+  Its colours and brightness are `VOLUME_*` in the keymap's `config.h`.
+- **When:** the encoder's turns are volume keys on the layers that are on, and the highest layer with a say wants it (cell
+  kind 17, `layer-files.md`). A layer that gives the encoder something else hides it. Nothing has it until it's set.
+- **From the computer:** `_VOLUME` (`0x19`), on each change and every 2 s. After 5 s without it (`VOLUME_TIMEOUT_MS`) the
+  encoders look as before. `_IDENT` byte 3 is 15. It needs an Arc Host that's newer than 0.3.0.
+- **Going back to 6.4:** it refuses a layer's file with a cell that it doesn't know, so untick the box and save first.
+- **To check on a board:** Arc Host's `docs/testing/any-os.md`, A86 to A89. Also the scans in the log's telemetry while the
+  volume changes: about the same as before.
 
 ### 6.4.0 (2026-12-27, falling asleep led by led)
 

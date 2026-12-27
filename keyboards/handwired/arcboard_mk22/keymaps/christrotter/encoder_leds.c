@@ -6,6 +6,9 @@
 #include "keymap.h"
 #include "led_anims.h"
 #include "layers_run.h"
+#if defined(VOLUME_LEDS_ENABLE)
+#    include "volume_leds.h"
+#endif
 
 #define ENC_LED_ENCODERS 3 // per half: the ring and the two top encoders, by ENCODER_INDEX_*
 
@@ -115,15 +118,15 @@ static rgb_t enc_leds_colour(uint8_t half, uint8_t enc, uint8_t turn, bool up_is
 }
 
 // an encoder's still animation and turn style down the layer stack (R4): the highest active layer that sets each,
-// whichever layer the colour comes from; sides without one
-static const led_anim_t *enc_leds_anim(uint8_t encoder, uint8_t *style) {
+// whichever layer the colour comes from; sides without one. the volume only counts where it can be shown
+static const led_anim_t *enc_leds_anim(uint8_t encoder, bool has_volume, uint8_t *style) {
     const led_anim_t *anim = led_anim_demo(); // demo mode: the preset on every encoder's still colour (R5)
     *style                 = 0;
     for (int8_t layer = get_highest_layer(layer_state | default_layer_state); layer >= 0 && !(anim && *style); layer--) {
         if (!layer_state_is(layer) && layer != 0) continue;
         uint8_t           turn;
         const led_anim_t *a = encoder_anim_for(layer, encoder, &turn);
-        if (!anim) anim = a;
+        if (!anim && a && (has_volume || a->effect != LED_ANIM_VOLUME)) anim = a;
         if (!*style) *style = turn;
     }
     if (!*style) *style = LED_ANIM_TURN_SIDES;
@@ -164,6 +167,43 @@ static rgb_t enc_leds_blend(rgb_t from, rgb_t to, uint16_t level) {
     return (rgb_t){.r = enc_leds_mix(from.r, to.r, level), .g = enc_leds_mix(from.g, to.g, level), .b = enc_leds_mix(from.b, to.b, level)};
 }
 
+#if defined(VOLUME_LEDS_ENABLE)
+// a vu meter's colours along the bar: 6 parts of the first, 4 of the second and 2 of the third (the user, 2026-12-27),
+// by where a led's middle is. that's 8, 5 and 3 of the ring's 16 leds, and 2, 1 and 1 of a top encoder's 4
+#    define VOLUME_LOW 6
+#    define VOLUME_MIDDLE 4
+#    define VOLUME_HIGH 2
+
+static hsv_t enc_leds_volume_hsv(const led_anim_t *anim, uint8_t k, uint8_t count) {
+    const uint16_t at = (2 * k + 1) * (VOLUME_LOW + VOLUME_MIDDLE + VOLUME_HIGH); // in 2 * count-ths of a part
+    if (at < 2 * count * VOLUME_LOW) return (hsv_t){.h = anim->h, .s = anim->s};
+    if (at < 2 * count * (VOLUME_LOW + VOLUME_MIDDLE)) return (hsv_t){.h = anim->h2, .s = anim->s2};
+    return (hsv_t){.h = LED_ANIM_VOLUME_H3(anim), .s = LED_ANIM_VOLUME_S3(anim)};
+}
+
+// an encoder's leds as the computer's volume: every led has its colour of the meter, bright up to the volume. after it
+// they're dim, or all one colour. the one that the volume ends in is in between. the ring's chain runs from right to left: seen on the left
+// half (the user, 2026-12-27), and the right's is the same pcb the same way up. a top encoder's bar grows towards its
+// top side
+static void enc_leds_volume(uint8_t level, const led_anim_t *anim, const enc_leds_t *leds, uint16_t top, uint16_t base) {
+    const uint8_t  bright = MIN(LED_ANIM_VOLUME_BRIGHT(anim), 100) * 255 / 100;
+    const uint8_t  after  = LED_ANIM_VOLUME_REST(anim);
+    const bool     is_one = after >= LED_ANIM_VOLUME_REST_COLOUR;
+    const uint8_t  dim    = is_one ? MIN(after - LED_ANIM_VOLUME_REST_COLOUR, 100) * 255 / 100 : (uint16_t)bright * after / 100;
+    const uint32_t fill   = (uint32_t)level * leds->count * 256 / UINT8_MAX; // leds in the bar, in 256ths
+    for (uint8_t k = 0; k < leds->count; k++) {
+        const uint32_t in   = fill > (uint32_t)k * 256 ? MIN(fill - (uint32_t)k * 256, 256) : 0;
+        hsv_t          lit  = enc_leds_volume_hsv(anim, k, leds->count);
+        hsv_t          rest = is_one ? (hsv_t){.h = anim->h4, .s = anim->s4} : lit;
+        lit.v               = bright;
+        rest.v              = dim;
+        const rgb_t   rgb  = enc_leds_blend(hsv_to_rgb(rest), hsv_to_rgb(lit), in * UINT16_MAX / 256);
+        const uint8_t i    = leds->count > 4 ? leds->count - 1 - k : enc_meter_led(leds, top, k);
+        rgb_matrix_set_color(base + leds->start + i, rgb.r, rgb.g, rgb.b);
+    }
+}
+#endif
+
 void encoder_leds_draw(uint16_t base) {
     static uint32_t last_frame;
     const uint32_t  now   = g_rgb_timer;
@@ -184,11 +224,24 @@ void encoder_leds_draw(uint16_t base) {
         const bool     top_is_a = top_a & (1 << enc);
         const uint16_t sides[2] = {top_is_a ? leds->side_a : leds->side_b, top_is_a ? leds->side_b : leds->side_a}; // up, down
         const bool     up_is_cw = up_cw & (1 << enc);
+        const uint8_t     encoder    = half * NUM_ENCODERS_LEFT + enc;
+        bool              has_volume = false;
+#if defined(VOLUME_LEDS_ENABLE)
+        uint8_t level;
+        has_volume = volume_leds_shown(encoder, &level);
+#endif
+        uint8_t           style;
+        const led_anim_t *anim = enc_leds_anim(encoder, has_volume, &style);
+#if defined(VOLUME_LEDS_ENABLE)
+        if (anim && anim->effect == LED_ANIM_VOLUME) {
+            enc_leds_volume(level, anim, leds, sides[0], base);
+            enc_level[enc][0] = enc_level[enc][1] = enc_meter[enc] = 0; // no turn left over from before it
+            continue;
+        }
+#endif
         hsv_t             still_hsv;
         const bool        lit      = enc_leds_hsv(half, enc, TURN_STILL, up_is_cw, leds->brightness, &still_hsv);
         const rgb_t       still    = lit ? hsv_to_rgb(still_hsv) : (rgb_t){0, 0, 0};
-        uint8_t           style;
-        const led_anim_t *anim     = enc_leds_anim(half * NUM_ENCODERS_LEFT + enc, &style);
         rgb_t             side_rgb[2]; // each side's turn colour, blended over each led's still colour below
         for (uint8_t side = 0; side < 2; side++) {
             const uint8_t turn   = side ? TURN_DOWN : TURN_UP;

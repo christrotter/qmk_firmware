@@ -15,10 +15,11 @@ A layer that's replaced is swapped in once no key is down, so a held key can't c
 
 ## Cells
 
-A layer's contents are a list of 6-byte cells: layer, kind, index, sub, and a value of two bytes. The kinds are listed in `layer_store.h`. They're those of `layers.bin` (`layers-overlay.md`), with two differences:
+A layer's contents are a list of 6-byte cells: layer, kind, index, sub, and a value of two bytes. The kinds are listed in `layer_store.h`. They're those of `layers.bin` (`layers-overlay.md`), with three differences:
 
 - **Every kind is allowed on every layer,** `_APP` too.
 - **The table of animations (kind 10) is the layer's own,** with room for 32. Before, layers shared 32 and an app layer had 8.
+- **Effect 6 of an animation is only here,** from 6.7.0: the computer's volume as a VU meter, on an encoder that changes it (`volume_leds.c`). It has three colours, from quiet to loud, and no cycle, so some of its fields hold something else: the period's two bytes are the third colour (hue and saturation, never both 0), the depth is the brightness (1-100%), and the flags are what the leds after the volume show: 0-100 is their own colours at that % of the brightness, and from 6.8.0 101-201 is one colour at 0-100%. That colour is the field 6 (hue and saturation, never both 0), which is only there when it's used. Older firmware refuses a file with it. 6.5.x had a cell of kind 17 for it, which is still read and does nothing.
 
 What a layer has no cell for is the layer below's. A led's value means the same on every layer and part: `255 255` the layer below's, `254 255` off, `0 0` the base effect, anything else a colour. White is sent as `1 0`.
 

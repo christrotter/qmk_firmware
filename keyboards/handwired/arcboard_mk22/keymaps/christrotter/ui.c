@@ -24,6 +24,9 @@
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
+#if defined(VOLUME_LEDS_ENABLE)
+#    include "volume_leds.h"
+#endif
 #if defined(STORAGE_ENABLE)
 #    include "storage.h"
 #    include "storage_fs.h"
@@ -207,22 +210,22 @@ static uint8_t pulse_step(uint32_t now) {
 #define SCANS_W 86
 #define APPSENSE_X (SCANS_W + BORDER)
 
-typedef struct {
+typedef struct { // the yes/no ones are bits, as all of it has to fit one split rpc (32 bytes)
     uint8_t panel_mode;
     uint8_t sparkle_palette;
     uint8_t taps; // keypresses, counted while bongocat is showing
-    bool    heartbeat;
-    bool    host_inactive; // the host's _INACTIVE arrives and its heartbeat doesn't: another board is the active one
-    bool    mouse_lock;
-    bool    bootloader; // the master is about to jump to its bootloader
-    bool    flash_run;  // the menu-bar app is running a flash (firmware_flash_run): the panel shows construction stripes
-    bool    config;     // showing the config screen
+    bool    heartbeat : 1;
+    bool    host_inactive : 1; // the host's _INACTIVE arrives and its heartbeat doesn't: another board is the active one
+    bool    mouse_lock : 1;
+    bool    bootloader : 1; // the master is about to jump to its bootloader
+    bool    flash_run : 1;  // the menu-bar app is running a flash (firmware_flash_run): the panel shows construction stripes
+    bool    config : 1;     // showing the config screen
     uint8_t config_tab;  // the config screen's tab (config_tabs[]); both halves are built alike
     uint8_t config_line; // the config screen's highlighted line (enum config_line), or CONFIG_ON_TABS for the tab strip
     uint8_t config_scroll; // the config screen's line in its top row
     uint8_t selftest_run;  // the self-test's run, counted up from DIAG; each half runs it again when it changes (selftest.c)
-    bool    sleep;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
-    bool    demo;       // demo mode (led_anims.c, R5), since demo_at (g_rgb_timer)
+    bool    sleep : 1;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
+    bool    demo : 1;       // demo mode (led_anims.c, R5), since demo_at (g_rgb_timer)
     uint32_t demo_at;
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
@@ -231,6 +234,9 @@ typedef struct {
     sync_ui_state_t sync; // a host sync's fins and message (sync_ui.c)
 #if defined(MEETING_ENABLE)
     meeting_state_t meeting; // the meeting keys' leds (meeting.c)
+#endif
+#if defined(VOLUME_LEDS_ENABLE)
+    volume_leds_t volume; // the computer's volume, and the encoders that show it (volume_leds.c)
 #endif
 #if defined(HAPTIC_ENABLE)
     uint8_t haptic_effects[HAPTIC_DEVICE_COUNT]; // the master's, so the slave can show and save them (haptics.c)
@@ -1612,6 +1618,9 @@ static void ui_sync_handler(uint8_t in_len, const void *in_data, uint8_t out_len
     if (in_len == sizeof(ui_state)) {
         memcpy(&ui_state, in_data, sizeof(ui_state));
         led_anim_demo_set(ui_state.demo, ui_state.demo_at);
+#if defined(VOLUME_LEDS_ENABLE)
+        volume_leds_set(ui_state.volume);
+#endif
         note_rx(timer_read32());
         link_up = true;
         if (!startup_begun && ui_state.startup_in != UI_STARTUP_UNKNOWN) {
@@ -1687,6 +1696,10 @@ static void ui_sync_task(void) {
     ui_state.demo = led_anim_demo_on(&ui_state.demo_at);
 #if defined(MEETING_ENABLE)
     ui_state.meeting = meeting_state();
+#endif
+#if defined(VOLUME_LEDS_ENABLE)
+    ui_state.volume = volume_leds_state();
+    volume_leds_set(ui_state.volume);
 #endif
 #if defined(HAPTIC_ENABLE)
     haptics_get_effects(ui_state.haptic_effects);

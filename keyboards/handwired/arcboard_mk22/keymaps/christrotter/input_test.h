@@ -66,6 +66,7 @@ static inline uint8_t input_test_half_count(const input_test_view_t *v) {
 void                     input_test_post_init(void);  // master: starts the test after a factory wipe, or (once mounted) on the first boot
 void                     input_test_task(void);       // both halves, every pass; nothing while the test is off
 bool                     input_test_record(const keyrecord_t *record); // master, first in pre_process_record_user: true when the test took it
+bool                     input_test_ball(uint8_t ball, uint16_t cpi, int16_t x, int16_t y); // master, a kb_ball_t's report: false when the test took it
 void                     input_test_start(input_test_reason_t reason); // master
 bool                     input_test_on(void);         // this half shows the map
 bool                     input_test_lost(void);       // slave: the master's map stopped arriving mid-test (the link's down)

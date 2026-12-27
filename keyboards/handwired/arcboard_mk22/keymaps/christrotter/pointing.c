@@ -8,6 +8,8 @@ _Static_assert(AUTO_MOUSE_DEFAULT_LAYER == _MOUSE, "AUTO_MOUSE_DEFAULT_LAYER mus
 
 #include "pointing_layers.h"
 #include "layers_run.h"
+#include "input_test.h"
+#include "motion.h"
 
 // a field's value on the highest active layer that sets it, TB_UNSET when none does
 static uint16_t pointing_field(layer_state_t state, uint8_t field) {
@@ -53,6 +55,19 @@ void pointing_device_init_user(void) {
     set_auto_mouse_layer(AUTO_MOUSE_DEFAULT_LAYER);
     set_auto_mouse_enable(true);
     pointing_layers_update(layer_state);
+}
+
+// each ball's report before the layers' settings: the input test's while that's on, else a copy for the recording
+bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t *report) {
+    if (!input_test_ball(ball, cpi, report->x, report->y)) return false;
+    motion_ball(ball, cpi, report->x, report->y);
+    return true;
+}
+
+// each poll, after both balls
+report_mouse_t pointing_device_task_user(report_mouse_t report) {
+    motion_poll();
+    return report;
 }
 
 #if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)

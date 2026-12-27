@@ -53,7 +53,7 @@ RPC_PAYLOADS = {
     "RPC_ID_KB_CONFIG_SYNC": ["kb_config_t"],
     "RPC_ID_KB_STORAGE": ["file:storage_files.h", "file:storage_split.c"],
     "RPC_ID_USER_PIEZO_SYNC": ["piezo_sync_t"],
-    "RPC_ID_USER_UI_SYNC": ["ui_state_t", "sync_ui_state_t", "meeting_state_t"],
+    "RPC_ID_USER_UI_SYNC": ["ui_state_t", "sync_ui_state_t", "meeting_state_t", "volume_leds_t"],
     "RPC_ID_USER_CLOCK_SYNC": ["clock_time_t"],
     "RPC_ID_USER_LAYERS": ["layers_split_message_t", "layers_split_reply_t", "file:keymaps/christrotter/layer_store.h"],
     "RPC_ID_USER_HAPTIC_PLAY": ["haptics_message_t", "kb_haptic_t"],

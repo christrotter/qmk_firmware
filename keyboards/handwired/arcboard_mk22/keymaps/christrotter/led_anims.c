@@ -40,7 +40,7 @@ static void demo_find(void) {
     for (uint8_t layer = 0; layer < keymap_layer_count(); layer++) {
         const led_anim_t *table = layer_at(layer)->anims;
         for (uint8_t i = 0; i < LED_ANIMS_MAX && demo_count < LED_ANIMS_MAX; i++) {
-            if (!led_anim_valid(&table[i])) continue;
+            if (!led_anim_valid(&table[i]) || table[i].effect == LED_ANIM_VOLUME) continue;
             uint8_t k = 0;
             while (k < demo_count && memcmp(demo_anims[k], &table[i], sizeof(led_anim_t)) != 0) k++;
             if (k == demo_count) demo_anims[demo_count++] = &table[i];
@@ -141,6 +141,7 @@ static uint8_t effect_level(uint8_t effect, uint8_t phase) {
 #define WAVE_STRIPES 24
 
 bool led_anim_rgb(uint16_t led, hsv_t hsv, const led_anim_t *anim, bool wave, rgb_t *out) {
+    if (anim->effect == LED_ANIM_VOLUME) return false; // only an encoder shows that, in a way of its own
     uint32_t t = g_rgb_timer;
     if (anim->flags & LED_ANIM_STAGGER) {
         t += (uint32_t)g_led_config.point[led].x * anim->period / 224; // one sweep across the board per cycle

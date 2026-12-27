@@ -66,8 +66,13 @@ static bool take_anim_field(led_anim_t *anim, uint8_t field, const uint8_t *cell
             anim->s2 = cell[5];
             return true;
         case ANIM_FLAGS:
-            if (value > (LED_ANIM_STAGGER | LED_ANIM_COLOUR | LED_ANIM_COLOUR2)) return false;
+            if (value > LED_ANIM_VOLUME_REST_MAX) return false; // the others use the low three bits
             anim->flags = value;
+            return true;
+        case ANIM_REST:
+            if (value == 0) return false; // white is 1, 0
+            anim->h4 = cell[4];
+            anim->s4 = cell[5];
             return true;
         default:
             return false;
@@ -141,6 +146,8 @@ bool layer_take(layer_t *l, const uint8_t *cell) {
             return index < LAYER_KEYS && sub < HAPTIC_CELL_FIELDS && take_haptic(&l->key_haptics[index][sub], value, sub == HAPTIC_CELL_WHEN);
         case CELL_ENCODER_HAPTIC:
             return index < LAYER_ENCODERS && sub < 2 && take_haptic(&l->encoder_haptics[index][sub], value, false);
+        case CELL_ENCODER_VOLUME:
+            return index < LAYER_ENCODERS && !sub && value <= 1;
         default:
             return false;
     }
@@ -191,6 +198,7 @@ void layer_each(const layer_t *l, uint8_t number, bool shown, layer_cell_fn fn, 
         put(e, CELL_ANIM_FIELD, i, ANIM_COLOUR, a->h, a->s);
         put(e, CELL_ANIM_FIELD, i, ANIM_COLOUR2, a->h2, a->s2);
         put(e, CELL_ANIM_FIELD, i, ANIM_FLAGS, 0, a->flags);
+        if (a->h4 || a->s4) put(e, CELL_ANIM_FIELD, i, ANIM_REST, a->h4, a->s4);
     }
     if (l->layer_anim != LED_ANIM_NONE) put(e, CELL_LAYER_ANIM, 0, 0, l->layer_anim, l->layer_anim_targets);
     for (uint8_t i = 0; i < LAYER_ENCODERS; i++) put16(e, CELL_ENCODER_TURN, i, 0, l->encoder_turns[i], 0);

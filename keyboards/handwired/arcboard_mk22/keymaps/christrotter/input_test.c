@@ -6,7 +6,7 @@
 //   action_exec before tap-hold and combos, and encoder map turns come through action_exec too, so nothing (keycodes,
 //   layers, tap / holds, combos, macros, haptics, key clicks) sees them. each record is also the test's report: its
 //   matrix position, or its encoder and direction
-// - trackballs: kb_ball_report_user, from arcboard_mk22.c's per-ball hook, notes the motion and has the keyboard empty
+// - trackballs: input_test_ball, from arcboard_mk22.c's per-ball hook (pointing.c), notes the motion and has the keyboard empty
 //   the ball's report: no pointer, no scroll, no auto mouse layer
 // a press seen in the same ms as another key's, twice for the same pair, marks both suspect: two rows or two columns
 // shorted together light two positions for one press. it ends by itself once every input on both halves has
@@ -279,14 +279,14 @@ bool input_test_record(const keyrecord_t *record) {
 #if defined(POINTING_DEVICE_ENABLE)
 // a ball's report before the keyboard applies the layers' settings, at its sensor's cpi: a direction lights once the
 // ball has rolled INPUT_TEST_BALL_MM that way, net, so a hand resting on it and wobbling cancels out
-bool kb_ball_report_user(kb_ball_t ball, uint16_t cpi, const report_mouse_t *report) {
+bool input_test_ball(uint8_t ball, uint16_t cpi, int16_t x, int16_t y) {
     const uint8_t state = half[0].state;
     if (state == INPUT_TEST_OFF) return true;
     if (state == INPUT_TEST_ENDING) return false;
     const uint8_t side = ball == KB_BALL_LEFT ? 0 : 1;
     const int32_t need = MAX((int32_t)cpi * INPUT_TEST_BALL_MM * 10 / 254, 1);
-    ball_x[side]       = CONSTRAIN(ball_x[side] + report->x, -need, need);
-    ball_y[side]       = CONSTRAIN(ball_y[side] + report->y, -need, need);
+    ball_x[side]       = CONSTRAIN(ball_x[side] + x, -need, need);
+    ball_y[side]       = CONSTRAIN(ball_y[side] + y, -need, need);
     if (ball_y[side] <= -need) mark(side, INPUT_TEST_BALL + INPUT_TEST_BALL_UP);
     if (ball_y[side] >= need) mark(side, INPUT_TEST_BALL + INPUT_TEST_BALL_DOWN);
     if (ball_x[side] <= -need) mark(side, INPUT_TEST_BALL + INPUT_TEST_BALL_LEFT);

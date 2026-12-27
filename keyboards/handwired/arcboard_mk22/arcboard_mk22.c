@@ -30,6 +30,7 @@ typedef struct {
     bool    is_alt_tab_active     : 1;
     bool    is_auto_mouse_active  : 1; // master only knows this; synced so the slave's leds can follow
 #ifdef POINTING_DEVICE_ENABLE
+    bool    is_motion_recorded    : 1; // the setting, the master's, so the slave saves it too, as the cpis
     uint8_t cpi[KB_CPI_COUNT]; // in PMW33XX_CPI_STEPs, by kb_cpi_t; the master's, so the slave can show and save them
 #endif  // POINTING_DEVICE_ENABLE
 } __attribute__((packed)) kb_config_t;
@@ -38,12 +39,16 @@ static kb_config_t kb_config = {0};
 
 #ifdef POINTING_DEVICE_ENABLE
 // the eeprom's kb block holds the cpi settings, one byte each in sensor steps; 0 (what an eeprom reset leaves) means
-// the config.h default, so an untouched setting follows config.h
+// the config.h default, so an untouched setting follows config.h. its last byte: whether the host records the trackballs'
+// motion, 1 off, 2 on, 0 the default, off
 _Static_assert(PMW33XX_CPI_MAX / PMW33XX_CPI_STEP <= UINT8_MAX, "cpi steps don't fit a byte");
 _Static_assert(KB_CPI_COUNT <= sizeof(uint32_t), "cpi settings don't fit the eeprom's kb block");
 _Static_assert(LEFT_SCROLL_CPI % PMW33XX_CPI_STEP == 0 && DRAGSCROLL_CPI % PMW33XX_CPI_STEP == 0, "cpi defaults must be whole sensor steps");
 static const uint16_t cpi_defaults[KB_CPI_COUNT] = {[KB_CPI_RIGHT] = PMW33XX_CPI, [KB_CPI_LEFT] = LEFT_SCROLL_CPI, [KB_CPI_DRAGSCROLL] = DRAGSCROLL_CPI};
 static uint8_t        cpi_saved[KB_CPI_COUNT]; // what this half's eeprom holds, resolved, so a default isn't written back
+enum { MOTION_OFF = 1, MOTION_ON };
+#define MOTION_BYTE (8 * KB_CPI_COUNT) // its bit in the kb block
+static uint8_t motion_saved; // that byte, as this half's eeprom has it
 
 static void cpi_load(void) {
     const uint32_t raw = eeconfig_read_kb();
@@ -54,17 +59,25 @@ static void cpi_load(void) {
         }
         kb_config.cpi[i] = cpi_saved[i] = steps;
     }
+    motion_saved                 = raw >> MOTION_BYTE;
+    kb_config.is_motion_recorded = motion_saved == MOTION_ON;
 }
 
 // both halves: the slave saves what the master's sync brings. here, not in the sync handler, which runs on the serial thread
 static void cpi_save_task(void) {
-    if (!memcmp(cpi_saved, kb_config.cpi, sizeof(cpi_saved))) return;
+    const bool motion_same = kb_config.is_motion_recorded == (motion_saved == MOTION_ON);
+    if (motion_same && !memcmp(cpi_saved, kb_config.cpi, sizeof(cpi_saved))) return;
     memcpy(cpi_saved, kb_config.cpi, sizeof(cpi_saved));
-    uint32_t raw = 0;
+    if (!motion_same) motion_saved = kb_config.is_motion_recorded ? MOTION_ON : MOTION_OFF;
+    uint32_t raw = (uint32_t)motion_saved << MOTION_BYTE;
     for (uint8_t i = 0; i < KB_CPI_COUNT; i++) {
         raw |= (uint32_t)cpi_saved[i] << (8 * i);
     }
     eeconfig_update_kb(raw);
+}
+
+bool kb_motion_recorded(void) {
+    return kb_config.is_motion_recorded;
 }
 
 uint16_t kb_get_cpi(kb_cpi_t which) {

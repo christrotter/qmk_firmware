@@ -55,11 +55,12 @@
 
 const settings_field_t settings_schema[] = {
     QMK_FIELDS(QMK_ENTRY)
-    // the kb word: arcboard_mk22.c's cpi settings, one byte each, in kb_cpi_t order (byte i is the word's bits 8i-8i+7)
+    // the kb word: arcboard_mk22.c's cpi settings, one byte each, in kb_cpi_t order (byte i is the word's bits 8i-8i+7),
+    // then whether the trackballs' motion is recorded
     KB_BYTE("cpi_right", KB_CPI_RIGHT, 1)
     KB_BYTE("cpi_left", KB_CPI_LEFT, 1)
     KB_BYTE("cpi_dragscroll", KB_CPI_DRAGSCROLL, 1)
-    KB_BYTE("kb_unused", 3, SETTINGS_FORMAT_UNUSED)
+    KB_BYTE("motion_record", 3, 1) // 6.6.0; unused before
     // the user word holds the datablock's version; qmk resets the datablock at boot when it doesn't match
     {"user_version", offsetof(eeprom_core_t, user), MEMBER_SIZE(eeprom_core_t, user), SETTINGS_BLOCK_USER, EECONFIG_USER_DATA_VERSION},
     USER_FIELDS(USER_ENTRY)

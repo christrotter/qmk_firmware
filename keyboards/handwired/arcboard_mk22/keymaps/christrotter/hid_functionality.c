@@ -21,6 +21,9 @@
 #if defined(MEETING_ENABLE)
 #    include "meeting.h"
 #endif
+#if defined(VOLUME_LEDS_ENABLE)
+#    include "volume_leds.h"
+#endif
 #include "firmware.h"
 
 bool heartbeat_state = false;
@@ -500,6 +503,11 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             case _MEETING:
 #    if defined(MEETING_ENABLE)
                 meeting_receive(data);
+#    endif
+                break;
+            case _VOLUME:
+#    if defined(VOLUME_LEDS_ENABLE)
+                volume_leds_receive(data);
 #    endif
                 break;
             case _LAYERS:
