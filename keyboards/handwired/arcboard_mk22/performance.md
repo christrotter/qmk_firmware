@@ -152,6 +152,8 @@ Measured 2026-12-09 on 3.3.0 (`SCANS`, by the user): ~100 lower idle, 300-400 lo
 - **8a, idle drop (parked).** Nothing in 3.3.0's idle path explains ~8 µs/scan: the thread wakes 20 times/s (~0.1 ms/s, under 1 scan, estimated) and `storage_task` returns at once. Code layout (19 KB of new code moving the main loop's functions) or different conditions fit better; inferred, not measured. The user judged it negligible (2026-12-09). To look again: A/B 3.2.0 against 3.3.0 on the same half and screen, then 3.3.0 with the thread never started.
 - **8b, page gap.** While writing, each page costs several SPI start/stop cycles (each sets SPI up again) on a thread above the main loop, the main loop waits for the bus during transfers, and the test also reads 8 KB back each pass. A real sync writes far less (~0.15 s for a 3 KB file). A 10 ms rest per page instead of 2 ms should cut the dip to ~100-150 (estimated), and 8 KB would take ~0.5 s instead of ~0.25 s. The config screen's stress run, which this was measured with, was removed in 4.2.0 (it stalled host syncs, issue 40); measuring this again needs another way to keep the thread writing.
 
+- **8c, the minute check of both halves' files (built 2026-12-27, 6.10.0; issue 50).** Measured in Arc Host's telemetry on 6.9.0: of every ~80 s, 5-6 s at ~1,300-1,350 scans/s, 10 s at ~2,550 and 3 s at ~2,000, against ~3,100. Now one checksum per half, kept until a file changes. Estimated: +~1,750, +~550 and +~1,100 in those seconds, about +250 on average, and nothing left of the check. Not yet measured on a board.
+
 ## Checked, not worth changing
 
 The scans figure is the estimated ceiling: what removing the cost entirely would gain.

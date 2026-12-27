@@ -10,6 +10,9 @@
 // split rpc (storage_split.c). a copy is READ from one and BEGIN / DATA / COMMIT to the other, so it gets the same
 // checks, versions and power-cut safety as a write from the host.
 //
+// first each half gives one checksum for all its files (DIGEST), which it keeps until one changes. only when those differ
+// are the files listed and compared one by one, which is thousands of flash reads on both halves
+//
 // runs on the file thread; host requests that arrive meanwhile are answered between packets (storage_fs_yield)
 
 #include <string.h>
@@ -81,7 +84,9 @@ static bool ask(bool remote, const uint8_t *req, uint8_t *reply) {
         memset(reply, 0, PACKET);
         storage_files_handle(local_fs, true, req, reply);
     }
-    if (!answered || (reply[5] != FILES_OK && reply[5] != FILES_NOT_FOUND)) {
+    // firmware before 6.10.0 doesn't know DIGEST, which isn't a failed copy
+    const bool too_old = answered && req[3] == FILES_DIGEST && reply[5] == FILES_BAD_REQUEST;
+    if (!answered || (reply[5] != FILES_OK && reply[5] != FILES_NOT_FOUND && !too_old)) {
         failed_subtype = req[3] | (remote ? 0x80 : 0); // high bit: the other half's chip
         failed_status  = answered ? reply[5] : STORAGE_REPLICA_NO_REPLY;
     }
@@ -182,6 +187,20 @@ void storage_replicate(lfs_t *fs, uint16_t session) {
             return;
         }
         forget[i][0] = 0; // done, or it wasn't there
+    }
+
+    // the same checksum and number of files on both: nothing to do. a half that can't say has its files compared below
+    uint8_t here_all[PACKET];
+    start(req, FILES_DIGEST, NULL);
+    ask(false, req, here_all);
+    start(req, FILES_DIGEST, NULL);
+    if (!ask(true, req, reply)) {
+        state = STORAGE_REPLICA_FAILED;
+        return;
+    }
+    if (here_all[5] == FILES_OK && reply[5] == FILES_OK && memcmp(&here_all[6], &reply[6], 5) == 0) {
+        state = STORAGE_REPLICA_SAME;
+        return;
     }
 
     static char names[MAX_FILES][NAME_FIELD];

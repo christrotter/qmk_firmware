@@ -31,6 +31,7 @@ enum {
     FILES_FORMAT = 0x0A,
     FILES_SYNC_BEGIN = 0x0B, // a host sync starts: 6-9 bytes it will push, 10-13 bytes it will pull (for the fins)
     FILES_SYNC_END   = 0x0C, // it's over: 6 is 0 if it worked
+    FILES_DIGEST     = 0x0D, // one checksum for every file this half shares with the other, and how many there are
 };
 #define FILES_FORMAT_MAGIC 0x57495045 // "WIPE", bytes 6-9 of FORMAT, so it can't be sent by accident
 #define FILES_DATA_MAX 22             // bytes of file data per DATA or READ packet

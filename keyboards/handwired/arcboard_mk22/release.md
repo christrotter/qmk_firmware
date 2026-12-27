@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.10.0 | 2026-12-27 | a quick check of the halves | minor | no | no | the check each minute that both halves have the same files compares one checksum, where it listed every file and held the scan rate down for ~20 s |
 | 6.9.0 | 2026-12-27 | the other half in 10 s | minor | no | yes | the half with USB writes the other one from its own program flash, through a fast loader in the other half's ram: 14 s, measured, where it took 34 s to put the build on the keyboard and 80 s to write it. What goes wrong on the way is in Arc Host's log |
 | 6.8.0 | 2026-12-27 | one colour after the volume | minor | yes | yes | the leds that the volume doesn't reach can be one colour, such as white, or off, in place of their own colours dimmed; set in Arc Host |
 | 6.7.0 | 2026-12-27 | the volume is an animation | minor | yes | yes | the volume on an encoder is one of its animations, a VU meter in green, yellow and red, with colours and brightness that Arc Host sets, in place of the box and the firmware's own colours |
@@ -151,6 +152,21 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.10.0 (2026-12-27, a quick check of the halves)
+
+- minor; **flash both halves to get it**, though a half on an older version still works with it: the files are then compared
+  one by one, as before. The build's checksums differ, so the mismatch band shows until both have it. The build warns that the split link changed, as its fingerprint has all of
+  `storage_files.h`, where `DIGEST` is new; the link itself is as it was. No `EE_CLR`.
+- **What was wrong** (issue 50): the minute check listed the files on both halves, and `LIST` read the folder from its start for
+  each name. With a file for each layer (6.0.0) and 5 older versions of each, that was ~28,400 flash reads on the half with
+  USB. By Arc Host's telemetry: 5-6 s at ~1,300-1,350 scans/s, 10 s at ~2,550 and 3 s at ~2,000, every ~80 s.
+- **`DIGEST`** (`_FILES` `0x0D`, `keyboard-files.md`): one checksum for all the files that the halves share. Each half works it
+  out after a start or a change and keeps it. The files are compared one by one only when the two differ.
+- **`LIST`** goes on from the last name, so a whole list is two passes over the folder. The host's lists are quicker too.
+- Tested on a computer only (`claude-tools/replicate-test/run.sh`: both halves' code, each on a flash chip in ram). **To check on
+  a board:** Insights in Arc Host, an hour after both halves have it: no dips every 80 s, and a layer saved in the app is
+  on the other half with the cable moved to it. Wrong if `storage_ms` still goes to ~360 each minute with nothing saved.
 
 ### 6.9.0 (2026-12-27, the other half in 10 s)
 

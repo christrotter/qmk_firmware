@@ -68,6 +68,19 @@ static struct {
 
 static uint32_t generation; // the last commit's; kept in /sys/generation
 
+// what's known of /host without reading it again, as one pass over it is hundreds of flash reads. LIST is asked for one
+// name after the other, so the folder stays open where the last one ended; reading it from the start for each name was
+// ~22,000 reads for a list. digest is one checksum for all the files, for the halves to compare
+static struct {
+    lfs_dir_t dir;
+    bool      open;
+    uint8_t   next;                 // the index of the name that dir gives next
+    bool      counted, digested;    // count and digest are of the files as they are now
+    uint8_t   count;                // files listed
+    uint8_t   shared;               // and those in the digest
+    uint32_t  digest;
+} folder;
+
 // ---- helpers
 
 static uint32_t get32(const uint8_t *p) {
@@ -141,6 +154,19 @@ static void file_path(char *path, const char *name, uint8_t version) {
     }
 }
 
+static void folder_close(lfs_t *fs) {
+    if (!folder.open) return;
+    lfs_dir_close(fs, &folder.dir);
+    folder.open = false;
+}
+
+// before anything that changes which files there are, or what's in one
+static void folder_changes(lfs_t *fs) {
+    folder_close(fs);
+    folder.counted  = false;
+    folder.digested = false;
+}
+
 static void close_read(lfs_t *fs) {
     if (!r.open) return;
     lfs_file_close(fs, &r.file);
@@ -149,6 +175,7 @@ static void close_read(lfs_t *fs) {
 
 static void abort_write(lfs_t *fs) {
     if (!w.open) return;
+    folder_close(fs);
     lfs_file_close(fs, &w.file);
     lfs_remove(fs, TMP_PATH);
     w.open = false;
@@ -171,6 +198,7 @@ void storage_files_reset(void) {
     // the file system is about to go away under them; nothing to close
     w.open = false;
     r.open = false;
+    memset(&folder, 0, sizeof(folder));
 }
 
 void storage_files_mounted(lfs_t *fs) {
@@ -216,24 +244,96 @@ void storage_files_mounted(lfs_t *fs) {
 
 // ---- requests
 
+// the next host file's name, older versions and unfinished writes left out: 1, 0 at the end, or a littlefs error
+static int next_listed(lfs_t *fs, lfs_dir_t *dir, struct lfs_info *info) {
+    int err;
+    while ((err = lfs_dir_read(fs, dir, info)) > 0) {
+        if (info->type == LFS_TYPE_REG && listed(info->name)) return 1;
+    }
+    return err;
+}
+
+static int folder_open(lfs_t *fs) {
+    folder_close(fs);
+    const int err = lfs_dir_open(fs, &folder.dir, HOST_DIR);
+    folder.open   = err == LFS_ERR_OK;
+    folder.next   = 0;
+    return err;
+}
+
 static void list(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
     const uint8_t          index = req[6];
-    uint8_t                found = 0;
-    lfs_dir_t              dir;
     static struct lfs_info info;
-    reply[6] = index;
-    int err  = lfs_dir_open(fs, &dir, HOST_DIR);
+    int                    err = LFS_ERR_OK;
+    reply[6]                   = index;
+    if (!folder.counted) {
+        uint8_t count = 0;
+        err           = folder_open(fs);
+        while (!err && (err = next_listed(fs, &folder.dir, &info)) > 0) {
+            if (count < 255) count++;
+            err = LFS_ERR_OK;
+        }
+        folder_close(fs);
+        if (!err) {
+            folder.count   = count;
+            folder.counted = true;
+        }
+    }
+    if (!err && index < folder.count) {
+        if (!folder.open || folder.next > index) err = folder_open(fs);
+        while (!err && folder.next <= index) {
+            err = next_listed(fs, &folder.dir, &info);
+            if (err <= 0) break;
+            err = LFS_ERR_OK;
+            folder.next++;
+        }
+        if (!err) memcpy(&reply[NAME_OFFSET], info.name, MIN(strlen(info.name), NAME_FIELD));
+    }
     if (err) {
+        folder_close(fs);
         reply[5] = lfs_status(err);
         return;
     }
-    while (lfs_dir_read(fs, &dir, &info) > 0) {
-        if (info.type != LFS_TYPE_REG || !listed(info.name)) continue;
-        if (found == index) memcpy(&reply[NAME_OFFSET], info.name, MIN(strlen(info.name), NAME_FIELD));
-        if (found < 255) found++;
+    reply[7] = folder.count;
+}
+
+// the same on both halves when they have the same files: a sum, so the order they're in doesn't matter, of a crc-32 of
+// each one's name and META's crc-32. mtimes are left out, as storage_replicate.c copies nothing for those alone
+static void digest(lfs_t *fs, uint8_t *reply) {
+    if (!folder.digested) {
+        lfs_dir_t              dir;
+        static struct lfs_info info;
+        uint32_t               sum   = 0;
+        uint8_t                count = 0;
+        int                    err   = lfs_dir_open(fs, &dir, HOST_DIR);
+        if (err) {
+            reply[5] = lfs_status(err);
+            return;
+        }
+        while ((err = next_listed(fs, &dir, &info)) > 0) {
+            if (strncmp(info.name, STORAGE_FILES_LOCAL_PREFIX, sizeof(STORAGE_FILES_LOCAL_PREFIX) - 1) == 0) continue;
+            char path[PATH_MAX_LEN];
+            file_path(path, info.name, 0);
+            file_meta_t       m   = {0};
+            const lfs_ssize_t got = lfs_getattr(fs, path, META_ATTR, &m, sizeof(m)); // zeros without one, as META
+            if (got < 0 && got != LFS_ERR_NOATTR) {
+                err = got;
+                break;
+            }
+            sum += crc_end(crc_add(crc_add(crc_start(), info.name, strlen(info.name)), &m.crc, sizeof(m.crc)));
+            count++;
+        }
+        lfs_dir_close(fs, &dir);
+        if (err) {
+            reply[5] = lfs_status(err);
+            return;
+        }
+        folder.digest   = sum;
+        folder.shared   = count;
+        folder.digested = true;
     }
-    lfs_dir_close(fs, &dir);
-    reply[7] = found;
+    put32(&reply[6], folder.digest);
+    reply[10] = folder.shared;
 }
 
 static void meta(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
@@ -265,6 +365,7 @@ static void begin(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
         return;
     }
     abort_write(fs); // a new write replaces one left unfinished
+    folder_close(fs);
     memset(&write_meta, 0, sizeof(write_meta));
     int err = lfs_file_opencfg(fs, &w.file, TMP_PATH, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &write_config);
     if (err) {
@@ -327,6 +428,7 @@ static bool tmp_reads_back(lfs_t *fs, const char *tmp, uint32_t want_crc) {
 static uint8_t install(lfs_t *fs, const char *tmp, const char *name, const file_meta_t *meta) {
     char from[PATH_MAX_LEN], to[PATH_MAX_LEN];
     int  err;
+    folder_changes(fs);
     file_path(to, name, STORAGE_FILES_VERSIONS);
     lfs_remove(fs, to);
     for (uint8_t v = STORAGE_FILES_VERSIONS; v > 0; v--) {
@@ -368,6 +470,7 @@ static void commit(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
         return;
     }
 
+    folder_close(fs);
     // the attribute is written with the file when it closes
     write_meta.crc        = crc;
     write_meta.mtime      = get32(&req[14]);
@@ -414,6 +517,7 @@ bool storage_files_find(lfs_t *fs, const char *name, const uint32_t *crc, char p
 
 bool storage_files_put(lfs_t *fs, const char *name, const void *data, uint32_t len) {
     lfs_file_t file;
+    folder_close(fs);
     memset(&own_meta, 0, sizeof(own_meta));
     if (lfs_file_opencfg(fs, &file, OWN_TMP_PATH, LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC, &own_config)) return false;
     const lfs_ssize_t put = lfs_file_write(fs, &file, data, len);
@@ -475,6 +579,7 @@ static void delete_file(lfs_t *fs, const uint8_t *req, uint8_t *reply) {
         return;
     }
     close_read(fs);
+    folder_changes(fs);
     bool any = false;
     for (uint8_t v = 0; v <= STORAGE_FILES_VERSIONS; v++) {
         file_path(path, name, v);
@@ -522,6 +627,9 @@ void storage_files_handle(lfs_t *fs, bool mounted, const uint8_t *req, uint8_t *
             break;
         case FILES_DELETE:
             delete_file(fs, req, reply);
+            break;
+        case FILES_DIGEST:
+            digest(fs, reply);
             break;
         default:
             reply[5] = FILES_BAD_REQUEST;
