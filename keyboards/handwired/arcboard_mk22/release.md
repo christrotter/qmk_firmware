@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.3.1 | 2026-12-26 | no false faults in the log | patch | yes | | the self-test doesn't print a half that hasn't checked itself yet, and says that the haptic driver's calibration is stopped on purpose |
 | 6.3.0 | 2026-12-26 | the motors' values | minor | yes | yes | a haptic motor's voltages and the like are settings of the keyboard, set and tried out in Arc Host without a restart |
 | 6.2.0 | 2026-12-26 | what the chips say | minor | yes | yes | each half's haptic driver, trackball sensor and flash chip say what they know about themselves in the console, and so in Arc Host's log |
 | 6.1.0 | 2026-12-26 | which side a half is | minor | yes | yes | two halves whose switches say the same side get a red band that says so, and the input test names a switch on the wrong side |
@@ -143,6 +144,16 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.3.1 (2026-12-26, no false faults in the log)
+
+- patch; both halves, as either can be the one on usb. They can be flashed one at a time: the split link is the same. No
+  host change, no `EE_CLR`. Issue 47.
+- Right after a flash the self-test could print the other half before that had checked anything: `--` for every check, and
+  its chips with every value 0 and `FAULT`. Now it waits for its first results (`fetch_other`).
+- The haptic driver's line says `calibration stopped at start` where it said `last calibration failed`: the firmware stops
+  it on purpose (`haptic_abort_calibration`).
+- To check on a board: after flashing, and after plugging in, no chip's line in Arc Host's log ends with `FAULT`.
 
 ### 6.3.0 (2026-12-26, the motors' values)
 

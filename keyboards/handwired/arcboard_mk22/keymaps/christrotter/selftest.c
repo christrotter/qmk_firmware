@@ -272,7 +272,7 @@ static void print_chips(bool left, const selftest_results_t *r) {
     } else {
         const uint8_t s     = c->haptic_status;
         const bool    fault = (s >> 5) != SELFTEST_DRV2605L_ID || (s & (DRV2605L_STATUS_OVER_CURRENT | DRV2605L_STATUS_OVER_TEMP));
-        xprintf("chip: %s haptic: status 0x%02X, id %u (%u is right), over-current %s, too hot %s, last calibration %s;", half, s, s >> 5, SELFTEST_DRV2605L_ID, s & DRV2605L_STATUS_OVER_CURRENT ? "YES" : "no", s & DRV2605L_STATUS_OVER_TEMP ? "YES" : "no", s & DRV2605L_STATUS_DIAG_FAILED ? "failed" : "ok");
+        xprintf("chip: %s haptic: status 0x%02X, id %u (%u is right), over-current %s, too hot %s, calibration %s;", half, s, s >> 5, SELFTEST_DRV2605L_ID, s & DRV2605L_STATUS_OVER_CURRENT ? "YES" : "no", s & DRV2605L_STATUS_OVER_TEMP ? "YES" : "no", s & DRV2605L_STATUS_DIAG_FAILED ? "stopped at start" : "ok"); // keyboard_post_init_kb stops it on purpose, which sets that flag
         // the datasheet's scales: 5.6 V over 255 steps, 98.46 us a step
         xprintf(" calibrated to 0x%02X 0x%02X, supply %u mV, resonance %u us%s\n", c->haptic_comp, c->haptic_bemf, c->haptic_supply * 5600u / 255, c->haptic_period * 9846u / 100, fault ? ": FAULT" : "");
     }
@@ -314,7 +314,10 @@ static void fetch_other(uint32_t now) {
     const selftest_rpc_t req = {.tag = SELFTEST_RPC_TAG, .run = results.run};
     selftest_results_t   reply;
     if (!transaction_rpc_exec(RPC_ID_USER_FW_SYNC, sizeof(req), &req, sizeof(reply), &reply)) return;
-    const bool done = reply.run == results.run && results_done(&reply);
+    // until the slave's first check there's nothing in its copy: no status, not even of the keys, which every half checks.
+    // that has run 0 as the boot's has, and would be printed as chips that don't answer
+    const bool is_empty = reply.status[SELFTEST_KEYS] == SELFTEST_NONE;
+    const bool done     = !is_empty && reply.run == results.run && results_done(&reply);
     if (done && (!other_known || memcmp(&reply, &other, sizeof(other)))) {
         print_results(!is_keyboard_left(), false, &reply);
     }
