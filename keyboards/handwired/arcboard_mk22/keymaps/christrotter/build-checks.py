@@ -184,6 +184,10 @@ def check_pre(args):
     except (OSError, ValueError, KeyError, TypeError) as e:
         checks.fail("layers", f"template.json: {e}")
 
+    # the fast loader is compiled apart from the firmware, so its bytes could be of older source
+    loader = subprocess.run([sys.executable, str(KEYBOARD / "tools/rom-loader.py"), "--check"], capture_output=True, text=True)
+    (checks.fail if loader.returncode else checks.passed)("fast loader", (loader.stdout or loader.stderr).strip())
+
     version = (KEYBOARD / "VERSION").read_text().strip()
     if version_tuple(version) is None:
         checks.fail("version", f"VERSION is {version!r}, not major.minor.patch")

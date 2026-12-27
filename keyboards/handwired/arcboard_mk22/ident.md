@@ -56,7 +56,7 @@ One table for every device. A feature's version means the same on each: a device
 | 4 | firmware info (`_FIRMWARE` `INFO`, `0x11` subtype `0x01`): version, side, master; the image length and crc when the crc-ready flag says so | 1 = 5.12.0 (`FW_INFO_FORMAT` 1); 2 = both halves' chip ids, `FW_UID` (`0x0B`; 5.48.0, `multiple-boards.md` phase 2) | 1 | 2 (1.8.0: both feet, with the image crc; 1 before: this foot only, crc-ready never set) |
 | 5 | settings (`_FIRMWARE` schema, read, write: `0x02`-`0x04`) | 1 = 5.12.0 | 1 | 0 |
 | 6 | reboot and bootloader from the host (`_FIRMWARE` `0x05`, `0x06`) | 1 = 5.12.0; 2 = the factory wipe, `0x0A` (5.42.0, `bootloader.md`; only with `STORAGE_EEPROM`) | 1 | 1 (1.8.0, with keys of their own, `PRBT` and `PFLS`: a request goes to every device with the feature) |
-| 7 | flashing the other half over the split link (`_FIRMWARE` `0x07` / `0x08`) | 1 = 5.14.0 | 1 | 0 |
+| 7 | flashing the other half over the split link (`_FIRMWARE` `0x07` / `0x08`) | 1 = 5.14.0; 2 = the image is the usb half's own program flash if the request says so, through the fast loader (6.9.0) | 2 | 0 |
 | 8 | meeting keys (`_MEETING`, `0x0E`) | 1 = 5.4.0 | 1 | 0 |
 | 9 | the keyboard palette (`_PALETTE`, `0x0F`) | 1 = 5.6.0 | 1 | 0 |
 | 10 | the clock (`_CLOCK`, `0x09`) | 1 = 2.4.0 | 1 | 0 |

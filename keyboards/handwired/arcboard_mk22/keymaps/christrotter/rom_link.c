@@ -23,6 +23,13 @@
 // firmware (a flash failed after the erase), the flash still tries to sync: a half left in its rom bootloader takes a
 // retry. its progress goes to the host every ROM_LINK_PROGRESS_BYTES
 //
+// with [10] of the request 1 (6.9.0) the image isn't staged: the usb half has the same build by then, so it sends its own
+// program flash. and it does so through a loader of our own (rom_fast.c), which the rom bootloader only puts in the
+// other half's ram: ~11 s in all, where the rom bootloader itself takes ~80. step by step: is the loader there already,
+// from a try that failed? if not, the rom bootloader as before, the loader to its ram and read back, go to it. what the
+// loader has erased it can write again for as long as it has power, so a retry doesn't need the rom bootloader. [11] 1
+// does it the slow way: the rom bootloader alone, or the loader at 115200 if that's what's there
+//
 // both block the master's main loop (qmk's split transport takes a lock before every transaction, so nothing else
 // can share the usart): the probe for under a second, the flash for ~45 s, its display showing DO NOT UNPLUG THE CABLE
 // and its keys released first. if anything goes wrong the other half may stay in its rom bootloader, which never times
@@ -40,6 +47,9 @@
 #include "storage_fs.h"
 #include "firmware.h"
 #include "rom_link.h"
+#include "rom_fast.h"
+#include "rom_loader/blob.h"
+#include "rom_loader/protocol.h"
 #if defined(QUANTUM_PAINTER_ENABLE)
 #    include "ui.h"
 #endif
@@ -87,6 +97,10 @@ enum {
     ROM_WRONG_CHIP    = 16, // not an f405/407, or the bootloader lacks extended erase or write
     ROM_ERASE_FAILED  = 17,
     ROM_FILE_FAILED   = 18, // reading the staged image failed part way
+    ROM_NO_LOADER     = 19, // the fast loader was put there and started, and never answered. nothing is erased
+    ROM_LOADER_LOST   = 20, // it stopped answering
+    ROM_OTHER_LOADER  = 21, // the loader that's there is another version's
+    ROM_WRONG_IMAGE   = 22, // all of it was written, but its crc is wrong
     ROM_IN_PROGRESS   = 0xFF,
 };
 
@@ -113,6 +127,7 @@ static uint32_t      boot_requested_at;
 // master: a request the host made, and its type and id to echo
 static uint8_t pending; // 0 none, else FW_ROM_PROBE or FW_FLASH_OTHER (data[3])
 static uint8_t pending_head[3];
+static uint8_t pending_how[6]; // [10..15]: whose image, how, and the crc that it has to have
 
 // the slave's next boot, before chibios sets up the clocks: to the rom bootloader if the marker's there. the marker is
 // cleared first, and read back, so a half can't come back to the bootloader on every reset
@@ -453,8 +468,15 @@ static void run_probe(uint8_t *out) {
 
 // MARK: the flash
 
+// this half's own program flash while that's what is sent, else NULL: the staged file
+static const uint8_t *own_image;
+
 // reads n bytes of the staged image (header included) at offset, through the file thread. false on any failure
 static bool image_read(uint32_t offset, uint8_t *out, uint16_t n) {
+    if (own_image) {
+        memcpy(out, own_image + offset - ROM_IMAGE_HEADER, n);
+        return true;
+    }
     static uint8_t id;
     uint8_t        req[32], reply[32];
     while (n) {
@@ -529,6 +551,164 @@ static void flash_report_capture(const uint8_t *out, const rom_session_t *s) {
     raw_hid_send(c, 32);
 }
 
+// MARK: the fast loader
+
+// for the host's log (arc-host's wire/src/other_half.rs reads them). like the capture, each is a progress packet
+// ([6] 0xff) with a step of its own in [7]:
+//   11 something happened: [8] rom_fast_event_kind_t, [9] the loader's command, [10] its status, [11..14] argument,
+//      [15..16] ms it took, [17..20] ms since the start
+//   12 how it ended: [8] 0 the rom bootloader alone, 1 the loader was put there, 2 it was there already, [9]
+//      rom_fast_result_t, [10] rom_fast_phase_t, [11] the loader's last bad status, [12..15] its value, [16] its flags,
+//      with 0x10 it fell back to the slow rate and 0x20 the flash was begun to be erased, [17..18] baud / 100, [19..20]
+//      requests sent again, [21] of those with no answer, [22..23] damaged bytes and [24] requests the loader counted
+//   13 the times, 2 bytes each, in ms: [8] until the rom bootloader or the loader answered, [10] putting the loader there,
+//      [12] its hello, rate and test, [14] erasing, [16] writing, [18] checking, [20] the slowest block; [22..25] bytes written
+enum { ROM_STEP_EVENT = 11, ROM_STEP_OUTCOME = 12, ROM_STEP_TIMES = 13 };
+
+static struct {
+    uint8_t         *out; // the flash's packet: its head, and what's known so far
+    uint32_t         start, reported_at, reported;
+    uint8_t          events, sectors, sectors_done;
+    uint8_t          method;
+    uint16_t         enter_ms, put_ms;
+    rom_fast_stats_t stats;
+    uint8_t          result;
+} fast;
+
+static void fast_packet(uint8_t c[32], uint8_t step) {
+    memset(c, 0, 32);
+    memcpy(c, fast.out, 6);
+    c[6] = ROM_IN_PROGRESS;
+    c[7] = step;
+}
+
+static bool fast_send(const uint8_t *p, uint16_t n) {
+    return sdWriteTimeout(link, p, n, TIME_MS2I(ROM_LOADER_SEND_MS)) == n;
+}
+
+static int fast_receive(uint32_t ms) {
+    const msg_t c = sdGetTimeout(link, TIME_MS2I(ms));
+    return c < 0 ? -1 : (int)(uint8_t)c;
+}
+
+static void fast_set_baud(uint32_t baud) {
+    static SerialConfig config; // the driver may keep it
+    sdStop(link);
+    config       = rom_config; // 8e1, as the rom bootloader
+    config.speed = baud;
+    sdStart(link, &config);
+}
+
+static uint32_t fast_now(void) {
+    return timer_read32();
+}
+
+static uint8_t fast_step(uint8_t phase) {
+    switch (phase) {
+        case ROM_FAST_HELLO:
+        case ROM_FAST_BAUD: return 4;
+        case ROM_FAST_ERASING: return 5;
+        case ROM_FAST_WRITING:
+        case ROM_FAST_CHECKING: return 6;
+        case ROM_FAST_VECTORS: return 7;
+        case ROM_FAST_RESTARTING: return 8;
+        default: return 9;
+    }
+}
+
+static void fast_progress(rom_fast_phase_t phase, uint32_t done, uint32_t total) {
+    const uint8_t step = fast_step(phase);
+    if (step == 5) show(UI_FLASH_ERASING, fast.sectors_done, fast.sectors);
+    if (step == 6 || step == 7) show(UI_FLASH_WRITING, done, total);
+    if (step == 8) show(UI_FLASH_RESTARTING, total, total);
+    // at once for a new step, then as it gets on, and a sign of life while it waits
+    if (step != fast.out[7] || done - fast.reported >= ROM_LINK_PROGRESS_BYTES || timer_elapsed32(fast.reported_at) >= 1000) {
+        fast.reported    = done;
+        fast.reported_at = timer_read32();
+        flash_report(fast.out, ROM_IN_PROGRESS, step, done, fast.start);
+    }
+}
+
+static void fast_event(const rom_fast_event_t *event) {
+    if (event->kind == ROM_FAST_EVENT_SECTOR) {
+        fast.sectors_done++;
+        fast.out[27]++;
+    }
+    if (fast.events >= ROM_LOADER_EVENTS_MAX) return; // the counts are in the outcome
+    fast.events++;
+    uint8_t c[32];
+    fast_packet(c, ROM_STEP_EVENT);
+    c[8]  = event->kind;
+    c[9]  = event->command;
+    c[10] = event->status;
+    put32(&c[11], event->argument);
+    put16(&c[15], event->ms);
+    put32(&c[17], timer_elapsed32(fast.start));
+    raw_hid_send(c, sizeof(c));
+}
+
+static rom_fast_io_t fast_io = {.send = fast_send, .receive = fast_receive, .set_baud = fast_set_baud, .now = fast_now, .progress = fast_progress, .event = fast_event};
+
+static void fast_report(void) {
+    const rom_fast_stats_t *s = &fast.stats;
+    uint8_t                 c[32];
+    fast_packet(c, ROM_STEP_OUTCOME);
+    c[8]  = fast.method;
+    c[9]  = fast.result;
+    c[10] = s->phase;
+    c[11] = s->status;
+    put32(&c[12], s->value);
+    c[16] = (s->flags & 0x0F) | (s->fell_back ? 0x10 : 0) | (s->has_erased ? 0x20 : 0);
+    put16(&c[17], s->baud / 100);
+    put16(&c[19], s->retries);
+    c[21] = MIN(s->silent, UINT8_MAX);
+    put16(&c[22], s->uart_errors);
+    c[24] = MIN(s->bad_frames, UINT8_MAX);
+    raw_hid_send(c, sizeof(c));
+
+    fast_packet(c, ROM_STEP_TIMES);
+    put16(&c[8], fast.enter_ms);
+    put16(&c[10], fast.put_ms);
+    put16(&c[12], s->hello_ms);
+    put16(&c[14], s->erase_ms);
+    put16(&c[16], s->write_ms);
+    put16(&c[18], s->check_ms);
+    put16(&c[20], s->slowest_ms);
+    put32(&c[22], s->done);
+    raw_hid_send(c, sizeof(c));
+}
+
+// the loader to the other half's ram, read back, and started. until that last bit the rom bootloader is still there
+static bool fast_put(void) {
+    static uint8_t back[ROM_CHUNK];
+    for (uint16_t at = 0; at < sizeof(rom_loader); at += ROM_CHUNK) {
+        const uint16_t n = MIN(ROM_CHUNK, sizeof(rom_loader) - at);
+        if (!write_memory(ROM_LOADER_ADDR + at, &rom_loader[at], n) || !read_memory(ROM_LOADER_ADDR + at, back, n) || memcmp(back, &rom_loader[at], n)) return false;
+        tick();
+    }
+    return true;
+}
+
+// with the loader there: all of the flash
+static uint8_t fast_flash(uint8_t *step, uint32_t *done, uint32_t length) {
+    fast.result = rom_fast_flash(&fast_io, own_image, length, &fast.stats);
+    *step       = fast_step(fast.stats.phase);
+    *done       = fast.stats.done;
+    // the host goes by the step for what the half has left: from 5 on it's nothing that works. one that had the loader
+    // already is from a try that got there
+    if (*step < 5 && fast.method == 2) *step = 5;
+    switch (fast.result) {
+        case ROM_FAST_OK: return ROM_OK;
+        case ROM_FAST_NO_HELLO: return ROM_NO_LOADER;
+        case ROM_FAST_OTHER_LOADER: return ROM_OTHER_LOADER;
+        case ROM_FAST_ERASE: return ROM_ERASE_FAILED;
+        case ROM_FAST_WRITE: return ROM_WRITE_FAILED;
+        case ROM_FAST_READ_BACK: return ROM_READ_MISMATCH;
+        case ROM_FAST_CRC: return ROM_WRONG_IMAGE;
+        default: return ROM_LOADER_LOST;
+    }
+}
+
 // the end of a flash, however it went: the display back to normal and the final reply
 static void flash_finish(uint8_t *out, uint8_t status, uint8_t step, uint32_t done, uint32_t start) {
 #if defined(QUANTUM_PAINTER_ENABLE)
@@ -557,15 +737,32 @@ static void run_flash(uint8_t *out) {
 #endif
 
     // the image: its header, then every byte against the header's crc, before anything touches the other half
-    uint8_t header[ROM_IMAGE_HEADER];
-    if (storage_fs_state() != STORAGE_FS_READY || !image_read(0, header, sizeof(header))) {
-        flash_finish(out, ROM_NO_IMAGE, 1, 0, start);
-        return;
+    const bool own = pending_how[0] == 1, slowly = pending_how[1] == 1;
+    uint32_t   length, crc, base = ROM_APP_BASE;
+    own_image = NULL;
+    if (own) {
+        const uint8_t *image;
+        if (!firmware_image(&image, &length, &crc)) {
+            flash_finish(out, ROM_NO_IMAGE, 1, 0, start);
+            return;
+        }
+        base      = (uint32_t)image;
+        own_image = image;
+        // the build that the host means, which it says this half has
+        if (crc != get32(&pending_how[2])) base = 0;
+    } else {
+        uint8_t header[ROM_IMAGE_HEADER];
+        if (storage_fs_state() != STORAGE_FS_READY || !image_read(0, header, sizeof(header))) {
+            flash_finish(out, ROM_NO_IMAGE, 1, 0, start);
+            return;
+        }
+        length = get32(&header[8]);
+        crc    = get32(&header[12]);
+        base   = get32(&header[0]) == ROM_IMAGE_MAGIC ? get32(&header[4]) : 0;
     }
-    const uint32_t length = get32(&header[8]), crc = get32(&header[12]);
     put32(&out[12], length);
     put32(&out[16], crc);
-    if (get32(&header[0]) != ROM_IMAGE_MAGIC || get32(&header[4]) != ROM_APP_BASE || length == 0 || length > ROM_APP_END - ROM_APP_BASE) {
+    if (base != ROM_APP_BASE || length == 0 || length > ROM_APP_END - ROM_APP_BASE) {
         flash_finish(out, ROM_BAD_IMAGE, 1, 0, start);
         return;
     }
@@ -585,12 +782,32 @@ static void run_flash(uint8_t *out) {
         flash_finish(out, ROM_IMAGE_CRC, 2, 0, start);
         return;
     }
-    uint8_t  status = rom_enter(&s, false);
-    uint8_t  step   = 3;
-    uint32_t done   = 0;
-    out[29]         = s.attempts;
-    flash_report_capture(out, &s);
+    uint8_t  step = 3;
+    uint32_t done = 0;
+    memset(&fast, 0, sizeof(fast));
+    fast.out          = out;
+    fast.start        = start;
+    fast.sectors      = app_sector(ROM_APP_BASE + length - 1) - app_sector(ROM_APP_BASE) + 1;
+    fast_io.fast_baud = slowly ? 0 : ROM_LOADER_BAUD;
+    flash_report(out, ROM_IN_PROGRESS, step, 0, start);
+    const uint32_t enter_at = timer_read32();
+    // only a half that's been silent for a while can have the loader: to one that runs, this would be noise
+    if (own && !firmware_other_connected()) {
+        fast_set_baud(LOADER_BAUD_SLOW);
+        if (rom_fast_is_there(&fast_io)) fast.method = 2;
+    }
+    uint8_t status = ROM_OK;
+    if (fast.method != 2) {
+        status  = rom_enter(&s, false);
+        out[29] = s.attempts;
+        flash_report_capture(out, &s);
+    }
+    fast.enter_ms = MIN(timer_elapsed32(enter_at), UINT16_MAX);
     do {
+        if (fast.method == 2) {
+            status = fast_flash(&step, &done, length);
+            break;
+        }
         if (status != ROM_OK) break;
         step   = 4;
         status = rom_identify(&s);
@@ -600,6 +817,22 @@ static void run_flash(uint8_t *out) {
         if (s.chip != ROM_CHIP_ID || !rom_has_command(&s, ROM_CMD_EXT_ERASE) || !rom_has_command(&s, ROM_CMD_WRITE)) {
             status = ROM_WRONG_CHIP;
             break;
+        }
+        if (own && !slowly) {
+            const uint32_t put_at = timer_read32();
+            const bool     is_put = fast_put();
+            fast.put_ms           = MIN(timer_elapsed32(put_at), UINT16_MAX);
+            // once it's told to go there, the rom bootloader is gone, whatever its answer
+            if (is_put && command(ROM_CMD_GO)) {
+                fast.method   = 1;
+                const bool ok = address(ROM_LOADER_ADDR);
+                if (!ok) fast_event(&(rom_fast_event_t){.kind = ROM_FAST_EVENT_RETRY, .status = ROM_FAST_JUNK, .argument = ROM_LOADER_ADDR});
+                wait_ms(ROM_LOADER_START_MS);
+                status = fast_flash(&step, &done, length);
+                break;
+            }
+            // it's still there, so it can do it itself. the outcome says that it did
+            fast_event(&(rom_fast_event_t){.kind = ROM_FAST_EVENT_RETRY, .status = is_put ? ROM_FAST_SILENT : ROM_FAST_JUNK, .argument = ROM_LOADER_ADDR, .ms = fast.put_ms});
         }
 
         step = 5;
@@ -640,6 +873,7 @@ static void run_flash(uint8_t *out) {
 
     if (last_byte >= 0 && status != ROM_OK) out[28] = last_byte;
     rom_leave();
+    if (own) fast_report();
     flash_finish(out, status, step, done, start);
 }
 
@@ -652,11 +886,14 @@ void rom_link_request(const uint8_t *data) {
         return;
     }
     memcpy(pending_head, &data[3], sizeof(pending_head));
+    memcpy(pending_how, &data[10], sizeof(pending_how));
     pending = data[3];
 }
 
 void rom_link_task(void) {
-    if (pending) {
+    // the host can ask as soon as this half is back from its own flash. the startup sequence first: the flash blocks
+    // it, and the fins would stay as they are half way through it
+    if (pending && timer_read32() >= ROM_LINK_SETTLE_MS) {
         uint8_t out[32] = {(uint8_t)(PRODUCT_ID >> 8), (uint8_t)(PRODUCT_ID & 0xFF), _FIRMWARE, pending_head[0], pending_head[1], pending_head[2]};
         if (pending == FW_FLASH_OTHER) {
             run_flash(out); // sends its own replies

@@ -57,6 +57,7 @@ extern const bool custom_keycodes_runtime;
 
 // rom_link.c: the other half's rom bootloader over the split link (build-and-flash.md); st's an3155 protocol
 #define ROM_LINK_BAUD 115200           // the rom bootloader's autobaud; an3155 tops out here
+#define ROM_LINK_SETTLE_MS 4500        // master: from its boot to the first flash or probe, so that the startup screen (UI_STARTUP_WAIT_MS + UI_STARTUP_SCREEN_MS and its fades) and the chime are over
 #define ROM_LINK_RESET_DELAY_MS 20     // slave: from the rpc to its reset, so its reply gets out first
 #define ROM_LINK_BOOT_WAIT_MS 50       // master: from the rpc to the first sync byte (the slave resetting)
 #define ROM_LINK_SYNC_WINDOW_MS 3000   // master: how long it keeps sending 0x7f for the bootloader to answer
@@ -66,6 +67,11 @@ extern const bool custom_keycodes_runtime;
 #define ROM_LINK_ERASE_MS 12000        // master: for one sector's erase (128 KB: ~2 s, 4 s at most at the bootloader's x8)
 #define ROM_LINK_FILE_MS 1000          // master: for each read of the staged image from the file thread
 #define ROM_LINK_PROGRESS_BYTES 4096   // master: a progress packet to the host every this many bytes written
+// the fast loader (rom_fast.c), which rom_link.c has the rom bootloader put in the other half's ram
+#define ROM_LOADER_BAUD 1000000        // its rate: exact on both halves' clocks, and under qmk's own 1.2 Mbaud on this link. 115200 or 0: it stays at the slow one
+#define ROM_LOADER_START_MS 20           // from starting it to the first word to it: its crystal takes a few ms
+#define ROM_LOADER_SEND_MS 200           // for each request to go out (1 KB at 115200 takes 95 ms)
+#define ROM_LOADER_EVENTS_MAX 60         // packets to the host about what went wrong during one flash, so that a bad line can't flood it
 
 // the keymap's eeprom: qmk's user datablock, laid out by user_eeprom_t in keymap.h
 #define EECONFIG_USER_DATA_SIZE 16 // bytes; room to grow, since a field added on the end reads as 0 (its default) until set

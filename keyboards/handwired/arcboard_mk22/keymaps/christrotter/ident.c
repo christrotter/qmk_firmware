@@ -68,7 +68,7 @@ static const uint8_t features[] = {
     2,                // 4 firmware info (_FIRMWARE INFO); 2 with both halves' chip ids (FW_UID, 0x0B; 5.48.0)
     1,                // 5 settings (_FIRMWARE schema, read, write)
     FEATURE_REBOOT,   // 6 reboot and bootloader from the host; 2-3 the factory wipe too
-    1,                // 7 flashing the other half over the split link
+    2,                // 7 flashing the other half over the split link; 2 with this half's own image, through the fast loader (6.9.0)
     FEATURE_MEETING,  // 8 meeting keys
     FEATURE_PALETTE,  // 9 the keyboard palette
     FEATURE_CLOCK,    // 10 the clock

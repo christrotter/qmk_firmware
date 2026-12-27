@@ -25,6 +25,7 @@ bool       firmware_same_side(void); // both halves' switches say the same side,
 bool       firmware_flash_run(void); // master: the menu-bar app is running a flash (FW_FLASH_RUN from the host)
 uint32_t   firmware_crc32_update(uint32_t crc, const uint8_t *p, uint32_t n); // zlib's crc-32: start 0xffffffff, xor it at the end
 bool       firmware_send_command(const uint8_t command[4]); // master: a request for the other half over RPC_ID_USER_FW_SYNC
+bool       firmware_image(const uint8_t **start, uint32_t *length, uint32_t *crc); // this half's own program flash. false until its crc is known
 void       firmware_receive(const uint8_t *data); // master: a _FIRMWARE packet from the host
 const uint8_t *firmware_version(void);           // this firmware's version, major, minor, patch (ARCBOARD_VERSION)
 bool       firmware_other_connected(void);       // the other half's identity arrived lately: the split link is up

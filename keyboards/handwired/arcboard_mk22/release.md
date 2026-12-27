@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.9.0 | 2026-12-27 | the other half in 10 s | minor | no | yes | the half with USB writes the other one from its own program flash, through a fast loader in the other half's ram: 14 s, measured, where it took 34 s to put the build on the keyboard and 80 s to write it. What goes wrong on the way is in Arc Host's log |
 | 6.8.0 | 2026-12-27 | one colour after the volume | minor | yes | yes | the leds that the volume doesn't reach can be one colour, such as white, or off, in place of their own colours dimmed; set in Arc Host |
 | 6.7.0 | 2026-12-27 | the volume is an animation | minor | yes | yes | the volume on an encoder is one of its animations, a VU meter in green, yellow and red, with colours and brightness that Arc Host sets, in place of the box and the firmware's own colours |
 | 6.6.0 | 2026-12-27 | recording the trackballs | minor | yes | yes | the keyboard can send how its balls move and when a mouse button is pressed, for Arc Host to record; off until it's set there |
@@ -150,6 +151,23 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.9.0 (2026-12-27, the other half in 10 s)
+
+- minor; the half with USB does all of it, so the first install of 6.9.0 already goes this way. Any other half from 5.13.0 on
+  can be written. Nothing on the link between running halves changes. No `EE_CLR`.
+- **Its own image** (`rom_link.c`, `_FIRMWARE` `0x08` with `[10]` 1): the half with USB has the build by then, so it sends its
+  program flash. The file on its storage chip is only for a request without that, as older hosts send.
+- **The fast loader** (`rom_fast.c`, `rom_loader/`; `build-and-flash.md`, "The fast loader"): 2 KB that the rom bootloader puts in
+  the other half's ram. It runs at 1 Mbaud, goes back to 115200 by itself when the line is bad, and checks each block's crc
+  on the way and in the flash. tinyuf2 can't be touched, and the vector table goes last, once the rest is right.
+- **The slow way** is still there: `[11]` 1, which Arc Host asks for after a loader that didn't answer.
+- **Not before it has started:** a request waits until the half with USB has been on for 4.5 s, for its startup screen and chime.
+- **For the log:** progress steps 11 (each request sent again, a change of rate, each sector's time), 12 (how it ended)
+  and 13 (the times).
+- `_IDENT` byte 7 is 2.
+- Tested on a computer only (`claude-tools/loader-test/run.sh`: the loader's own bytes on a pretend chip). **To check on a
+  board:** Arc Host's `docs/firmware.md`, "The fast loader". Wrong if the log says `method: slow`, or has many retries.
 
 ### 6.8.0 (2026-12-27, one colour after the volume)
 

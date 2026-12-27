@@ -182,6 +182,13 @@ const uint8_t *firmware_version(void) {
     return self.version;
 }
 
+bool firmware_image(const uint8_t **start, uint32_t *length, uint32_t *crc) {
+    *start  = __flash0_base__;
+    *length = self.length;
+    *crc    = self.crc;
+    return self.flags & FW_CRC_READY;
+}
+
 void firmware_post_init(void) {
     parse_version(ARCBOARD_VERSION, self.version);
     self.length = (uint32_t)(__flash0_free__ - __flash0_base__);

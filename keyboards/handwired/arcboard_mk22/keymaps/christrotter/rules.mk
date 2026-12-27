@@ -55,6 +55,9 @@ endif
 SRC += keymaps/christrotter/firmware.c
 # the other half's rom bootloader over the split link, a spike (rom_link.c, build-and-flash.md)
 SRC += keymaps/christrotter/rom_link.c
+# the fast way to write it, with a loader of our own in the other half's ram. rom_loader/blob.h is that loader, made by
+# tools/rom-loader.py. there's no qmk in rom_fast.c: claude-tools/loader-test runs both on a computer
+SRC += keymaps/christrotter/rom_fast.c
 SRC += keymaps/christrotter/settings_schema.c
 # _IDENT: the version and each host feature's version, for qmk-hid-host on connect; see ident.c and ident.md
 SRC += keymaps/christrotter/ident.c

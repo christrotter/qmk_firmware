@@ -172,4 +172,31 @@ The marker is in ccm ram, which a reset keeps (and tinyuf2 doesn't use) but a po
 
 Estimated ~45 s for the flash (erase ~2-4 s, writes and read-backs ~36 s at 115200, the file reads), plus the upload. A failure after the erase leaves the other half in its rom bootloader without firmware: run it again (`--staged`) without unplugging. Unplugged, that half wakes in tinyuf2 with no valid app, and needs its own USB cable and drive, as now. The menu-bar app's walkthrough does it (qmk-hid-host, 2026-12-13: Flash Keyboard runs `flash-other.swift` for the other half, the cable move kept as the fallback), working on the board through the app (the user, 2026-12-13). Not yet: a key held before it starts (`improvements.md`), and a faster baud. A key held on the keyboard before a flash starts is noted as a safety (`improvements.md`): a flash over the split link would otherwise need no person at all.
 
+### The fast loader
+
+**Status:** built 2026-12-27 (6.9.0, the user: "go for gold"), flashed on a real keyboard the same day: 26.4 s for a whole install, both halves, 14.2 s of it the other half (by Arc Host's log; 1 Mbaud, nothing damaged). Before, it was 136 s for 6.5.0: 21 s for the half with USB, 34 s to stage the image, 81 s for the other half. At 115200 baud the image alone takes 26.5 s each way, so the rom bootloader can't do it.
+
+- **No staging.** The app only asks for this when the half with USB has the same build, so that half sends its own program flash (`firmware_image`). The request (`0x08`) has `[10]` 1 for that, `[11]` 1 for the slow way, and `[12..15]` the crc that the image has to have. Without them it's as before.
+- **The loader** (`keymaps/christrotter/rom_loader/loader.c`) goes to `0x20010000` in the other half's ram by the rom bootloader's own write command, is read back, and started with GO. It sets the clock to 42 MHz from the crystal, so 1 Mbaud is exact, and has no interrupts and no library. `tools/rom-loader.py` compiles it into `blob.h`, which is committed; the build's `fast loader` check fails when that's of other source.
+- **The protocol** is in `rom_loader/protocol.h`: requests of up to 1 KB, each with a crc-32 and answered before the next. A damaged one is sent again, up to 5 times. Every request does no harm when it's done twice.
+- **Two rates.** It starts at 115200, which the rom bootloader has just shown to work. Then 1 Mbaud, and 8 blocks to test it before anything is erased. After a second without a good request the loader goes back to 115200 by itself, and so does the other side, which goes on from the block where it was. So a line that's bad at 1 Mbaud makes it slower (~30 s more) and doesn't fail it.
+- **Not in the first 4.5 s** (`ROM_LINK_SETTLE_MS`): the half with USB has just started itself then, and its startup screen and chime have to be over, as the flash blocks both.
+- **What can't happen:** it only erases sectors 4-7 and only writes from `0x08010000` on, so tinyuf2 is safe whatever is asked. The first block, with the vector table, goes last, after the crc of all the rest, so half an image is never started.
+- **After a failure** the loader stays, at 115200, for as long as there's power. The next try looks for it first when the other half has been silent, and needs neither the rom bootloader nor an rpc. Only the power going off loses it; then that half is in tinyuf2 and needs its own USB cable, as before.
+- **If it can't be put there,** the rom bootloader is still there and writes it the old way. If it was started and never answers (status 19), nothing is erased: the cable has to come out and in, and Arc Host asks for the slow way the next time.
+
+Measured, that first time: 0.65 s to the rom bootloader, 0.44 s to put the loader there, 0.16 s for its hello (sent twice, as the loader was still starting), 2.2 s to erase 3 sectors, 4.5 s to write 265 KB, 0.34 s to check, then 2.5 s until the half was back.
+
+**What it says about itself** (progress packets, `rom_link.c` above `fast_packet`; Arc Host logs them under "firmware"): step 11 for each request sent again, each change of rate and each sector's erase time; 12 for how it ended, with the loader's own counts of damaged bytes and requests; 13 for the times. What to look at:
+
+| In the log | Suspect |
+|---|---|
+| `method: slow` without having been asked for | the loader couldn't be put in ram: the rom bootloader's write or read there |
+| status 19, no answer from the loader | GO, or the loader's start: its clock, its pins |
+| retries at 1 Mbaud, `damaged bytes` going up | the cable or the line at that rate. Try `ROM_LOADER_BAUD` 500000 |
+| retries without damaged bytes | the half with USB: its serial queue, or its display's drawing holding it up |
+| `on its own clock` | the other half's crystal |
+| `it crashed` | the loader itself |
+| a slow block (typical 17 ms), an erase over 2 s | the chip's flash wearing |
+
 **To go back:** 5.12.1 is kept as known-good (`20261213-071859_v5.12.1_58617f573e_pre-rom-spike`); the app's Build & Flash lists it. The spike does nothing unless asked (the marker, the key), so 5.13.0 can also just stay.
