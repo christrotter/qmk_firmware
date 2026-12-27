@@ -257,6 +257,12 @@ extern const bool custom_keycodes_runtime;
     #define LOGO_BRIGHTNESS 50
     #define PANEL_BRIGHTNESS 50          // wing insert, excluding the logo; no effect while panel_color is white, which shows the base effect
     // sleep-mode.md explains each of these, lists the effects, and says which half needs flashing
+    // falling asleep, the normal lighting is replaced led by led, each cross-fading to what it shows asleep. any input
+    // meanwhile wakes it from there. the pedals and wled get both times from here too
+    #define SLEEP_FADE_MS 10000          // ms from falling asleep until the last led is replaced, 0-65535; 0 = at once
+    #define SLEEP_FADE_LED_MS 2000       // ms one led's cross-fade takes, out of SLEEP_FADE_MS
+    #define SLEEP_FADE_SCATTER 100       // 0-100: 100 replaces them in random order, 0 wipes from left to right, between is a ragged wipe
+    #define SLEEP_WAKE_MS 2000           // ms the normal lighting takes to fade back in on waking, 0-65535; 0 = at once
     // while the displays sleep (SCREEN_TIMEOUT or UI_SLEEP), the leds switch to SLEEP_RGB_MODE: the custom
     // RGB_MATRIX_CUSTOM_SLEEP_SPARKLE, or a built-in enabled below as RGB_MATRIX_<name> (e.g. RGB_MATRIX_PIXEL_RAIN).
     // it can't be RGB_MATRIX_DEFAULT_MODE (solid colour), since the normal lighting steps aside while it's on

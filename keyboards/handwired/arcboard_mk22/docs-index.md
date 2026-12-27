@@ -35,7 +35,7 @@ What each doc covers, when to read it and what to keep in step with it. Moved ou
 - `keymaps/christrotter/songs.md`: read before touching piezo songs, and check songs with `song_tool.py`.
 - `keymaps/christrotter/haptics.md`: the haptic settings worth tuning; keep it in step with the keymap `config.h`'s haptic block.
 - `keymaps/christrotter/config-screen.md`: every line on the config screen, what it should read and what it means when it doesn't; keep it in step with `draw_config` and `config_live_task` in `ui.c`.
-- `keymaps/christrotter/sleep-mode.md`: the sleep lighting patterns and settings, and which QMK effects work on this board; keep it in step with the keymap `config.h`'s sleep block and `rgb_matrix_user.inc`.
+- `keymaps/christrotter/sleep-mode.md`: the sleep lighting patterns and settings, and which QMK effects work on this board; keep it in step with the keymap `config.h`'s sleep block, `sleep_leds.c`, `sleep_fade.c` (shared with the pedals) and `rgb_matrix_user.inc`.
 
 ## Scripts and skills
 

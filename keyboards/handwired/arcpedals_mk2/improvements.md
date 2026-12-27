@@ -39,7 +39,7 @@ Dates before 2026-12-11 come from git history and the readme's old notes.
 
 - per-layer ledmaps for the pedals and indicators (2023); the indicators in each layer's own colour, the mk22's `LAYER_<name>_COLOUR` (1.3.0, 2026-12-17)
 - led animations: a pedal led animates per layer of any kind, a layer's own on the leds that fall through it and the indicators, the keyboard's demo too, all in step with the keyboard's clock (1.6.0 with the mk22 5.35.0, 2026-12-20; the mk22's `led-animations.md` R6)
-- sleep: while the mk22 sleeps (its `_LAYER_STATE`, 5.40.0) every pedal led and indicator twinkles in its sparkle palette, as its own sleep sparkle does (1.7.0, 2026-12-21; built, not yet checked on the pedals)
+- sleep: while the mk22 sleeps (its `_LAYER_STATE`, 5.40.0) every pedal led and indicator twinkles in its sparkle palette, as its own sleep sparkle does (1.7.0, 2026-12-21; built, not yet checked on the pedals). With the mk22 6.4.0 they go over to it one by one, and fade back in on waking, in the keyboard's time (2.2.0, 2026-12-27; built, not yet checked on the pedals)
 
 ### Tooling and process
 

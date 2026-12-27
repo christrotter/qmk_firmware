@@ -11,6 +11,9 @@ ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	SRC += keymaps/christrotter/rgb_ledmaps.c
 	SRC += keymaps/christrotter/encoder_leds.c
 	SRC += keymaps/christrotter/led_anims.c
+	# falling asleep and waking; see sleep-mode.md. sleep_fade.c has no qmk in it: claude-tools/sleep-test tests it
+	SRC += keymaps/christrotter/sleep_leds.c
+	SRC += keymaps/christrotter/sleep_fade.c
 	OPT_DEFS += -DRGB_MATRIX_LEDMAPS_ENABLED
 endif
 

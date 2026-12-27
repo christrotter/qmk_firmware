@@ -103,7 +103,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
     static bool          layer_state_once; // sent at least once
     static bool          layer_state_asleep; // the keyboard sleeps (wled_sleep_task), so the pedals sparkle too (5.40.0)
     #    if defined(QUANTUM_PAINTER_ENABLE)
-    static void put_palette(uint8_t *out);
+    static void put_sleep(uint8_t *out);
     #    endif
 
     static layer_state_t layer_state_for_pedals(layer_state_t state) {
@@ -125,8 +125,8 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[7] = (uint8_t)state;
         data[8] = get_highest_layer(default_layer_state);
         // the clock and the demo, so the pedals animate in step (led-animations.md, R6, 5.35.0): [9] 1 the clock, 2 a
-        // demo, 4 asleep (5.40.0); [10..13] g_rgb_timer; in a demo [14..22] its preset running now; asleep [14..23] the
-        // sparkle palette as _WLED_SLEEP has it (put_palette), which the pedals twinkle in. sleeping ends a demo
+        // demo, 4 asleep (5.40.0); [10..13] g_rgb_timer; in a demo [14..22] its preset running now; asleep [14..27] the
+        // sparkle palette and the fades' times as _WLED_SLEEP has them (put_sleep), for the pedals. sleeping ends a demo
         const led_anim_t *demo = layer_state_asleep ? NULL : led_anim_demo();
         data[9]  = 1 | (demo ? 2 : 0) | (layer_state_asleep ? 4 : 0);
         data[10] = (uint8_t)(g_rgb_timer >> 24);
@@ -146,7 +146,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         }
     #    if defined(QUANTUM_PAINTER_ENABLE)
         if (layer_state_asleep) {
-            put_palette(&data[14]);
+            put_sleep(&data[14]);
         }
     #    endif
         raw_hid_send(data, 32);
@@ -240,7 +240,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
     #    define WLED_SLEEP_COLOURS 3
 
     #    if defined(QUANTUM_PAINTER_ENABLE)
-    // the sparkle palette into a packet, for _WLED_SLEEP and _PALETTE (at data[4]) and _LAYER_STATE asleep (at data[14]):
+    // the sparkle palette into a packet, for _PALETTE (at data[4]) and in put_sleep:
     // out[0] 1 for rainbow (which wled has its own palette for), out[1..9] ui_palette_step's gradient (the boot fins'
     // colours) at full brightness, as rgb
     static void put_palette(uint8_t *out) {
@@ -254,10 +254,20 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             out[3 + 3 * i] = rgb.b;
         }
     }
+
+    // how it sleeps into a packet, for _WLED_SLEEP (at data[4]) and _LAYER_STATE asleep (at data[14]), so the strip and the
+    // pedals do the same: put_palette's ten bytes, then SLEEP_FADE_MS and SLEEP_WAKE_MS, big-endian (6.4.0)
+    static void put_sleep(uint8_t *out) {
+        put_palette(out);
+        out[10] = (uint8_t)(SLEEP_FADE_MS >> 8);
+        out[11] = (uint8_t)(SLEEP_FADE_MS & 0xFF);
+        out[12] = (uint8_t)(SLEEP_WAKE_MS >> 8);
+        out[13] = (uint8_t)(SLEEP_WAKE_MS & 0xFF);
+    }
     #    endif
 
     // master only, from wled_sleep_task. asleep: the host saves wled's state and sparkles the
-    // whole strip in the sparkle palette (put_palette). awake: the host puts the saved state back.
+    // whole strip in the sparkle palette, over the fade's time (put_sleep). awake: the host puts the saved state back.
     // it ignores layer and mouse packets while asleep, so waking resends both, after the wake so they land on top
     static void send_wled_sleep(bool asleep) {
         uint8_t data[32];
@@ -268,7 +278,7 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
         data[3] = asleep;
     #    if defined(QUANTUM_PAINTER_ENABLE)
         if (asleep) {
-            put_palette(&data[4]);
+            put_sleep(&data[4]);
         }
     #    endif
         raw_hid_send(data, 32);

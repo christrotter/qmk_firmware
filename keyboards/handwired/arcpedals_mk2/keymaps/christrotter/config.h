@@ -16,6 +16,8 @@
     #define SLEEP_SPARKLE_BRIGHTNESS 60      // 0-255, peak brightness of each twinkle (the mk22's)
     #define SLEEP_SPARKLE_TWINKLE_MS 5000    // ms one led takes to fade up and back down (the mk22's)
     #define SLEEP_SPARKLE_INTERVAL_MS 800    // ms between twinkles started per foot (8 leds), about the mk22's density
+    // falling asleep and waking take as long as on the keyboard, which says so (its SLEEP_FADE_MS and SLEEP_WAKE_MS; 2.2.0)
+    #define SLEEP_FADE_LED_MS 2000           // ms one led's cross-fade takes, out of the keyboard's time (the mk22's)
 #endif
 
 // split rpcs: the layers (pedal_layers.c); the keyboard's clock and demo (led_anims.c); each foot's version, image crc and

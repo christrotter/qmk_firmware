@@ -62,9 +62,6 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     const uint8_t       first = is_keyboard_left() ? 0 : FOOT_LEDS;
     const uint8_t       val   = rgb_matrix_get_val();
 
-    // the keyboard sleeps: every led on the foot sparkles with it (led_anims.c, 1.7.0)
-    if (led_anims_sleep_draw(first, FOOT_LEDS)) return true;
-
     // each led's animation (led_anims.c): the keyboard's demo on every one, else its layers'
     const led_anim_t *demo = led_anim_demo();
     for (uint8_t i = 0; i < PEDAL_LEDS; i++) {
@@ -83,5 +80,9 @@ bool rgb_matrix_indicators_advanced_user(uint8_t led_min, uint8_t led_max) {
     const uint8_t    *colour = pedal_layer_colour(layer);
     const led_anim_t *own    = demo ? demo : pedal_layer_anim(layer, LED_ANIM_TARGET_FIN);
     for (uint8_t i = first + PEDAL_LEDS; i < first + FOOT_LEDS; i++) draw_led(i, colour[0], colour[1], val, own, false);
+
+    // over all of it, the keyboard's sleep (led_anims.c). qmk draws the effect under this in runs of leds and calls here
+    // after each: only with the last one is the foot's normal look complete
+    if (led_max >= first + FOOT_LEDS) led_anims_sleep_mix(first);
     return true;
 }

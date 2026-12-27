@@ -109,6 +109,7 @@ Detail in `readme.md`, rgb section.
 Detail in `keymaps/christrotter/sleep-mode.md`.
 
 - sleep after `SCREEN_TIMEOUT` (15 min) or at once on `UI_SLEEP` (2026-12-05)
+- falling asleep led by led: over 10 s each led cross-fades from its normal colour to dark or its twinkle, in random order, and waking fades the normal look back in over 2 s, from wherever it was; the pedals do the same and WLED swaps its leds one by one, over times that the keyboard sends (6.4.0, pedals 2.2.0, arc-host after 0.3.0, 2026-12-27; built, not yet checked on the board) (from Ideas: the user, 2026-12-21)
 - whole-board `SLEEP_SPARKLE` custom effect in the sparkle palette; six QMK built-ins compiled in as alternatives (2026-12-05)
 - `UI_SLEEP` starts the macOS screensaver via qmk-hid-host (2026-12-06, both repos)
 - `KC_MACLOCK` (`_NAV`) also sleeps the keyboard, without the screensaver (2026-12-06)

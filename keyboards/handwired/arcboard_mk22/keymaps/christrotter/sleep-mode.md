@@ -1,15 +1,17 @@
 # sleep mode
 
-While the displays sleep (after `SCREEN_TIMEOUT` with no input, or on releasing `UI_SLEEP` on `_MGMT` or `KC_MACLOCK` on `_NAV`, once every key is up so letting go of the layer key doesn't wake it), every led on both halves switches to a sleep pattern: keys, thumbs, ring, encoders, dpad, fins and panel. Any input wakes it and puts the normal lighting back. `UI_SLEEP` (not the timeout or `KC_MACLOCK`, which locks the mac instead) also starts the macos screensaver through qmk-hid-host; the same input that wakes the keyboard ends it. Every sleep (the timeout, `UI_SLEEP` or `KC_MACLOCK`) also sleeps the desk's WLED strip through qmk-hid-host: the whole strip twinkles in the sparkle palette (WLED's Colortwinkles, in three colours from the palette's gradient, or WLED's own rainbow for the rainbow palette) until the keyboard wakes, and then goes back to what it showed. The foot pedals (1.7.0) sleep with it too: `_LAYER_STATE` (5.40.0) says asleep with the sparkle palette, and every pedal led and indicator twinkles in it (their `led_anims.c`, settings in their keymap `config.h`). The strip's effect, speed and brightness are set in qmk-hid-host (`WLED_SLEEP_*` in `src/keyboard.rs`), not here.
+While the displays sleep (after `SCREEN_TIMEOUT` with no input, or on releasing `UI_SLEEP` on `_MGMT` or `KC_MACLOCK` on `_NAV`, once every key is up so letting go of the layer key doesn't wake it), every led on both halves goes over to a sleep pattern, one by one over 10 s: keys, thumbs, ring, encoders, dpad, fins and panel. Any input wakes it, also while that's still going on, and the normal lighting fades back in over 2 s ([falling asleep and waking](#falling-asleep-and-waking)). The displays go off at once. `UI_SLEEP` (not the timeout or `KC_MACLOCK`, which locks the mac instead) also starts the macos screensaver through qmk-hid-host; the same input that wakes the keyboard ends it. Every sleep (the timeout, `UI_SLEEP` or `KC_MACLOCK`) also sleeps the desk's WLED strip through qmk-hid-host: the whole strip twinkles in the sparkle palette (WLED's Colortwinkles, in three colours from the palette's gradient, or WLED's own rainbow for the rainbow palette) until the keyboard wakes, and then goes back to what it showed. The foot pedals (1.7.0) sleep with it too: `_LAYER_STATE` (5.40.0) says asleep with the sparkle palette, and every pedal led and indicator twinkles in it (their `led_anims.c`, settings in their keymap `config.h`). The strip's effect, speed and brightness are set in qmk-hid-host (`WLED_SLEEP_*` in `src/keyboard.rs`), not here.
 
-The pattern is an rgb matrix effect: either the custom sleep sparkle, or one of QMK's built-ins. The master switches to it on sleep and back on waking, and the slave follows through QMK's own rgb config sync. None of it is saved to EEPROM, so a reset while asleep comes back with the normal lighting.
+The pattern is an rgb matrix effect: either the custom sleep sparkle, or one of QMK's built-ins. The master switches to it once the normal lighting has been replaced, and back on waking, and the slave follows through QMK's own rgb config sync. None of it is saved to EEPROM, so a reset while asleep comes back with the normal lighting.
 
 This page is for trying out patterns. How it's wired together is in `readme.md`, under the rgb section.
 
 | file | what's in it |
 |------|--------------|
 | keymap `config.h`, `RGB_MATRIX_LEDMAPS_ENABLED` block | everything on this page you'd change: which pattern, its colour and speed, the sparkle's settings, which built-ins are compiled in |
-| `rgb_matrix_user.inc` | the custom effects (the sleep sparkle) |
+| `sleep_fade.c` | which led is how far, falling asleep and waking. No QMK in it: the pedals use it too, and `claude-tools/sleep-test/run.sh` tests it on a computer |
+| `sleep_leds.c` | the sleep sparkle, and the mix of it with the normal look |
+| `rgb_matrix_user.inc` | the custom effects; the sleep sparkle's draws with `sleep_leds.c` |
 | `rgb_ledmaps.c` | `rgb_sleep_task` switches to the pattern and back; `rgb_matrix_indicators_user` steps aside while it's on (you shouldn't need to touch either) |
 | `keyboard.json`, `rgb_matrix` | `max_brightness` (90), which caps the built-ins, and the led positions the moving effects need |
 
@@ -29,6 +31,25 @@ This page is for trying out patterns. How it's wired together is in `readme.md`,
    - **master**: the half with USB sets it and the slave follows. Flashing only that half is enough to see it on both, but flash the other one too before swapping the cable.
    - **each**: each half runs it on its own leds, so a half only changes once it's flashed. To compare two values side by side, flash one half with each.
 4. Press `UI_SLEEP` (on `_MGMT`, S position) to see it straight away.
+
+## falling asleep and waking
+
+From 6.4.0 (the user, 2026-12-27; before, everything switched in one frame):
+
+- **Falling asleep:** each led's turn comes at its own time within `SLEEP_FADE_MS`. It then cross-fades over `SLEEP_FADE_LED_MS` from its normal colour, which stays live, to what it shows asleep: dark, or a twinkle if it has one just then. The order is new for every sleep.
+- **Waking:** all of them fade in together over `SLEEP_WAKE_MS`, while the last twinkles fade out.
+- **A change halfway** carries on from what's on show. A key pressed after 5 s brings back only the leds that had gone.
+- **The pedals and WLED** get both times in the packets that say the keyboard sleeps (`_LAYER_STATE`, `_WLED_SLEEP`), so they're set in one place. The pedals (2.2.0) do the same as the keyboard. On WLED (16 or newer) each led changes at once instead of cross-fading, as it can't do both; an older one fades the whole strip.
+- **With one of QMK's built-in patterns** the leds go dark one by one, and the pattern starts after that. On waking it stops at once and the normal lighting fades in from dark.
+
+| setting | now | range | what it does | flash |
+|---|---|---|---|---|
+| `SLEEP_FADE_MS` | `10000` | 0-65535 ms | from falling asleep until the last led is replaced; `0` = at once | both |
+| `SLEEP_FADE_LED_MS` | `2000` | 0-65535 ms | one led's cross-fade, out of `SLEEP_FADE_MS`; `0` = each switches. The pedals have their own, in their keymap `config.h` | both |
+| `SLEEP_FADE_SCATTER` | `100` | 0-100 | `100` replaces them in random order, `0` wipes from the left edge to the right one over both halves, and between them is a wipe with a ragged edge | both |
+| `SLEEP_WAKE_MS` | `2000` | 0-65535 ms | from waking until the normal lighting is all there; `0` = at once | both |
+
+Cost, estimated: while the leds are changing each frame draws both looks and mixes 133 leds, well under 1% of the master's scans. Awake it's one comparison per frame, and asleep nothing changed.
 
 ## settings
 
@@ -83,7 +104,7 @@ The rgb layout in `keyboard.json` doesn't have real led positions yet (every led
 | `HUE_BREATHING` | no | the whole board, with the hue swaying slightly | hsv |
 | `CYCLE_ALL` | no | the whole board cycles through the rainbow together | s, v |
 
-Effects that start with every led lit (jellybean raindrops, raindrops, the starlights) start from dark here instead and fill in, since each half blanks its leds when sleep starts.
+Effects that start with every led lit (jellybean raindrops, raindrops, the starlights) start from dark here instead and fill in, since each half's leds are dark when the pattern starts.
 
 ### need real led positions
 

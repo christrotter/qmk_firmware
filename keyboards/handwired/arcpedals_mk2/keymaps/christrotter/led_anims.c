@@ -11,19 +11,23 @@
 #include <string.h>
 #include "lib/lib8tion/lib8tion.h"
 #include "transactions.h"
+#include "ws2812.h"
 #include "led_anims.h"
+#include "../../../arcboard_mk22/keymaps/christrotter/sleep_fade.h"
 
 #define CLOCK_SAMPLES 8          // _LAYER_STATEs whose lead is kept: 16 s of the keyboard's 2 s resend
 #define CLOCK_SYNC_MS 2000       // master: the other foot's clock and demo again this often, even if unchanged
 #define CLOCK_SYNC_RETRY_MS 100  // after a failed rpc
 #define WAVE_STRIPES 24          // construction as a layer's wave: the mk22's (keyboard.json units)
 #define SLEEP_PALETTE_BYTES 10   // the keyboard's _LAYER_STATE asleep, bytes 14-23: rainbow, then three colours as rgb
+#define SLEEP_TIMES_AT 24        // and bytes 24-27: ms to fall asleep and to wake, big-endian (the mk22's 6.4.0; 0 before, at once)
 #define SLEEP_COLOURS 3
-#define SLEEP_MAX_LEDS 8         // the most leds sleep_draw twinkles: a foot's
+#define SLEEP_LEDS 8             // a foot's
 #ifndef SLEEP_SPARKLE_BRIGHTNESS // keymap config.h, with the rgb matrix ledmaps
 #    define SLEEP_SPARKLE_BRIGHTNESS 60
 #    define SLEEP_SPARKLE_TWINKLE_MS 5000
 #    define SLEEP_SPARKLE_INTERVAL_MS 800
+#    define SLEEP_FADE_LED_MS 2000
 #endif
 
 bool led_anim_valid(const led_anim_t *anim) {
@@ -54,6 +58,7 @@ typedef struct { // not packed: its demo is pointed at; both feet run the same b
     uint32_t   lead;
     led_anim_t demo;
     uint8_t    palette[SLEEP_PALETTE_BYTES]; // asleep: the keyboard's sparkle palette, 1 for rainbow then three rgb
+    uint16_t   replace_ms, wake_ms;          // how long the keyboard takes to fall asleep and to wake (2.2.0)
 } clock_sync_t;
 _Static_assert(sizeof(clock_sync_t) <= RPC_M2S_BUFFER_SIZE, "clock_sync_t doesn't fit the split rpc buffer");
 
@@ -89,7 +94,12 @@ void led_anims_keyboard_state(const uint8_t *data) {
     // asleep (the mk22's 5.40.0): its sparkle palette instead of a demo, which sleeping ends
     const bool asleep = flags & 4;
     uint8_t    palette[SLEEP_PALETTE_BYTES] = {0};
-    if (asleep) memcpy(palette, &data[14], sizeof(palette));
+    if (asleep) {
+        memcpy(palette, &data[14], sizeof(palette));
+        // with the sleep itself, which marks the other foot's copy as old
+        kb_clock.replace_ms = (uint16_t)data[SLEEP_TIMES_AT] << 8 | data[SLEEP_TIMES_AT + 1];
+        kb_clock.wake_ms    = (uint16_t)data[SLEEP_TIMES_AT + 2] << 8 | data[SLEEP_TIMES_AT + 3];
+    }
     samples[sample_next] = ((uint32_t)data[10] << 24 | (uint32_t)data[11] << 16 | (uint32_t)data[12] << 8 | data[13]) - g_rgb_timer;
     sample_next          = (sample_next + 1) % CLOCK_SAMPLES;
     if (sample_count < CLOCK_SAMPLES) sample_count++;
@@ -201,7 +211,7 @@ typedef struct {
     bool     lit;
 } sleep_twinkle_t;
 
-static sleep_twinkle_t sleep_twinkles[SLEEP_MAX_LEDS];
+static sleep_twinkle_t sleep_twinkles[SLEEP_LEDS];
 
 static rgb_t sleep_colour(void) {
     if (kb_clock.palette[0]) return hsv_to_rgb((hsv_t){random8(), 255, 255});
@@ -209,28 +219,21 @@ static rgb_t sleep_colour(void) {
     return (rgb_t){c[0], c[1], c[2]};
 }
 
-bool led_anims_sleep_draw(uint8_t first, uint8_t count) {
-    static bool     was_asleep;
+// the foot's twinkles now, into out
+static void sleep_sparkle(rgb_t *out) {
     static uint16_t last_spawn;
-    if (!(kb_clock.flags & 4)) {
-        if (was_asleep) memset(sleep_twinkles, 0, sizeof(sleep_twinkles)); // the next sleep starts dark
-        was_asleep = false;
-        return false;
-    }
-    was_asleep = true;
-    count      = MIN(count, SLEEP_MAX_LEDS);
-    const uint16_t now = (uint16_t)g_rgb_timer;
-    if (TIMER_DIFF_16(now, last_spawn) >= SLEEP_SPARKLE_INTERVAL_MS) {
-        last_spawn         = now;
-        sleep_twinkle_t *tw = &sleep_twinkles[random8_max(count)];
+    const uint16_t  now = (uint16_t)g_rgb_timer;
+    if ((kb_clock.flags & 4) && TIMER_DIFF_16(now, last_spawn) >= SLEEP_SPARKLE_INTERVAL_MS) { // waking, no new ones
+        last_spawn          = now;
+        sleep_twinkle_t *tw = &sleep_twinkles[random8_max(SLEEP_LEDS)];
         if (!tw->lit) *tw = (sleep_twinkle_t){.colour = sleep_colour(), .started = now, .lit = true}; // a busy pick skips
     }
-    for (uint8_t i = 0; i < count; i++) {
+    for (uint8_t i = 0; i < SLEEP_LEDS; i++) {
         sleep_twinkle_t *tw      = &sleep_twinkles[i];
         const uint16_t   elapsed = TIMER_DIFF_16(now, tw->started);
         if (!tw->lit || elapsed >= SLEEP_SPARKLE_TWINKLE_MS) {
             tw->lit = false;
-            rgb_matrix_set_color(first + i, 0, 0, 0);
+            out[i]  = (rgb_t){0, 0, 0};
             continue;
         }
         // 0 -> 1 -> 0, smoothstepped, then a ~2.5 gamma: the keyboard's curve, rounded (its SLEEP_SPARKLE_DITHER 0)
@@ -238,8 +241,41 @@ bool led_anims_sleep_draw(uint8_t first, uint8_t count) {
         const float x    = (elapsed < half ? elapsed : SLEEP_SPARKLE_TWINKLE_MS - elapsed) / half;
         const float p    = x * x * (3.0f - 2.0f * x);
         const float gain = (p * p + p * p * p) / 2.0f * (SLEEP_SPARKLE_BRIGHTNESS / 255.0f);
-        rgb_matrix_set_color(first + i, (uint8_t)(tw->colour.r * gain + 0.5f), (uint8_t)(tw->colour.g * gain + 0.5f),
-                             (uint8_t)(tw->colour.b * gain + 0.5f));
+        out[i] = (rgb_t){(uint8_t)(tw->colour.r * gain + 0.5f), (uint8_t)(tw->colour.g * gain + 0.5f), (uint8_t)(tw->colour.b * gain + 0.5f)};
     }
-    return true;
+}
+
+// a foot's leds as they'll be flushed: qmk's ws2812 driver keeps them in here, and rgb_matrix can't read them back
+extern ws2812_led_t ws2812_leds[WS2812_LED_COUNT];
+_Static_assert(WS2812_LED_COUNT >= SLEEP_LEDS, "the ws2812 driver has fewer leds than a foot");
+
+// as the keyboard's sleep_leds.c: falling asleep, the leds are replaced one by one in an order that's new each time, and
+// waking they fade in together, over the keyboard's own times
+void led_anims_sleep_mix(uint8_t first) {
+    static uint8_t      turns[SLEEP_LEDS], from[SLEEP_LEDS];
+    static sleep_fade_t fade   = {.turns = turns, .from = from, .count = SLEEP_LEDS, .led_ms = SLEEP_FADE_LED_MS};
+    const bool          asleep = kb_clock.flags & 4;
+    if (asleep != fade.asleep) {
+        if (asleep) {
+            if (!fade.changing) memset(sleep_twinkles, 0, sizeof(sleep_twinkles)); // not the last sleep's
+            // evenly spread, as there are few: shuffled, not picked at random
+            for (uint8_t i = 0; i < SLEEP_LEDS; i++) {
+                const uint8_t other = random8_max(i + 1);
+                turns[i]            = turns[other];
+                turns[other]        = i * 255 / (SLEEP_LEDS - 1);
+            }
+        }
+        sleep_fade_set(&fade, asleep, g_rgb_timer);
+        fade.replace_ms = kb_clock.replace_ms;
+        fade.wake_ms    = kb_clock.wake_ms;
+    }
+    if (!sleep_fade_step(&fade, g_rgb_timer)) return;
+    rgb_t sleeping[SLEEP_LEDS];
+    sleep_sparkle(sleeping);
+    for (uint8_t i = 0; i < SLEEP_LEDS; i++) {
+        const uint8_t      level  = sleep_fade_level(&fade, i, g_rgb_timer);
+        const ws2812_led_t normal = ws2812_leds[i];
+        rgb_matrix_set_color(first + i, sleep_fade_mix(normal.r, sleeping[i].r, level), sleep_fade_mix(normal.g, sleeping[i].g, level),
+                             sleep_fade_mix(normal.b, sleeping[i].b, level));
+    }
 }

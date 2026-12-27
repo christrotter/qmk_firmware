@@ -31,6 +31,7 @@ void led_anims_keyboard_gone(void);
 void led_anims_task(void);
 // both feet: the demo's preset running now; NULL with no demo
 const led_anim_t *led_anim_demo(void);
-// both feet, every frame: while the keyboard sleeps (its _LAYER_STATE, the mk22's 5.40.0), twinkles leds first to
-// first + count - 1 in its sparkle palette and says true; false, drawing nothing, while it's awake (1.7.0)
-bool led_anims_sleep_draw(uint8_t first, uint8_t count);
+// both feet, once a frame, when the foot's leds (from first) hold their normal look: while the keyboard sleeps (its
+// _LAYER_STATE, the mk22's 5.40.0) they twinkle in its sparkle palette instead (1.7.0), and falling asleep and waking
+// they cross-fade over the keyboard's times (2.2.0). does nothing while it's awake
+void led_anims_sleep_mix(uint8_t first);

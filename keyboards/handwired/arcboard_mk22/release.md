@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.4.0 | 2026-12-27 | falling asleep led by led | minor | no | yes | the sleep sparkle replaces the normal lighting led by led over 10 s, each cross-fading, and waking fades it back in over 2 s; the pedals (2.2.0) and WLED take the same time |
 | 6.3.1 | 2026-12-26 | no false faults in the log | patch | yes | | the self-test doesn't print a half that hasn't checked itself yet, and says that the haptic driver's calibration is stopped on purpose |
 | 6.3.0 | 2026-12-26 | the motors' values | minor | yes | yes | a haptic motor's voltages and the like are settings of the keyboard, set and tried out in Arc Host without a restart |
 | 6.2.0 | 2026-12-26 | what the chips say | minor | yes | yes | each half's haptic driver, trackball sensor and flash chip say what they know about themselves in the console, and so in Arc Host's log |
@@ -144,6 +145,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.4.0 (2026-12-27, falling asleep led by led)
+
+- minor; the split link is the same, so the halves can be flashed one at a time, but each half does its own leds: one that
+  isn't flashed keeps its normal lighting for the 10 s and then switches at once. No `EE_CLR`.
+- **Falling asleep:** each led's turn comes at a random time within `SLEEP_FADE_MS` (10 s), and it cross-fades to dark or to
+  its twinkle in `SLEEP_FADE_LED_MS` (2 s). **Waking**, also halfway: everything fades in over `SLEEP_WAKE_MS` (2 s) from
+  what's on show. `SLEEP_FADE_SCATTER` makes it a wipe across the board instead. All in the keymap's `config.h`, with
+  `sleep-mode.md`.
+- **The pedals and WLED:** `_LAYER_STATE` and `_WLED_SLEEP` say both times after the palette (`_IDENT` bytes 15 at 4 and 12
+  at 2). The pedals need 2.2.0, and WLED an Arc Host that's newer than 0.3.0; older ones sleep and wake as before.
+- **To check on a board:** Arc Host's `docs/testing/any-os.md`, A83 to A85. Also the scans in the log's telemetry during the
+  10 s, against the second before: a few less at most.
 
 ### 6.3.1 (2026-12-26, no false faults in the log)
 

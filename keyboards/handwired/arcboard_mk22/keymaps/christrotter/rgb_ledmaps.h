@@ -63,7 +63,8 @@ void set_rgb_range(uint16_t start, uint16_t count, hsv_t hsv, uint8_t val);
 hsv_t layer_colour(uint8_t layer);
 
 #if defined(QUANTUM_PAINTER_ENABLE)
-// master: switches the leds to the sleep effect while asleep (ui_asleep()) and back on waking; call every loop
+// master: switches the leds to the sleep effect while asleep (ui_asleep()), once they've all been replaced
+// (sleep_leds.h), and back on waking; call every loop
 void rgb_sleep_task(bool asleep);
 // master, from shutdown_user on QK_BOOT: lights this half's fins in the palette's steps and flushes them straight away,
 // since the rgb task won't run again before the jump

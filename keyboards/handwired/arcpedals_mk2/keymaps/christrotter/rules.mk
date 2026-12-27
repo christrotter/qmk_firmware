@@ -1,6 +1,8 @@
 
 # led animations (led_anims.c, the mk22's led-animations.md R6): the effects, the keyboard's clock and its rpc
 SRC += keymaps/christrotter/led_anims.c
+# falling asleep and waking, the keyboard's own (its sleep-mode.md)
+SRC += keyboards/handwired/arcboard_mk22/keymaps/christrotter/sleep_fade.c
 
 ifeq ($(strip $(RGB_MATRIX_LEDMAPS_ENABLED)), yes)
 	SRC += keymaps/christrotter/rgb_ledmaps.c

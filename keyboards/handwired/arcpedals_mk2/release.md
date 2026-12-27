@@ -24,6 +24,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 2.2.0 | 2026-12-27 | falling asleep led by led | minor | yes | no | with the mk22 6.4.0, the leds go over to the sleep sparkle one by one and fade back in on waking, in the time that the keyboard takes |
 | 2.1.0 | 2026-12-26 | the trackball's code | minor | yes | no | the code of the retired trackball and its ring of leds is out, and what else nothing used (issues 6, 7, 8, 10) |
 | 2.0.0 | 2026-12-26 | one kind of layer | major | yes | yes | every layer, the keyboard's own and an app's, comes in the same packets as the keyboard's 6.0.0 takes and is looked up in one place; replaces the layer block and the profile push |
 | 1.8.0 | 2026-12-24 | the board id and Build & Flash | minor | yes | yes | each foot checksums its image and tells the other foot its version, side and chip id; the host reads both feet, keys a set by its left foot, and can put the foot on the cable in its bootloader, so the menu-bar app flashes the pedals |
@@ -36,6 +37,15 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 1.2.0 | 2026-12-13 | `_IDENT` | minor | no | yes | the pedals answer qmk-hid-host's `_IDENT` and `_FIRMWARE` info and ack profile pushes, on the same terms as the mk22, once the host has asked `_IDENT` |
 | 1.1.0 | 2026-12-11 | app profiles | minor | yes | yes | `_APP` takes the focused app's pedal slots from the host's profile push, replacing `_FUSION`; the mk22's `KC_PD_LAYER` and the `_MGMT` rect key work again; the firmware builds again |
 | 1.0.0 | 2026-11-23 | 02920c5bde | | | | the pedals as they were before this file: `_SCROLL`, `_MOUSE`, `_FUSION`, `_MGMT`, `_FUSION` picked by the host's app IDs |
+
+## 2.2.0 (2026-12-27)
+
+Built, and the fade tested on a computer (the mk22's `claude-tools/sleep-test`). On the pedals since 2026-12-27, and how it looks is still to be checked.
+
+- **Falling asleep and waking:** as the keyboard (its `sleep-mode.md`), with its code (`sleep_fade.c`). Each of a foot's 8 leds has its turn within the keyboard's `SLEEP_FADE_MS`, in a new order each time, and cross-fades in `SLEEP_FADE_LED_MS` (this keymap's `config.h`).
+- **The times** come after the palette in the keyboard's `_LAYER_STATE` (6.4.0). An older keyboard doesn't say them, and then the leds switch at once, as before.
+- **Both feet:** the clock RPC (`clock_sync_t`) carries the times, so a foot on 2.1.0 doesn't take it from one on 2.2.0. No `EE_CLR`.
+- **To check on the pedals:** Arc Host's `docs/testing/any-os.md`, A84.
 
 ## 2.1.0 (2026-12-26)
 

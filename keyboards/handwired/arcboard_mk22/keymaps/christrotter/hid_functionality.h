@@ -21,7 +21,7 @@
         _SCREENSAVER = 0x08, // no data: UI_SLEEP was pressed, the host starts the macos screensaver
         _CLOCK      = 0x09, // host to keyboard: the host's local time in payload, laid out as clock.h's CLOCK_PAYLOAD_LEN says
         _PROFILE    = 0x0A, // app profiles, until 6.0.0: an app layer comes as any other, with _LAYERS
-        _WLED_SLEEP = 0x0B, // type_id 1: asleep (any keyboard sleep), wled sparkles; payload[0] 1 = rainbow, payload[1..9] three palette colours as rgb. 0: awake, the host puts wled back
+        _WLED_SLEEP = 0x0B, // type_id 1: asleep (any keyboard sleep), wled sparkles; payload[0] 1 = rainbow, payload[1..9] three palette colours as rgb, [10..11] ms to fall asleep and [12..13] to wake, big-endian (6.4.0). 0: awake, the host puts wled back
         _FILES      = 0x0C, // host files on the spi flash, both ways: type_id is the request; storage_files.h, keyboard-files.md
         _WLED_DRAGSCROLL = 0x0D, // type_id 1: drag-scroll on, wled pulses the dragscroll segment; 0: off
         _MEETING    = 0x0E, // meeting mute and camera, both ways: type_id 1/2 toggle mic/camera, 0 the host's state; meeting.c, meeting-controls.md
@@ -29,12 +29,12 @@
         _FIRMWARE   = 0x11, // build & flash, both ways: type_id 1 info, 2 settings schema, 3/4 settings read/write, 5 reboot, 6 bootloader, 7 the other half's rom bootloader, 8 flashing it (rom_link.c), 9 a flash run under way (host to keyboard, no reply); firmware.c, build-and-flash.md
         _IDENT      = 0x12, // both ways: type_id 1, the device's version and a version per host feature; ident.c, ident.md
         _PEDAL_LAYERS = 0x13, // reserved: the foot pedals' layer block, host and pedals only (the pedals' layers-on-pedals.md); the keyboard never sees it
-        _LAYER_STATE = 0x14, // keyboard to host, relayed to the pedals: payload[0..3] the layer state big-endian, without the automouse layer; payload[4] the default layer; payload[5] 1 the clock, 2 a demo, [6..9] g_rgb_timer, [10..18] the demo's preset (5.35.0). send_layer_state
+        _LAYER_STATE = 0x14, // keyboard to host, relayed to the pedals: payload[0..3] the layer state big-endian, without the automouse layer; payload[4] the default layer; payload[5] 1 the clock, 2 a demo, [6..9] g_rgb_timer, [10..18] the demo's preset (5.35.0); payload[5] 4 asleep, [10..23] as _WLED_SLEEP's payload. send_layer_state
         _TELEMETRY  = 0x15, // keyboard to host, once a second while the host's heartbeat is there: scans and where the main loop's time went; telemetry.c
         _DEMO       = 0x16, // host to keyboard: type_id 1 starts demo mode, 0 ends it (a key press ends it too); led_anims.c, led-animations.md R5
         _HAPTIC     = 0x17, // host to keyboard: type_id 1 plays payload[0]'s effect on payload[1]'s half (0 left, 1 right, 2 both), the app's preview; haptics.c, trackball-and-haptics.md T2
         _INACTIVE   = 0x18, // host to keyboard, no data: once a second to a board the host sees but isn't using, another being the active one (multiple-boards.md); the appsense cell shows INACTIVE
-        _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's; for the menu-bar app's colours. palette_host_task
+        _PALETTE    = 0x0F, // keyboard to host: type_id is the sparkle palette (ui.c's UI_SPARKLE_*), payload laid out as _WLED_SLEEP's first ten bytes; for the menu-bar app's colours. palette_host_task
     } hid_types;
     
     typedef enum {

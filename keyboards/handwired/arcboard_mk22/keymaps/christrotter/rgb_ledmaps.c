@@ -237,6 +237,7 @@ static void set_indicator_fins(uint16_t base) {
 
 #if defined(QUANTUM_PAINTER_ENABLE)
 #    include "ui.h"
+#    include "sleep_leds.h"
 #    include "lib/lib8tion/lib8tion.h" // cos8, scale8 for the boot wave
 
 // QK_BOOT: the fins step through the sparkle palette, front to back. the slave shows them from its indicators for as
@@ -319,12 +320,14 @@ static bool rgb_sleep_mode_active(void) {
     return rgb_matrix_get_mode() == SLEEP_RGB_MODE;
 }
 
-// master only: the slave follows through qmk's own rgb config sync. mode, colour and speed are switched with the
+// master only: the slave follows through qmk's own rgb config sync. the mode changes once the normal look has been
+// replaced (sleep_leds.c), and straight back on waking, since that draws the normal look and fades it in. mode, colour and speed are switched with the
 // _noeeprom calls and put back on waking, so a reset while asleep comes back in the normal mode
 void rgb_sleep_task(bool asleep) {
     static bool    was_asleep;
     static uint8_t awake_mode, awake_speed;
     static hsv_t   awake_hsv;
+    asleep = asleep && sleep_leds_replaced();
     if (asleep == was_asleep) {
         return;
     }
@@ -392,6 +395,7 @@ bool rgb_matrix_indicators_user(void) {
     // the sleep effect owns every led. qmk doesn't clear on a mode change, and effects that only touch a led now and then
     // (pixel rain) would leave the awake colours up, so each half blanks its own leds on its first sleeping frame
     static bool sleep_cleared;
+    const bool  is_mixed = sleep_leds_step(ui_asleep());
     if (rgb_sleep_mode_active()) {
         if (!sleep_cleared) {
             sleep_cleared = true;
@@ -433,5 +437,11 @@ bool rgb_matrix_indicators_user(void) {
 
     // wing insert panel, with the logo inside it
     set_panel(b);
+
+#if defined(QUANTUM_PAINTER_ENABLE)
+    if (is_mixed) {
+        sleep_leds_mix(); // over all of it: falling asleep, waking, or asleep and the sleep mode is still to come
+    }
+#endif
     return true;
 }
