@@ -216,6 +216,7 @@ Detail and numbers in `performance.md`.
 - **arc-host's releases and updates** (2026-12-26, the user's idea, arc-host phase 6 and its `docs/releases.md`; tried without publishing, no release yet): `tools/release.sh` tests, builds, signs and publishes on GitHub, and the app looks for a newer one once a day and installs it with a click. A disk image and a first page for a new Mac. Notarising waits for a paid Apple account
 - one kind of layer (6.0.0, 2026-12-26, with arc-host; checked on the board by the user): an app's layer is kept, sent and looked up as any other, on the keyboard and on the pedals (their 2.0.0). It replaces the profile push, live edits and `layers.bin`; [`layer-files.md`](layer-files.md)
 - the chips' diagnostics (6.2.0, 2026-12-26, with arc-host; checked on the board by the user, but for issue 47): after each self-test both halves print what the haptic driver, the trackball's sensor and the flash chip say, and Arc Host's log has them by chip
+- several keyboards plugged in at once (the user's ask, 2026-12-22; 5.41.0 and 5.48.0, the old host and arc-host): each is known by its left half's serial whichever half has the cable, one is in use and the other shows INACTIVE, and any of them can be flashed. Two at once checked on the boards 2026-12-24; the same id with the cable in either half by arc-host's log, 2026-12-26 and 27. Design: [`multiple-boards.md`](multiple-boards.md)
 
 ### WLED (wled-pipeline)
 
