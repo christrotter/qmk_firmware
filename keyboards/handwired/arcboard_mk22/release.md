@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.11.0 | 2026-12-29 | the mouse fin's colour | minor | no | no | the mouse fin has the mouse layer's own colour, set in Arc Host, where it was always blue |
 | 6.10.0 | 2026-12-27 | a quick check of the halves | minor | no | no | the check each minute that both halves have the same files compares one checksum, where it listed every file and held the scan rate down for ~20 s |
 | 6.9.0 | 2026-12-27 | the other half in 10 s | minor | no | yes | the half with USB writes the other one from its own program flash, through a fast loader in the other half's ram: 14 s, measured, where it took 34 s to put the build on the keyboard and 80 s to write it. What goes wrong on the way is in Arc Host's log |
 | 6.8.0 | 2026-12-27 | one colour after the volume | minor | yes | yes | the leds that the volume doesn't reach can be one colour, such as white, or off, in place of their own colours dimmed; set in Arc Host |
@@ -152,6 +153,17 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.11.0 (2026-12-29, the mouse fin's colour)
+
+- minor; nothing on the link changes, but **flash both halves**: a half on 6.10.0 keeps its blue fin, and the mismatch band
+  shows until both have it. No `EE_CLR`.
+- The mouse fin (`set_indicator_fins`, `rgb_ledmaps.c`) takes its colour from `layer_colour(_MOUSE)`, as the layer fin does from
+  its layer. When it's lit, how it fades and `FIN_BRIGHTNESS_MOUSE` are as before.
+- A board whose mouse layer has no colour of its own gets the template's, orange.
+- One more lookup in each rgb frame, the same as the layer fin's. No difference in scans/s expected (estimated).
+- **To check on a board:** move a ball, and the mouse fin is in the mouse layer's colour on both halves, and fades out. Change
+  that colour in Arc Host and save: the fin follows on both halves.
 
 ### 6.10.0 (2026-12-27, a quick check of the halves)
 

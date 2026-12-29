@@ -151,7 +151,7 @@ static uint8_t fin_fade_val(uint32_t armed_at, uint16_t timeout, uint8_t brightn
 extern const hsv_t   layer_colours[];
 extern const uint8_t layer_label_count;
 
-// a layer's colour, the one source for both the layer fin and wled's layer segment (send_wled_layer); the template's when
+// a layer's colour, the one source for the layer fin, the mouse fin and wled's layer segment (send_wled_layer); the template's when
 // it has none of its own
 hsv_t layer_colour(uint8_t layer) {
     const uint8_t *own = layer_at(layer)->colour;
@@ -197,7 +197,7 @@ static void set_indicator_fins(uint16_t base) {
         layer_colour(layer),
         {HSV_GREEN},
         {HSV_PURPLE},
-        {HSV_BLUE},
+        layer_colour(_MOUSE),
     };
 
     rgb_t fin_rgb[FIN_COUNT];
