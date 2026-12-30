@@ -166,6 +166,9 @@ compares pixels, so it draws at a fixed time).
 - A key press (the matrix, not the trackball or the encoders) ends it, and the key still does what it does; the keyboard
   sleeping ends it too (the screen timeout or `UI_SLEEP`: the sleep look takes over). WLED goes back to the layer's.
 - Not in it: the panel, sleep (stays as it is). The pedals follow it from R6.
+- From 6.12.0 there's a second one to test the leds with, a rainbow wave over every led of both halves, the panel and all
+  fins too (`_DEMO` 2, `led_anim_wave_draw`). The first one runs all five effects by
+  their defaults, then what else the layers have; white leds run it in the layer's colour. Starting either wakes the keyboard and counts as input for the screen timeout.
 
 ## R4: encoders
 
@@ -302,3 +305,6 @@ A check build was made first (sleep as Gradient Left Right); it was never flashe
   step, the demo starts; but every pedal showed red with an app profile on (1.6.0 read the profile's no-colour value
   into the led's colour; fixed in 1.6.1), and the Demo button became one button that follows the keyboard's demo
   (`demo-status.json`). Flashed 1.6.1; the user: working. R6 done.
+- 2026-12-30: the user: the demo doesn't work on a board that isn't in use, and a rainbow wave from left to right over
+  all leds, for testing them. 6.12.0 built (a demo wakes the board; the wave), with Arc Host's choice of the two. Flashed on the
+  spare; the user: both demos work. Waking from sleep isn't tried yet.

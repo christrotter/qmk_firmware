@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.12.0 | 2026-12-30 | a demo to test the leds | minor | yes | yes | a second demo, a rainbow that runs from left to right over every led of both halves; the first demo shows every effect again, where since 6.0 it had only those on the board's layers; and a demo wakes a keyboard that's asleep |
 | 6.11.0 | 2026-12-29 | the mouse fin's colour | minor | no | no | the mouse fin has the mouse layer's own colour, set in Arc Host, where it was always blue |
 | 6.10.0 | 2026-12-27 | a quick check of the halves | minor | no | no | the check each minute that both halves have the same files compares one checksum, where it listed every file and held the scan rate down for ~20 s |
 | 6.9.0 | 2026-12-27 | the other half in 10 s | minor | no | yes | the half with USB writes the other one from its own program flash, through a fast loader in the other half's ram: 14 s, measured, where it took 34 s to put the build on the keyboard and 80 s to write it. What goes wrong on the way is in Arc Host's log |
@@ -153,6 +154,26 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.12.0 (2026-12-30, a demo to test the leds)
+
+- minor; **flash both halves**: the ui sync's `demo` has a second bit, and the split fingerprint changes. No `EE_CLR`.
+- `_DEMO` (`0x16`) type id 2 starts the rainbow wave (`led_anim_wave_draw`, `led_anims.c`): every led of both halves, the
+  fins and the wing panels too, whatever the layers have there, even off. A colour crosses the board from left to right in
+  `LED_ANIM_WAVE_MS` (3 s), at `LED_ANIM_WAVE_BRIGHTNESS` (90). WLED and the pedals run a rainbow of their own meanwhile.
+  It ends as the other demo does. The master's bootloader fins still show over it.
+- The first demo runs breathe, pulse, blink, construction and rainbow, then any other animation that a layer has. Since
+  6.0.0 it ran only what the board's layers had, and a board that isn't in use has no app layers: the user's spare had
+  only breathe, and saw just the layer fin move (2026-12-30). White key and dpad leds run it in the layer's colour, where
+  only the rainbow showed on them. Leds that are off stay off.
+- Starting a demo counts as input. A keyboard that's asleep ended it on the same pass (`ui_sync_task`; from the code, not
+  seen). Now it wakes, and sleeps again `SCREEN_TIMEOUT` (15 min) after the start, or at once when the demo is stopped
+  from the computer.
+- `_IDENT` byte 17 (demo mode) 2. Type id 2 on older firmware starts the first demo.
+- During the wave each rgb frame has one `hsv_to_rgb` per led in place of the layer lookups. No difference in scans/s
+  expected (estimated).
+- On a board: both demos work on the user's spare (the user, 2026-12-30).
+- **Still to check on a board:** start each demo in Arc Host once the keyboard has slept: it wakes and runs.
 
 ### 6.11.0 (2026-12-29, the mouse fin's colour)
 

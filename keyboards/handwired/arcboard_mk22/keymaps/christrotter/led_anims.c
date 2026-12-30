@@ -14,6 +14,9 @@
 #    include "hid_functionality.h"
 #endif
 #include "layers_run.h"
+#if defined(QUANTUM_PAINTER_ENABLE)
+#    include "ui.h"
+#endif
 
 bool led_anim_valid(const led_anim_t *anim) {
     return anim->effect >= LED_ANIM_BREATHE && anim->effect < LED_ANIM_EFFECTS && anim->period > 0;
@@ -21,12 +24,22 @@ bool led_anim_valid(const led_anim_t *anim) {
 
 // MARK: demo mode (R5)
 
-static bool     demo_on;
-static uint32_t demo_at;       // g_rgb_timer when it started
-static uint32_t demo_activity; // master: the matrix's last activity when it started; a newer one ends it
+static led_demo_t demo_on;
+static uint32_t   demo_at;       // g_rgb_timer when it started
+static uint32_t   demo_activity; // master: the matrix's last activity when it started; a newer one ends it
 
-// the presets the demo runs: each different animation that a layer has, in the layers' order, so both halves run the
-// same ones. found again only when a layer changes
+// each effect as gen-layers.py's ANIM_EFFECTS has it by default, construction in its yellow, the rainbow across the board
+static const led_anim_t demo_effects[] = {
+    {.effect = LED_ANIM_BREATHE, .depth = 60, .period = 3000},
+    {.effect = LED_ANIM_PULSE, .depth = 60, .period = 1500},
+    {.effect = LED_ANIM_BLINK, .depth = 60, .period = 1000},
+    {.effect = LED_ANIM_CONSTRUCTION, .depth = 100, .period = 1500, .h = 43, .s = 255, .flags = LED_ANIM_COLOUR},
+    {.effect = LED_ANIM_RAINBOW, .depth = 100, .period = 4000, .flags = LED_ANIM_STAGGER},
+};
+
+// the presets the demo runs: those, as few of them may be on a layer (and a board that isn't in use gets no app layers),
+// then each other animation that a layer has, in the layers' order, so both halves run the same ones. found again only
+// when a layer changes
 static const led_anim_t *demo_anims[LED_ANIMS_MAX];
 static uint8_t           demo_count;
 
@@ -37,6 +50,7 @@ static void demo_find(void) {
     found      = true;
     found_at   = layers_generation();
     demo_count = 0;
+    for (uint8_t i = 0; i < ARRAY_SIZE(demo_effects); i++) demo_anims[demo_count++] = &demo_effects[i];
     for (uint8_t layer = 0; layer < keymap_layer_count(); layer++) {
         const led_anim_t *table = layer_at(layer)->anims;
         for (uint8_t i = 0; i < LED_ANIMS_MAX && demo_count < LED_ANIMS_MAX; i++) {
@@ -48,31 +62,53 @@ static void demo_find(void) {
     }
 }
 
+// what WLED, the pedals and anything else that asks for the demo's preset run beside the wave
+static const led_anim_t wave_anim = {.effect = LED_ANIM_RAINBOW, .depth = 100, .period = LED_ANIM_WAVE_MS, .s = 255, .flags = LED_ANIM_STAGGER | LED_ANIM_COLOUR};
+
+void led_anim_wave_draw(uint16_t base) {
+    const uint8_t now = (uint32_t)(g_rgb_timer % LED_ANIM_WAVE_MS) * 256 / LED_ANIM_WAVE_MS;
+    for (uint16_t led = base; led < base + RGB_LEDS_PER_HALF; led++) {
+        // a colour is where x keeps up with the clock, so it moves to the right; x is 0-224 over both halves
+        const uint8_t hue = now - (uint8_t)((uint16_t)g_led_config.point[led].x * 255 / 224);
+        const rgb_t   rgb = hsv_to_rgb((hsv_t){hue, 255, LED_ANIM_WAVE_BRIGHTNESS});
+        rgb_matrix_set_color(led, rgb.r, rgb.g, rgb.b);
+    }
+}
+
 const led_anim_t *led_anim_demo(void) {
     if (!demo_on) return NULL;
+    if (demo_on == LED_DEMO_WAVE) return &wave_anim;
     demo_find();
     return demo_count ? demo_anims[((g_rgb_timer - demo_at) / LED_ANIM_DEMO_MS) % demo_count] : NULL;
 }
 
-bool led_anim_demo_on(uint32_t *at) {
+led_demo_t led_anim_demo_on(uint32_t *at) {
     if (at) *at = demo_at;
     return demo_on;
 }
 
-void led_anim_demo_set(bool on, uint32_t at) {
-    demo_on = on;
+void led_anim_demo_set(led_demo_t demo, uint32_t at) {
+    demo_on = demo;
     demo_at = at;
 }
 
-void led_anim_demo_start(void) {
-    demo_on       = true;
+// signed, as the slave's clock can be a moment behind the start that the master sent
+bool led_anim_demo_awake(void) {
+    return demo_on && (int32_t)(g_rgb_timer - demo_at) < SCREEN_TIMEOUT;
+}
+
+void led_anim_demo_start(led_demo_t demo) {
+#if defined(QUANTUM_PAINTER_ENABLE)
+    ui_wake(); // else a keyboard that nobody types on would end it at once (ui_sync_task)
+#endif
+    demo_on       = demo;
     demo_at       = g_rgb_timer;
     demo_activity = last_matrix_activity_time();
 }
 
 void led_anim_demo_stop(void) {
     if (!demo_on) return;
-    demo_on = false;
+    demo_on = LED_DEMO_OFF;
 #if defined(RAW_ENABLE)
     send_wled_layer(layer_state); // WLED back to the layer's own
     send_layer_state_again();     // and the pedals (R6)

@@ -519,9 +519,9 @@ static uint8_t palette_heartbeats; // heartbeats since palette_host_task last se
             case _IDENT:
                 ident_receive(data);
                 break;
-            case _DEMO: // led-animations.md R5: data[3] 1 starts demo mode, 0 ends it
+            case _DEMO: // led-animations.md R5: data[3] 1 starts demo mode, 2 its rainbow wave, 0 ends it
                 if (data[3]) {
-                    led_anim_demo_start();
+                    led_anim_demo_start(data[3] == LED_DEMO_WAVE ? LED_DEMO_WAVE : LED_DEMO_PRESETS);
                 } else {
                     led_anim_demo_stop();
                 }

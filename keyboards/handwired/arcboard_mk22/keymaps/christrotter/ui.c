@@ -225,7 +225,7 @@ typedef struct { // the yes/no ones are bits, as all of it has to fit one split 
     uint8_t config_scroll; // the config screen's line in its top row
     uint8_t selftest_run;  // the self-test's run, counted up from DIAG; each half runs it again when it changes (selftest.c)
     bool    sleep : 1;      // UI_SLEEP: asleep without waiting for SCREEN_TIMEOUT, until the next input
-    bool    demo : 1;       // demo mode (led_anims.c, R5), since demo_at (g_rgb_timer)
+    uint8_t demo : 2;       // demo mode, a led_demo_t (led_anims.c, R5), since demo_at (g_rgb_timer)
     uint32_t demo_at;
     // ms from this message until both halves start the startup sequence, 0 once it has started, UI_STARTUP_UNKNOWN
     // until the master has picked a time. a relative time, so it holds even before qmk's sync timer has reached a
@@ -1668,9 +1668,9 @@ static void sleep_task(void) {
 }
 
 // the display's power save: the keyboard isn't being used. either half; the slave gets UI_SLEEP from the master's sync
-// and times out on its own, from the activity timestamps the split transport syncs
+// and times out on its own, from the activity timestamps the split transport syncs. starting a demo counts as input
 bool ui_asleep(void) {
-    return !ui_state.bootloader && (ui_state.sleep || last_input_activity_elapsed() >= SCREEN_TIMEOUT);
+    return !ui_state.bootloader && (ui_state.sleep || (last_input_activity_elapsed() >= SCREEN_TIMEOUT && !led_anim_demo_awake()));
 }
 
 // master: gathers the state and keeps the slave's copy current. the first successful send lets the startup screen
@@ -1825,6 +1825,11 @@ void ui_config_adjust(int8_t step) {
 void ui_sleep(bool screensaver) {
     sleep_requested   = true;
     sleep_screensaver = screensaver;
+}
+
+void ui_wake(void) {
+    sleep_requested = false;
+    ui_state.sleep  = false;
 }
 
 // bound to UI_PALETTE; runs on the master, and the sync carries the new palette over to the slave

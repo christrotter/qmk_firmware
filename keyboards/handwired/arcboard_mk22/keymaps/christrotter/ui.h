@@ -9,6 +9,8 @@
 
 // true while the displays are in power save (SCREEN_TIMEOUT or UI_SLEEP), i.e. the keyboard isn't being used
 bool ui_asleep(void);
+// master: ends a sleep from UI_SLEEP, as input would. SCREEN_TIMEOUT's is still there unless something counts as input
+void ui_wake(void);
 // a random colour from the sparkle panel's current palette, with v = 0; advances the palette's drift like a painted cell
 hsv_t ui_sparkle_colour(void);
 // step 0..steps-1 of a gradient through the sparkle panel's current palette, with v = 0

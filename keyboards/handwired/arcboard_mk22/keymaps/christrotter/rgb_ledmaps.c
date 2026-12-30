@@ -72,6 +72,10 @@ static void set_rgb_from_layer_stack(uint16_t led, hsv_t hsv, uint8_t val, int8_
     hsv.v = val;
     const led_anim_t *anim = led_anim_demo(); // demo mode: every led runs the preset, construction as moving stripes (R5)
     if (anim) {
+        if (!(hsv.h || hsv.s)) { // white has no animation of its own, so it runs in the layer's colour
+            hsv   = layer_colour(get_highest_layer(layer_state | default_layer_state));
+            hsv.v = val;
+        }
         led_anim_draw(led, hsv, anim, true);
         return;
     }
@@ -406,6 +410,12 @@ bool rgb_matrix_indicators_user(void) {
         return true;
     }
     sleep_cleared = false;
+    // the demo's rainbow wave has every led (led_anims.c), but for the fins that say the master is in its bootloader
+    if (led_anim_demo_on(NULL) == LED_DEMO_WAVE && !ui_bootloader()) {
+        led_anim_wave_draw(b);
+        if (is_mixed) sleep_leds_mix();
+        return true;
+    }
 #endif
 
     // per-key leds (keys + thumbs) by ledmap

@@ -47,12 +47,17 @@ bool led_anim_valid(const led_anim_t *anim);
 // demo mode (R5, 5.34.0): every key, dpad and encoder led, the layer fin and WLED run each of the board's presets in
 // turn, LED_ANIM_DEMO_MS each, from `at` (g_rgb_timer, the same on both halves), until a key is pressed. the master
 // starts it from the host's _DEMO packet and keeps the slave in step through the ui sync
+// or, to test the leds (6.12.0), a rainbow that runs from left to right over every led of both halves, whatever the
+// layers have there; WLED and the pedals run a rainbow of their own then
+typedef enum { LED_DEMO_OFF, LED_DEMO_PRESETS, LED_DEMO_WAVE } led_demo_t; // as _DEMO's type_id has them; the ui sync has 2 bits for it
 #ifndef LED_ANIM_DEMO_MS
 #    define LED_ANIM_DEMO_MS 6000
 #endif
-void              led_anim_demo_start(void);              // master: from the host
+void              led_anim_demo_start(led_demo_t demo);   // master: from the host; wakes the keyboard
 void              led_anim_demo_stop(void);               // master
 void              led_anim_demo_task(void);               // master, every pass: a key press ends it; WLED follows each preset
-void              led_anim_demo_set(bool on, uint32_t at); // slave: from the ui sync
-bool              led_anim_demo_on(uint32_t *at);          // both halves: whether it's on, and since when
+void              led_anim_demo_set(led_demo_t demo, uint32_t at); // slave: from the ui sync
+led_demo_t        led_anim_demo_on(uint32_t *at);          // both halves: which one is on, and since when
+bool              led_anim_demo_awake(void);               // both halves: one started less than SCREEN_TIMEOUT ago, which counts as input
+void              led_anim_wave_draw(uint16_t base);       // both halves: the wave on all of this half's leds, from its first one
 const led_anim_t *led_anim_demo(void);                     // both halves: the preset running now; NULL when off

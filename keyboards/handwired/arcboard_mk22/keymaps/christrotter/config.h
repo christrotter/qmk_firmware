@@ -223,6 +223,9 @@ extern const bool custom_keycodes_runtime;
     #define KEYS_BRIGHTNESS 90           // keys + thumbs
     #define INDICATOR_BRIGHTNESS_RING 90 // ring
     #define DPAD_BRIGHTNESS 90
+    // the demo's rainbow wave, to test the leds (led_anims.c)
+    #define LED_ANIM_WAVE_BRIGHTNESS 90  // every led of both halves
+    #define LED_ANIM_WAVE_MS 3000        // ms a colour takes to cross both halves, from left to right
     #define FIN_BRIGHTNESS_LAYER 90      // layer fin
     #define FIN_BRIGHTNESS_ONESHOT 150    // shift + cmd fins; a pending oneshot starts here and fades to 0 over ONESHOT_TIMEOUT
     #define FIN_BRIGHTNESS_MOUSE 90      // automouse fin

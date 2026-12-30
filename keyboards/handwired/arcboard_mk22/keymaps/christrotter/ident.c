@@ -78,7 +78,7 @@ static const uint8_t features[] = {
     0,                // 14 the pedals' layers (a pedal feature)
     4,                // 15 the layer state (_LAYER_STATE, 0x14) and pedal layer keys (_LAYER 0x10 / 0x11); 2 with the clock and the demo (5.35.0); 3 with sleep (5.40.0); 4 with its fades' times (6.4.0)
     2,                // 16 scan telemetry (_TELEMETRY, 0x15); 2 with the trackballs' motion (_MOTION, 0x1A; 6.6.0)
-    1,                // 17 demo mode (_DEMO, 0x16; led-animations.md R5, 5.34.0)
+    2,                // 17 demo mode (_DEMO, 0x16; led-animations.md R5, 5.34.0); 2 with the rainbow wave, and it wakes the keyboard (6.12.0)
     FEATURE_HAPTIC,   // 18 haptic preview (_HAPTIC, 0x17; trackball-and-haptics.md T2, 5.38.0)
     1,                // 19 the inactive look (_INACTIVE, 0x18; multiple-boards.md, 5.41.0)
 };
