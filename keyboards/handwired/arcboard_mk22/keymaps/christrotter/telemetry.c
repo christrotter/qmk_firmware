@@ -13,6 +13,8 @@
 //   [29-30] the file thread's longest run without a switch, 0.1 ms: how long it kept the main loop out at once
 //   from 5.25.0: [25-28] count the chip's spi reads, after the line cache (storage_fs.c), and
 //   [31] the share of littlefs's reads the line cache answered, percent (255: none that second)
+// and every KEYS_SAY_MS, if there were any: [3] 2, [4-7] the keys pressed since the last one of these (6.16.0). without the
+// host they wait for it, until the power goes
 // costs one raw hid send a second (~0 scans); nothing is sent without the host
 
 #include QMK_KEYBOARD_H
@@ -27,11 +29,32 @@
 #endif
 
 #define TELEMETRY_FORMAT 1
+#define TELEMETRY_KEYS 2
+#define KEYS_SAY_MS 10000 // rarely, so it says little about when each key was pressed
+
+static uint32_t keys_pressed;
+
+void telemetry_key_pressed(void) {
+    keys_pressed++;
+}
 
 static void put16(uint8_t *p, uint32_t v) {
     if (v > UINT16_MAX) v = UINT16_MAX;
     p[0] = v >> 8;
     p[1] = v;
+}
+
+static void say_keys(void) {
+    static uint32_t said;
+    if (keys_pressed == 0 || timer_elapsed32(said) < KEYS_SAY_MS) return;
+    said            = timer_read32();
+    uint8_t out[32] = {PRODUCT_ID >> 8, PRODUCT_ID & 0xFF, _TELEMETRY, TELEMETRY_KEYS};
+    out[4]          = keys_pressed >> 24;
+    out[5]          = keys_pressed >> 16;
+    out[6]          = keys_pressed >> 8;
+    out[7]          = keys_pressed;
+    keys_pressed    = 0;
+    raw_hid_send(out, sizeof(out));
 }
 
 void telemetry_task(void) {
@@ -74,4 +97,5 @@ void telemetry_task(void) {
 #endif
     put16(&out[29], s->storage_run_us / 100);
     raw_hid_send(out, sizeof(out));
+    say_keys();
 }

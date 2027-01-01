@@ -261,6 +261,14 @@ static bool held_back_press(keypos_t key) {
     return false;
 }
 
+bool custom_keycodes_is_replay(void) {
+#if defined(TAP_DANCE_ENABLE)
+    return replaying;
+#else
+    return false;
+#endif
+}
+
 bool custom_keycodes_pre_process(uint16_t keycode, keyrecord_t *record) {
 #if defined(TAP_DANCE_ENABLE)
     const keyevent_t event = record->event;

@@ -157,6 +157,8 @@ Detail and numbers in `performance.md`.
 - settle delay only after columns with a key down (+1,200 scans)
 - `-O2` (+100), forced resync throttle (+50), matrix mirroring off (+30), display SPI at 42 MHz (+25)
 - overall ~1,900 → ~4,100 scans/s on 2026-11-29 (commit message; measured on the `SCANS` label)
+- keys pressed by day (6.16.0, firmware and arc-host): only how many, never which. The keyboard says it every 10 s, and Arc Host
+  adds them up on its Metrics page
 - scan telemetry (5.23.0, firmware and qmk-hid-host): the master sends the host its scans for each second and where its main loop's time went (`_TELEMETRY`, `0x15`; the file thread's, idle and other threads' time from chibios's thread switch hook, the longest pass, flash pages and erases, host file packets, copy rpcs), only while the host's heartbeat is there; the host writes them to `~/Library/Logs/qmk-hid-host-scans.csv` (5 MB a file, 10 files at most), `./pipeline.sh scans` prints each dip with the host's log lines around it, and `./pipeline.sh savetest` makes a layer save and its undo itself and reports each one: live edit, `layers.bin`, the copy to the other half, the dip. Checked on the board 2026-12-18 (5.23.0 on both halves).
 
 ### Host integration (qmk-hid-host)

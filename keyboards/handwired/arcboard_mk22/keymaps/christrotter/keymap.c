@@ -119,6 +119,7 @@ tap_dance_action_t tap_dance_actions[] = {
 // after an undecided tap / hold wait for it (custom_keycodes.c)
 bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (input_test_record(record)) return false;
+    if (IS_KEYEVENT(record->event) && record->event.pressed && !custom_keycodes_is_replay()) telemetry_key_pressed();
     return custom_keycodes_pre_process(keycode, record);
 }
 

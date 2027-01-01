@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.16.0 | 2027-01-01 | keys a day | minor | no | yes | the keyboard says how many keys were pressed, never which, and Arc Host keeps that by day |
 | 6.15.0 | 2027-01-01 | a speed for scrolling | minor | no | yes | each trackball has a speed as a pointer and one for scrolling, on each layer, set in Arc Host; drag-scroll uses it too |
 | 6.14.0 | 2027-01-01 | usb belongs on the right | minor | no | no | with the cable in the left half, its screen says for 20 s after the start that usb is best in the right one |
 | 6.13.0 | 2027-01-01 | where it stopped | minor | no | no | a keyboard whose main loop stops says so in Arc Host's log, with where in the program, while it's still stopped; for issue 49 |
@@ -157,6 +158,19 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.16.0 (2027-01-01, keys a day)
+
+- minor; nothing on the link changes, but flash both halves, as the mismatch band shows until both have it. No `EE_CLR`.
+- The master counts the keys that go down, and every 10 s, if there were any and the host's heartbeat is there, sends how
+  many since the last time (`_TELEMETRY` type id 2, `telemetry.c`). **Only how many: never which, and not when either,**
+  beyond those 10 s. A key held back behind an undecided tap / hold counts once. Encoder turns, the trackballs and the keys
+  of an input test don't count.
+- Without a host the count waits until there's one or the power goes. It isn't kept in flash.
+- `_IDENT` byte 16 (telemetry) 3. An older Arc Host ignores the packet.
+- Costs an addition for each key and a send every 10 s. No difference in scans/s expected (estimated).
+- **To check on a board:** press ten keys one after another, wait 10 s, and Arc Host's Metrics have ten more for today. Two
+  keys pressed fast, the first of them a tap / hold, are two.
 
 ### 6.15.0 (2027-01-01, a speed for scrolling)
 

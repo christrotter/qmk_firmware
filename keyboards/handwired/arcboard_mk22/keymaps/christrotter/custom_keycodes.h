@@ -21,6 +21,8 @@ void custom_keycodes_post_init(void);
 void custom_keycodes_task(void);
 // master: pre_process_record_user. false for a key held back behind an undecided tap / hold (replayed in order later)
 bool custom_keycodes_pre_process(uint16_t keycode, keyrecord_t *record);
+// master: while it replays one of those, which pre_process_record_user has seen already
+bool custom_keycodes_is_replay(void);
 // master: process_record_user. false when it took the key (a text or macro starts playing)
 bool custom_keycodes_process(uint16_t keycode, keyrecord_t *record);
 // keymap_key_to_keycode: a tap / hold's number as the TD() qmk's tap dance runs it; any other keycode as it is

@@ -7,3 +7,7 @@
 #pragma once
 
 void telemetry_task(void); // main loop, every pass
+
+// the keys pressed since the last time it said so, as a number and never which, so that the host can count them by day
+// (type id 2). master, for each key that goes down; an encoder's turn and the trackballs' buttons aren't keys
+void telemetry_key_pressed(void);
