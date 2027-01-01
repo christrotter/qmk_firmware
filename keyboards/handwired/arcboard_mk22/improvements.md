@@ -85,6 +85,8 @@ Detail in `readme.md`, "display".
 - the other half's boot fins pulse in a wave rolling front to back, with a pause between waves, while it waits for the usb half (2026-12-06)
 - backlight fades on every whole-screen change, hiding the full-screen draw (2026-12-05)
 - `SCANS` scan-rate label (`DEBUG_MATRIX_SCAN_RATE`)
+- a note on the left half's screen that USB belongs in the right one, for 20 s after the start while the cable is in the left (6.14.0, 2027-01-01, the user's ask in the UI review; not yet on a board)
+- where the main loop stopped, in Arc Host's log while it's stopped (6.13.0, 2027-01-01, for issue 49; not yet on a board): `stuck.h`
 - self-test (5.44.0, 2026-12-23; checked on the board 2026-12-24): each half checks its trackball sensor, haptic driver, SPI flash, split link and stuck keys at boot and from `DIAG`'s `SELFTEST`; a red band at boot on a failure; both halves on the qmk console ([`input-test.md`](input-test.md))
 - input test (5.46.0, 2026-12-24, checked on the board the same day): from `DIAG`'s `INPUTS`, and by itself after a factory wipe, every key, encoder direction and ball direction lights on a map on its own half's screen with input to the Mac off; ends at all 94 or by holding a key 3 s; every input on the qmk console ([`input-test.md`](input-test.md)). 5.47.0: `THIS HALF` / `ALL` `INPUTS OK` with an upward major trill (short for a half, a duet twice as long for both), starts on a board's first boot too, the map redrawn (no count, split arcs for the encoders, the ball inside the thumbs)
 - VT323 font, logos and bongocat sprites converted with QP tools; text padded and only changed labels redrawn

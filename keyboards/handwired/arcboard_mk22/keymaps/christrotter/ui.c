@@ -1930,6 +1930,18 @@ static bool selftest_band(void) {
     return true;
 }
 
+// the note that usb belongs in the right half
+#include "usb_side_band.c"
+
+// wanted on the left half while it has usb, until the config screen has been opened or USB_SIDE_BAND_MS have passed
+// since the screens started
+static bool usb_side_band(void) {
+    static bool over;
+    if (over || !is_keyboard_master() || !is_keyboard_left()) return false;
+    over = ui_state.config || (startup_begun && timer_elapsed32(startup_at) >= USB_SIDE_BAND_MS);
+    return !over;
+}
+
 // master: rom_link.c is flashing the other half (ui_flashing_begin), or has just finished, for ui_task to redraw
 static bool flashing_other, flashed_other;
 
@@ -2022,7 +2034,7 @@ static void ui_task(void) {
     static screen_t screen = SCREEN_STARTUP;
     static uint32_t last_draw, last_flash;
     static bool     mark_on;
-    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_SAME_SIDE, BANNER_MISMATCH, BANNER_SELFTEST } banner;
+    static enum { BANNER_NONE, BANNER_NO_LINK, BANNER_SAME_SIDE, BANNER_MISMATCH, BANNER_SELFTEST, BANNER_USB_SIDE } banner;
     static fw_match_t banner_match;
     static uint8_t    banner_fails;
     static uint16_t backlight = UINT16_MAX; // last level set, so the pwm is only touched on a change
@@ -2101,11 +2113,11 @@ static void ui_task(void) {
         default: // SCREEN_NORMAL
             labels_task();
             // the other half gone quiet shows the no-connection icon; both halves set to the same side, on different
-            // firmware, or with a failed boot self-test, a band each, in that order. each takes the panel's place, and the normal panel starts fresh
+            // firmware, with a failed boot self-test, or with the cable in the left half, a band each, in that order. each takes the panel's place, and the normal panel starts fresh
             // when it's over
             const fw_match_t match = firmware_match();
             const bool       quiet = timer_elapsed32(last_rx) > UI_NO_LINK_TIMEOUT_MS;
-            const uint8_t    want  = quiet ? BANNER_NO_LINK : firmware_same_side() ? BANNER_SAME_SIDE : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : selftest_band() ? BANNER_SELFTEST : BANNER_NONE;
+            const uint8_t    want  = quiet ? BANNER_NO_LINK : firmware_same_side() ? BANNER_SAME_SIDE : match >= FW_MISMATCH_FLASH_THIS ? BANNER_MISMATCH : selftest_band() ? BANNER_SELFTEST : usb_side_band() ? BANNER_USB_SIDE : BANNER_NONE;
             if (want != banner) {
                 if (want == BANNER_NO_LINK) glitches.no_link++;
                 if (want == BANNER_MISMATCH) glitches.mismatch++;
@@ -2121,6 +2133,12 @@ static void ui_task(void) {
                 if (banner != want || fails != banner_fails) draw_selftest_band(fails); // still: no blink
                 banner           = want;
                 banner_fails     = fails;
+                drawn.panel_mode = 0xFF;
+                break;
+            }
+            if (want == BANNER_USB_SIDE) {
+                if (banner != want) draw_usb_side_band();
+                banner           = want;
                 drawn.panel_mode = 0xFF;
                 break;
             }

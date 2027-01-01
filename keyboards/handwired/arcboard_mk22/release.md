@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.14.0 | 2027-01-01 | usb belongs on the right | minor | no | no | with the cable in the left half, its screen says for 20 s after the start that usb is best in the right one |
 | 6.13.0 | 2027-01-01 | where it stopped | minor | no | no | a keyboard whose main loop stops says so in Arc Host's log, with where in the program, while it's still stopped; for issue 49 |
 | 6.12.0 | 2026-12-30 | a demo to test the leds | minor | yes | yes | a second demo, a rainbow that runs from left to right over every led of both halves; the first demo shows every effect again, where since 6.0 it had only those on the board's layers; and a demo wakes a keyboard that's asleep |
 | 6.11.0 | 2026-12-29 | the mouse fin's colour | minor | no | no | the mouse fin has the mouse layer's own colour, set in Arc Host, where it was always blue |
@@ -155,6 +156,16 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.14.0 (2027-01-01, usb belongs on the right)
+
+- minor; nothing on the link changes, but flash both halves, as the mismatch band shows until both have it. No `EE_CLR`.
+- While the left half has the cable, a yellow band takes its panel's place for `USB_SIDE_BAND_MS` (20 s) after the start,
+  or until the config screen opens: `USB IS BEST IN THE` / `RIGHT` / `HALF, FOR TRACKBALLS`. Any warning goes before it.
+  Arc Host's Devices page says the same. The user asked for it on both (UI review, D3).
+- Drawn once, as the self-test's band. No difference in scans/s expected (estimated).
+- **To check on a board:** plug the cable into the left half: the band is there for about 20 s, then the panel. With the
+  cable in the right half there's none, on either screen.
 
 ### 6.13.0 (2027-01-01, where it stopped)
 

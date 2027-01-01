@@ -182,6 +182,7 @@ extern const bool custom_keycodes_runtime;
 #define SELFTEST_LINK_GRACE_MS 10000  // ms from boot before LINK can fail: the link and both halves' image crcs take a few seconds
 #define SELFTEST_POLL_MS 500          // master: ms between asks for the other half's results, until they're complete
 #define SELFTEST_I2C_TIMEOUT_MS 10    // ms for the haptic driver's status read; a missing chip nacks at once, a stuck bus takes this long
+#define USB_SIDE_BAND_MS 20000        // ms from boot the left half says that the cable belongs in the right one, while it has it
 #define SELFTEST_BAND_MS 60000        // ms from boot the failure band can show for, unless the config screen is opened first
 
 // the input test (input_test.c, input-test.md): every key, encoder direction and ball direction drawn on each half's
