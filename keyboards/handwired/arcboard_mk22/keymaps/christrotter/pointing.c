@@ -36,6 +36,7 @@ void pointing_layers_update(layer_state_t state) {
         uint16_t            v;
         if ((v = pointing_field(state, TB_FIELD(index, TB_MODE))) != TB_UNSET) b->mode = v;
         if ((v = pointing_field(state, TB_FIELD(index, TB_CPI))) != TB_UNSET) b->cpi = v * 100;
+        if ((v = pointing_field(state, TB_FIELD(index, TB_SCROLL_CPI))) != TB_UNSET) b->scroll_cpi = v * 100;
         if ((v = pointing_field(state, TB_FIELD(index, TB_DIVISOR))) != TB_UNSET) b->divisor = v;
         if ((v = pointing_field(state, TB_FIELD(index, TB_INVERT_X))) != TB_UNSET) b->invert_x = v;
         if ((v = pointing_field(state, TB_FIELD(index, TB_INVERT_Y))) != TB_UNSET) b->invert_y = v;

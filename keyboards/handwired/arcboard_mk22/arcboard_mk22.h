@@ -103,6 +103,7 @@ enum userspace_layers {
     typedef struct {
         uint8_t  mode;    // kb_ball_mode_t
         uint16_t cpi;     // 0: the global setting for the mode (kb_cpi_t: pointer RIGHT; scroll LEFT or DRAGSCROLL)
+        uint16_t scroll_cpi; // while it scrolls; 0: cpi, or the global one (ball_cpi)
         uint8_t  divisor; // sensor counts per scroll step, 1 or more
         bool     invert_x, invert_y, swap; // after the mode: the pointer's x and y, or the scroll's
     } kb_ball_settings_t;

@@ -88,7 +88,8 @@ a board, layers.json:
     trackball: optional, the layer's trackball settings (trackball-and-haptics.md, T1, 5.36.0), every part and field
               optional, falling through to the layer below and then the keyboard's own settings: {"right": {ball},
               "left": {ball}, "automouse": {"on": true or false, "timeout": ms, 100-10000}}, a ball {"mode": "pointer",
-              "scroll" or "off", "cpi": 100-12000 in 100s, "divisor": 1-64 (counts per scroll step), "invertX",
+              "scroll" or "off", "cpi": 100-12000 in 100s, "scrollCpi": the same while it
+              scrolls (6.15.0; cpi without it), "divisor": 1-64 (counts per scroll step), "invertX",
               "invertY", "swapXY": true or false}. Not on a host layer
     haptic: optional, the layer's haptics (trackball-and-haptics.md, T2, 5.38.0), each field optional, falling through
               to the layer below and then the keyboard's own settings: {"keys": E, "ring": E, "upper": E, "lower": E,
@@ -183,7 +184,7 @@ WHITE = [0, 0]
 
 # a layer's trackball (trackball-and-haptics.md, T1): each part's fields in pointing_layers.h's order (TB_MODE, ...,
 # TB_AUTOMOUSE_ON, ...), the parts by its TB_RIGHT, TB_LEFT, TB_AUTOMOUSE
-TRACKBALL_BALL_FIELDS = ["mode", "cpi", "divisor", "invertX", "invertY", "swapXY"]
+TRACKBALL_BALL_FIELDS = ["mode", "cpi", "divisor", "invertX", "invertY", "swapXY", "scrollCpi"]
 TRACKBALL_PARTS = {"right": TRACKBALL_BALL_FIELDS, "left": TRACKBALL_BALL_FIELDS, "automouse": ["on", "timeout"]}
 TRACKBALL_MODES = ["pointer", "scroll", "off"]
 TB_UNSET = 0xFFFF
@@ -432,7 +433,7 @@ def trackball_values(trackball):
                 out.append(TB_UNSET)
             elif field == "mode":
                 out.append(TRACKBALL_MODES.index(value))
-            elif field == "cpi":
+            elif field in ("cpi", "scrollCpi"):
                 out.append(value // 100)
             else:
                 out.append(int(value))
@@ -449,7 +450,7 @@ def check_trackball(name, trackball):
         for field, value in given.items():
             if field == "mode":
                 good = value in TRACKBALL_MODES
-            elif field == "cpi":
+            elif field in ("cpi", "scrollCpi"):
                 good = type(value) is int and 100 <= value <= 12000 and value % 100 == 0
             elif field == "divisor":
                 good = type(value) is int and 1 <= value <= 64

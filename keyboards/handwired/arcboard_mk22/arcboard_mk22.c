@@ -108,10 +108,13 @@ void kb_pointing_defaults(kb_pointing_t* p) {
 static kb_pointing_t pointing = POINTING_DEFAULTS; // in use: the layers' (kb_set_pointing), the defaults until the keymap sets them
 static bool          pointing_pending; // a new one whose cpis and automouse timeout aren't applied yet
 
-// a ball's cpi now: drag-scroll wins over the layers on the right ball, then the layer's, then the global one for its mode
+// a ball's cpi now: the layers' for scrolling while it scrolls, by its mode or by drag-scroll; then drag-scroll's global one
+// on the right ball; then the layers' other cpi, then the global one for its mode
 static uint16_t ball_cpi(kb_ball_t ball) {
-    const kb_ball_settings_t* s = &pointing.ball[ball];
-    if (ball == KB_BALL_RIGHT && kb_config.is_dragscroll_enabled) return kb_get_cpi(KB_CPI_DRAGSCROLL);
+    const kb_ball_settings_t* s       = &pointing.ball[ball];
+    const bool                is_drag = ball == KB_BALL_RIGHT && kb_config.is_dragscroll_enabled;
+    if (s->scroll_cpi && (is_drag || s->mode == KB_BALL_SCROLL)) return s->scroll_cpi;
+    if (is_drag) return kb_get_cpi(KB_CPI_DRAGSCROLL);
     if (s->cpi) return s->cpi;
     if (s->mode == KB_BALL_SCROLL) return kb_get_cpi(ball == KB_BALL_LEFT ? KB_CPI_LEFT : KB_CPI_DRAGSCROLL);
     return kb_get_cpi(KB_CPI_RIGHT);

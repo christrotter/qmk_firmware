@@ -34,6 +34,7 @@ user's answers below) and being built (firmware 5.38.0). T3's haptic part (a pro
 | 2026-12-20 | A ball's global CPI is by its mode: pointer the right trackball's CPI; scroll the left's for the left ball, the drag-scroll CPI for the right | proposed, the doc |
 | 2026-12-20 | The left ball raises the automouse only while a layer makes it a pointer | the user |
 | 2026-12-20 | The popover says "Inherited" for a field the layer leaves out, not what it comes to; each trackball opens its own ball's settings (with the layer's automouse), not both; a trackball on the board lights round its edge when pointed at, as a key does | the user |
+| 2026-12-31 | A ball has a speed as a pointer and one for scrolling, on each layer (firmware 6.15.0, `scrollCpi`). `DRG_TOG` takes the layer's one for scrolling, and the global drag-scroll CPI where no layer has one | the user, UI review |
 | 2026-12-21 | The key editor offers every effect, searchable (as the keycode search), grouped by family, with the config screen's short names and recent picks first | the user |
 | 2026-12-21 | Picking an effect in the app plays it on the keyboard as a preview (a host to keyboard packet) | the user |
 | 2026-12-21 | When a key buzzes (press, release or both) is a setting of its own: press by default, overridden globally (Settings), per layer and per key | the user |

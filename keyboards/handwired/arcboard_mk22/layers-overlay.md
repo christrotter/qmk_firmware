@@ -103,7 +103,7 @@ Each entry is `[layer, kind, index, direction, a, b]`:
 | 10 animation field (5.30.0, layer 0) | the table entry, 0-31; the field: 0 effect, 1 period, 2 depth, 3 colour, 4 colour2, 5 flags (1 stagger, 2 colour, 4 colour2) | the value (big-endian), or h, s for a colour |
 | 11 layer animation (5.31.0) | 0, 0 | its table entry (0-31, 255 none), its targets (1 the leds that fall through it, 2 its fin, 4 WLED's layer segment) |
 | 12 encoder turn (5.33.0) | encoder, 0-5; 0 | 0, its style (0 none, 1 sides, 2 meter) |
-| 13 trackball (5.36.0) | 0 the right ball, 1 the left, 2 the automouse; the field: a ball's 0 mode, 1 CPI, 2 divisor, 3 invert X, 4 invert Y, 5 swap; the automouse's 0 on, 1 timeout | the value (big-endian; `pointing_layers.h`), 65535 none |
+| 13 trackball (5.36.0) | 0 the right ball, 1 the left, 2 the automouse; the field: a ball's 0 mode, 1 CPI, 2 divisor, 3 invert X, 4 invert Y, 5 swap, 6 CPI while it scrolls (6.15.0); the automouse's 0 on, 1 timeout | the value (big-endian; `pointing_layers.h`), 65535 none |
 | 14 layer haptic (5.38.0) | 0 ring, 1 upper, 2 lower, 3 keys (`enum haptic_device`), 4 when; 0 | the value: an effect (0 off) or a when (0 press, 1 both, 2 release), 65535 none |
 | 15 key haptic (5.38.0) | the key's place in `LAYOUT`, 0-73; 0 effect, 1 when | as 14 |
 | 16 encoder haptic (5.38.0) | encoder, 0-5; direction, 0 ccw | an effect, 65535 none |

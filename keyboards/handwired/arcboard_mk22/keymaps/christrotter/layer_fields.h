@@ -48,11 +48,12 @@ typedef struct {
 // automouse's (index 2)
 enum {
     TB_MODE,    // TB_MODE_*
-    TB_CPI,     // in 100 cpi steps (the pmw3360's), 1-120
+    TB_CPI,     // in 100 cpi steps (the pmw3360's), 1-120. its speed as a pointer, and without TB_SCROLL_CPI in scroll mode too
     TB_DIVISOR, // sensor counts per scroll step, 1-64
     TB_INVERT_X,
     TB_INVERT_Y,
     TB_SWAP,
+    TB_SCROLL_CPI, // as TB_CPI, while the ball scrolls: in scroll mode, or the right one by DRG_TOG (6.15.0)
     TB_BALL_FIELDS,
 };
 enum { TB_AUTOMOUSE_ON, TB_AUTOMOUSE_TIMEOUT, TB_AUTOMOUSE_FIELDS }; // the timeout in ms, 100-10000
@@ -72,6 +73,7 @@ static inline bool tb_valid(uint8_t field, uint16_t value) {
         case TB_MODE:
             return value < TB_MODES;
         case TB_CPI:
+        case TB_SCROLL_CPI:
             return value >= 1 && value <= 120;
         case TB_DIVISOR:
             return value >= 1 && value <= 64;

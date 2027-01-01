@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.15.0 | 2027-01-01 | a speed for scrolling | minor | no | yes | each trackball has a speed as a pointer and one for scrolling, on each layer, set in Arc Host; drag-scroll uses it too |
 | 6.14.0 | 2027-01-01 | usb belongs on the right | minor | no | no | with the cable in the left half, its screen says for 20 s after the start that usb is best in the right one |
 | 6.13.0 | 2027-01-01 | where it stopped | minor | no | no | a keyboard whose main loop stops says so in Arc Host's log, with where in the program, while it's still stopped; for issue 49 |
 | 6.12.0 | 2026-12-30 | a demo to test the leds | minor | yes | yes | a second demo, a rainbow that runs from left to right over every led of both halves; the first demo shows every effect again, where since 6.0 it had only those on the board's layers; and a demo wakes a keyboard that's asleep |
@@ -156,6 +157,20 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.15.0 (2027-01-01, a speed for scrolling)
+
+- minor; nothing on the link changes, but flash both halves, as the mismatch band shows until both have it. No `EE_CLR`.
+- A layer's trackball cell (kind 13) has a seventh field for each ball, 6: its CPI while it scrolls (`TB_SCROLL_CPI`,
+  `scrollCpi` in `layers.json`). It falls through the layers as the others do. It counts in scroll mode, and for the right
+  ball while `DRG_TOG` has it scroll, which until now had one speed for all layers.
+- Nothing set is as before: a ball in scroll mode goes by the layers' `cpi`, and then by the keyboard's own settings.
+- `_IDENT` byte 3 (layers) 18. Older firmware refuses a layer with such a cell, so after going back to it, a layer that
+  sets one is the template's until Arc Host has saved it again.
+- Worked out on a layer change, with the rest. The sensor gets a CPI only when it changes, so drag-scroll on a layer with a
+  speed of its own costs what it did. No difference in scans/s expected (estimated).
+- **To check on a board:** set the right ball's scroll speed on one layer, and turn on drag-scroll there and on another:
+  they scroll differently, and the pointer is as fast as before on both.
 
 ### 6.14.0 (2027-01-01, usb belongs on the right)
 
