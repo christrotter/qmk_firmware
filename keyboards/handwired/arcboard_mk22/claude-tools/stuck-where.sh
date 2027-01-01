@@ -1,5 +1,5 @@
 #!/bin/bash
-# stuck-where.sh ELF ADDRESS...: the functions and lines at the addresses of a "stuck:" line in arc host's log. ELF is
+# stuck-where.sh ELF ADDRESS...: the functions (the builds have no line numbers) at the addresses of a "stuck:" line in arc host's log. ELF is
 # the build's own, from firmware-history (build.sh), as another build has its functions elsewhere
 set -euo pipefail
 [ $# -ge 2 ] || { echo "usage: $0 firmware-history/<build>.elf 0x08012345 ..." >&2; exit 1; }
