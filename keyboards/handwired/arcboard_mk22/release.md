@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.13.0 | 2027-01-01 | where it stopped | minor | no | no | a keyboard whose main loop stops says so in Arc Host's log, with where in the program, while it's still stopped; for issue 49 |
 | 6.12.0 | 2026-12-30 | a demo to test the leds | minor | yes | yes | a second demo, a rainbow that runs from left to right over every led of both halves; the first demo shows every effect again, where since 6.0 it had only those on the board's layers; and a demo wakes a keyboard that's asleep |
 | 6.11.0 | 2026-12-29 | the mouse fin's colour | minor | no | no | the mouse fin has the mouse layer's own colour, set in Arc Host, where it was always blue |
 | 6.10.0 | 2026-12-27 | a quick check of the halves | minor | no | no | the check each minute that both halves have the same files compares one checksum, where it listed every file and held the scan rate down for ~20 s |
@@ -154,6 +155,25 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.13.0 (2027-01-01, where it stopped)
+
+- minor; nothing on the link changes, but flash both halves, as the mismatch band shows until both have it. No `EE_CLR`.
+- For issue 49, step 1 of its three. It only reports: no watchdog, no restart.
+- A thread of its own (`stuck.c`) looks every 250 ms whether the main loop has gone round. After 5 s without, it prints a
+  `stuck:` line on the qmk console, which Arc Host logs, and again every 10 s. The line has how long after the start it
+  stopped, and the addresses on the main loop's stack. `claude-tools/stuck-where.sh` names their functions, with the
+  build's `.elf` from `firmware-history`.
+- The same is kept in ccm ram, and printed at the next start, 8 s in. A reset keeps that; unplugging loses it. So it was
+  not enough by itself for issue 49, where only unplugging helped.
+- **What it can't say:** a hard fault stops USB too, so that's only printed after a reset. With interrupts left off
+  nothing is printed. If the keyboard stops and the log has no `stuck:` line, it was one of those two, which also tells
+  something. A half without the cable keeps its line until the cable is in it.
+- A computer that sleeps, and writing the other half's firmware, hold the main loop up on purpose and don't count.
+- Cost: one counter per pass, and a few instructions four times a second. No difference in scans/s expected (estimated).
+- `STUCK_TEST=yes ./build.sh build` makes a build whose main loop stops once on purpose, for 12 s, 30 s after the start.
+- **To check on a board:** with that build, the keyboard does nothing for 12 s, then goes on, and the log has a `stuck:`
+  line that `stuck-where.sh` traces to `stuck_task`. With the normal build, no `stuck:` line in a day, sleep included.
 
 ### 6.12.0 (2026-12-30, a demo to test the leds)
 

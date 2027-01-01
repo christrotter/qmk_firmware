@@ -48,6 +48,7 @@
 #include "firmware.h"
 #include "rom_link.h"
 #include "rom_fast.h"
+#include "stuck.h"
 #include "rom_loader/blob.h"
 #include "rom_loader/protocol.h"
 #if defined(QUANTUM_PAINTER_ENABLE)
@@ -208,6 +209,7 @@ static struct {
 } shown;
 
 static void tick(void) {
+    stuck_alive(); // the main loop waits here on purpose
 #if defined(QUANTUM_PAINTER_ENABLE)
     if (shown.on) ui_flashing_progress(shown.step, shown.done, shown.total);
 #endif

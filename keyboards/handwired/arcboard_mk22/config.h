@@ -121,6 +121,15 @@
 #endif // STORAGE_ENABLE
 
 
+// the thread that says where the main loop stopped (stuck.c)
+#define STUCK_LOOK_MS 250      // ms between its looks, each a few instructions
+#define STUCK_MS 5000          // ms without a pass that count as stopped; the longest on purpose is the factory wipe's ~3 s
+#define STUCK_AGAIN_MS 10000   // ms until it's printed again, for a computer that wasn't listening
+#define STUCK_TELL_MS 8000     // ms after the start until an earlier one's is printed, once the computer listens
+#define STUCK_STACK_SIZE 1024  // bytes, for xprintf
+#define STUCK_KEPT_ADDR 0x1000FF80u // ccm ram, below the input test's, the wipe's and rom_link.c's markers
+
+
 // config sync settings
 #define SPLIT_TRANSACTION_IDS_KB RPC_ID_KB_CONFIG_SYNC, RPC_ID_KB_STORAGE
 #define KB_CONFIG_SYNC_MS 500 // ms between resends of kb_config to the slave when nothing has changed

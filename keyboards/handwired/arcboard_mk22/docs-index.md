@@ -37,6 +37,8 @@ What each doc covers, when to read it and what to keep in step with it. Moved ou
 - `keymaps/christrotter/config-screen.md`: every line on the config screen, what it should read and what it means when it doesn't; keep it in step with `draw_config` and `config_live_task` in `ui.c`.
 - `keymaps/christrotter/sleep-mode.md`: the sleep lighting patterns and settings, and which QMK effects work on this board; keep it in step with the keymap `config.h`'s sleep block, `sleep_leds.c`, `sleep_fade.c` (shared with the pedals) and `rgb_matrix_user.inc`.
 
+- `stuck.h`: what the `stuck:` lines in the log are, from the main loop's watcher (`stuck.c`, 6.13.0, issue 49).
+
 ## Scripts and skills
 
 - `claude-tools/`: helper scripts for Claude, one job per script; its `README.md` lists them. Check there before writing a one-off, and put new reusable ones there rather than in `build.sh`.

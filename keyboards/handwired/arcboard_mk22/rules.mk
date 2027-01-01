@@ -3,6 +3,11 @@ POINTING_DEVICE_DRIVER 	= pmw3360
 
 QUANTUM_PAINTER_DRIVERS += st7789_spi
 SRC += display_backlight.c
+SRC += stuck.c stuck_places.c # says where the main loop stopped, when it does (issue 49)
+# STUCK_TEST=yes ./build.sh build: the main loop stops once on purpose, for 12 s, 30 s after the start, to try stuck.c
+ifeq ($(strip $(STUCK_TEST)), yes)
+    OPT_DEFS += -DSTUCK_TEST
+endif
 SRC += cpu_stats.c # the scan telemetry's thread times (chconf.h's switch hook)
 RAW_ENABLE = yes
 KEYBOARD_SHARED_EP = yes

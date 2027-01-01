@@ -5,6 +5,7 @@
 #include <string.h>
 #include "display_backlight.h"
 #include "cpu_stats.h"
+#include "stuck.h"
 
 #ifdef STORAGE_ENABLE
 #include "storage.h"
@@ -379,6 +380,7 @@ void encoder_driver_task(void) {
 #endif // ENCODER_ENABLE
 
 void keyboard_pre_init_kb(void) {
+    stuck_init();
 #ifdef STORAGE_EEPROM
     storage_eeprom_boot_done(); // qmk's settings playback (keyboard_setup) is over: issue 35's counters stop there
 #endif
@@ -500,6 +502,7 @@ void keyboard_post_init_kb(void) {
 
 void housekeeping_task_kb(void) {
     cpu_stats_pass();
+    stuck_task();
     #if defined(POINTING_DEVICE_AUTO_MOUSE_ENABLE)
     if (is_keyboard_master()) {
         kb_config.is_auto_mouse_active = is_auto_mouse_active();
