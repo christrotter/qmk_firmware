@@ -14,6 +14,8 @@
 
 #define HAPTICS_NONE 0xFF // no buzz waiting
 
+_Static_assert(sizeof(((user_eeprom_t *)0)->haptic_drive) + sizeof(((user_eeprom_t *)0)->haptic_timing) == sizeof(((kb_haptic_t *)0)->drive), "a motor's values aren't all saved");
+
 static const uint8_t haptics_defaults[HAPTIC_DEVICE_COUNT] = {
     [HAPTIC_RING] = HAPTIC_RING_EFFECT, [HAPTIC_TOP_UPPER] = HAPTIC_TOP_UPPER_EFFECT, [HAPTIC_TOP_LOWER] = HAPTIC_TOP_LOWER_EFFECT, [HAPTIC_KEYS] = HAPTIC_KEYS_EFFECT,
 };
@@ -63,7 +65,9 @@ static void haptics_post_init(void) {
     eeconfig_read_user_datablock_field(eeprom, haptic_motor);
     if (eeprom.haptic_motor && eeprom.haptic_motor <= KB_HAPTIC_MOTORS) haptics_motor.kind = eeprom.haptic_motor - 1;
     eeconfig_read_user_datablock_field(eeprom, haptic_drive);
-    memcpy(haptics_motor.drive, eeprom.haptic_drive, sizeof(haptics_motor.drive));
+    memcpy(haptics_motor.drive, eeprom.haptic_drive, sizeof(eeprom.haptic_drive));
+    eeconfig_read_user_datablock_field(eeprom, haptic_timing);
+    memcpy(&haptics_motor.drive[sizeof(eeprom.haptic_drive)], eeprom.haptic_timing, sizeof(eeprom.haptic_timing));
     haptics_motor_saved = haptics_motor;
     kb_set_haptic_motor(&haptics_motor);
     transaction_register_rpc(RPC_ID_USER_HAPTIC_PLAY, haptics_play_handler);
@@ -150,8 +154,10 @@ static void haptics_task(void) {
         haptics_motor_saved  = haptics_motor;
         user_eeprom_t eeprom = {.haptic_motor = haptics_motor.kind + 1};
         memcpy(eeprom.haptic_drive, haptics_motor.drive, sizeof(eeprom.haptic_drive));
+        memcpy(eeprom.haptic_timing, &haptics_motor.drive[sizeof(eeprom.haptic_drive)], sizeof(eeprom.haptic_timing));
         eeconfig_update_user_datablock_field(eeprom, haptic_motor);
         eeconfig_update_user_datablock_field(eeprom, haptic_drive);
+        eeconfig_update_user_datablock_field(eeprom, haptic_timing);
     }
     if (is_keyboard_master()) {
         haptics_task_master();

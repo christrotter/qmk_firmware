@@ -33,7 +33,7 @@ enum { IDENT_MASTER = 0x01, IDENT_LEFT = 0x02 };
 #define FEATURE_LAYERS 18 // 18: a ball's speed for scrolling apart from its speed as a pointer (TB_SCROLL_CPI, 6.15.0). 17: one colour for the leds that the volume doesn't reach (6.8.0). 16: an animation that shows the computer's volume on an encoder (effect 6 and _VOLUME; 6.7.0). 15: the same as a cell of its own (17, 6.5.x). 14: a file per layer and one way to send any of them (6.0.0, layer-files.md), which a computer
                           // that knows only 1-13 can't use: those were layers.bin and live edits
 #if defined(HAPTIC_ENABLE)
-#    define FEATURE_HAPTIC 2 // the app's preview of an effect (_HAPTIC, 0x17; 5.38.0). 2: and of a motor's values (6.3.0)
+#    define FEATURE_HAPTIC 3 // the app's preview of an effect (_HAPTIC, 0x17; 5.38.0). 2: and of a motor's values (6.3.0). 3: with its timing (6.17.0)
 #else
 #    define FEATURE_HAPTIC 0
 #endif

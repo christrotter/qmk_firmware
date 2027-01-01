@@ -125,12 +125,11 @@ enum userspace_layers {
     typedef enum { KB_HAPTIC_LRA, KB_HAPTIC_ERM, KB_HAPTIC_MOTORS } kb_haptic_motor_t;
     // and what it needs from the drv2605l, as it's saved and sent (haptics.md, "the motors' values"). a byte that's 0, or
     // out of range, is the keyboard config.h's value for that kind
-    #define KB_HAPTIC_DRIVE_BYTES 4
-    typedef enum { KB_HAPTIC_LRA_RATED, KB_HAPTIC_LRA_PEAK, KB_HAPTIC_LRA_RESONANCE, KB_HAPTIC_LRA_FEEDBACK } kb_haptic_lra_t;
+    typedef enum { KB_HAPTIC_LRA_RATED, KB_HAPTIC_LRA_PEAK, KB_HAPTIC_LRA_RESONANCE, KB_HAPTIC_LRA_FEEDBACK, KB_HAPTIC_LRA_DRIVE, KB_HAPTIC_LRA_SAMPLE, KB_HAPTIC_LRA_BLANKING, KB_HAPTIC_LRA_DISSIPATION } kb_haptic_lra_t;
     typedef enum { KB_HAPTIC_ERM_VOLTS, KB_HAPTIC_ERM_LIBRARY, KB_HAPTIC_ERM_OVERDRIVE, KB_HAPTIC_ERM_BRAKING } kb_haptic_erm_t;
     typedef struct {
         uint8_t kind; // kb_haptic_motor_t
-        uint8_t drive[KB_HAPTIC_DRIVE_BYTES]; // by kb_haptic_lra_t or kb_haptic_erm_t
+        uint8_t drive[8]; // by kb_haptic_lra_t or kb_haptic_erm_t. a plain number, so the split link's fingerprint has it (build_info.py)
     } kb_haptic_t;
     // sets this half's drv2605l up for it: a few ms of i2c when it changes, else nothing
     void kb_set_haptic_motor(const kb_haptic_t *motor);

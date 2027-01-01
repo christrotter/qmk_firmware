@@ -79,13 +79,24 @@ bytes beside `haptic_motor`, and what each means depends on the kind (`kb_haptic
 | 1 | peak volts, likewise | library, 2-5 for B-E |
 | 2 | resonance: Hz - 99, 140 to 300 Hz | overdrive time offset (`0x0D`): signed, steps of 5 ms |
 | 3 | 1 + (brake factor << 2) + loop gain | brake time offset (`0x10`), likewise |
+| 4 (6.17.0) | drive time: 1 + steps of 0.1 ms over 0.5 ms, to 3.6 ms. 0 is half the resonant period | |
+| 5 (6.17.0) | 1 + sample time: 150, 200, 250 or 300 µs | |
+| 6 (6.17.0) | 1 + blanking time: 15, 25, 50 or 75 µs | |
+| 7 (6.17.0) | 1 + current dissipation time: 15, 25, 50 or 75 µs | |
+
+Bytes 4-7 are `haptic_timing`, at the end of the settings. They're how the chip follows an LRA's own swing (registers
+`0x1B` and `0x1C`): it drives the motor for about half a swing, lets the current die down (dissipation), waits for the
+line to be still (blanking), then listens to the motor (sample). The drive time is only where it starts from: it finds the
+resonance itself. An ERM runs open loop here, without any of that, so it has none of them. **The auto-calibration time
+isn't a setting:** the firmware stops the calibration at each start, as the driver won't play after it
+(`keyboard_post_init_kb`), so it would do nothing.
 
 A value out of range counts as `config.h`'s. The firmware only keeps voltages under the chip's supply (`HAPTIC_V_MAX`):
 the motor's own rating is checked by the app. The two offsets change how long an effect overdrives and brakes the motor,
 from what the library has. The offsets for the steady part (`0x0E`, `0x0F`) stay 0, as there's no byte for them.
 
 To try values without saving them the app sends `_HAPTIC` (`0x17`) with byte 3 at 2: `[4]` effect, `[5]` half (0 left,
-1 right, 2 both), `[6]` kind + 1, `[7..10]` the 4 bytes. Keys play with them too, until `HAPTIC_TRY_MS` after the last.
+1 right, 2 both), `[6]` kind + 1, `[7..14]` the 8 bytes (4 before 6.17.0). Keys play with them too, until `HAPTIC_TRY_MS` after the last.
 
 ## effects
 

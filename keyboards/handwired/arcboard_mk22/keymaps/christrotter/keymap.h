@@ -72,5 +72,6 @@ typedef struct {
     uint8_t  haptic_when;                        // haptics.c: when keys buzz past the bottom layer, HAPTIC_WHEN_* + 1 (5.38.0)
     uint8_t  haptic_motor;                       // haptics.c: the board's haptic motors, kb_haptic_motor_t + 1 (5.50.0; padding before)
     uint8_t  haptic_drive[4];                    // haptics.c: that motor's values, kb_haptic_t's drive (6.3.0); 0 = config.h's
+    uint8_t  haptic_timing[4];                   // haptics.c: the rest of it, from KB_HAPTIC_LRA_DRIVE on (6.17.0)
 } user_eeprom_t;
 _Static_assert(sizeof(user_eeprom_t) <= EECONFIG_USER_DATA_SIZE, "user_eeprom_t doesn't fit the user datablock");

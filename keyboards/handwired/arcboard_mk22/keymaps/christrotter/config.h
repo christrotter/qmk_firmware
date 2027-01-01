@@ -74,7 +74,7 @@ extern const bool custom_keycodes_runtime;
 #define ROM_LOADER_EVENTS_MAX 60         // packets to the host about what went wrong during one flash, so that a bad line can't flood it
 
 // the keymap's eeprom: qmk's user datablock, laid out by user_eeprom_t in keymap.h
-#define EECONFIG_USER_DATA_SIZE 16 // bytes; room to grow, since a field added on the end reads as 0 (its default) until set
+#define EECONFIG_USER_DATA_SIZE 20 // bytes; room to grow, since a field added on the end reads as 0 (its default) until set
 // stored in the user word when the datablock is set up; a mismatch at boot resets the datablock. it must not be a value
 // the user word held before the datablock (the sparkle palette, 0-7), or an older board's would pass as valid
 #define EECONFIG_USER_DATA_VERSION 0x41524301

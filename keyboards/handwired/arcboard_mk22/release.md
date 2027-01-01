@@ -25,6 +25,7 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 
 | Version | Date | Last commit | Kind | Both halves | Host | Headline |
 |---|---|---|---|---|---|---|
+| 6.17.0 | 2027-01-01 | an lra's timing | minor | yes | yes | four more values for lra haptic motors, set in Arc Host: drive, sample, blanking and dissipation time |
 | 6.16.0 | 2027-01-01 | keys a day | minor | no | yes | the keyboard says how many keys were pressed, never which, and Arc Host keeps that by day |
 | 6.15.0 | 2027-01-01 | a speed for scrolling | minor | no | yes | each trackball has a speed as a pointer and one for scrolling, on each layer, set in Arc Host; drag-scroll uses it too |
 | 6.14.0 | 2027-01-01 | usb belongs on the right | minor | no | no | with the cable in the left half, its screen says for 20 s after the start that usb is best in the right one |
@@ -158,6 +159,20 @@ To cut a release: `claude-tools/bump-version.sh major|minor|patch`, add its sect
 | 0.1.0 | 2026-07-06 | `1388867c15` | minor | | | first commit, ported from mk20 |
 
 ## 6.x: one kind of layer
+
+### 6.17.0 (2027-01-01, an lra's timing)
+
+- minor; **both halves**: the haptic message between them is longer. No `EE_CLR`: the values are four new bytes at the end of
+  the user datablock (`haptic_timing`; `EECONFIG_USER_DATA_SIZE` 20, was 16), its version is the same, and a byte past what was
+  ever written reads as 0, which is what there was before. So nothing that's saved changes, and a motor feels as it did.
+- An LRA's drive time, sample time, blanking time and dissipation time (registers `0x1B` and `0x1C`): `haptics.md`, "the
+  motors' values". The rated voltage follows the sample time, as in the chip's formula, so none of them gives a motor more
+  than it's set to.
+- Not the auto-calibration time: the calibration is stopped at each start, on purpose, so it would do nothing.
+- `_HAPTIC` type id 2 takes the four as well. `_IDENT` byte 18 (haptic) 3.
+- Costs nothing per scan; one more i2c write when the motor is set up.
+- **To check on a board:** after the flash, each half's clicks feel as before and every setting in Arc Host is as it was. A
+  sample or drive time that's changed there is felt on both halves, and comes back after a restart.
 
 ### 6.16.0 (2027-01-01, keys a day)
 
